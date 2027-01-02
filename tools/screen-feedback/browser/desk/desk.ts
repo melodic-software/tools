@@ -44,6 +44,7 @@ interface Given
     | "pageSeen"
     | "pageTrial"
     | "tryOn"
+    | "hasAgent"
     | "hasReplies"
     | "hasRepository"
     | "settingsInUse"
@@ -75,6 +76,7 @@ export function openDesk({
   pageSeen,
   pageTrial,
   tryOn,
+  hasAgent,
   hasReplies: isAnswered,
   hasRepository,
   settingsInUse,
@@ -173,6 +175,7 @@ export function openDesk({
     pageSeen,
     pageTrial,
     tryOn,
+    hasAgent,
     hasReplies: isAnswered,
     hasRepository,
     settingsInUse,

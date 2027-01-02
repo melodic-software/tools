@@ -61,7 +61,7 @@ Object.assign(globalThis, {
       getByName: (name) => (name === "Ship" ? { name, box: ship } : undefined),
     },
     state: {
-      read: () => ({ description: `Tick ${round.tick}`, now: { tick: round.tick } }),
+      read: () => ({ description: `Tick ${round.tick}`, data: { tick: round.tick } }),
       restore({ tick }) {
         Object.assign(round, { isReplay: true, tick: 0, sum: 1 });
         while (round.tick < tick) {

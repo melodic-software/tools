@@ -384,6 +384,14 @@ export async function openSession(
           await record(answered(first), ...rest.map(answered));
           wasHere();
         }),
+      takeReply: ({ id, inReplyTo, ...said }) =>
+        inOrder(async () => {
+          const created = timeAfter(state.latest);
+          for (const comment of state.batches.get(inReplyTo)?.threads ?? []) {
+            const reply = { ...newAgentReply({ comment, ...said }, created), id };
+            await record({ type: "replied", batch: inReplyTo, reply });
+          }
+        }),
       request: (page, given) =>
         inOrder(async () => {
           const request = newRequest(page, given, timeAfter(state.latest), name);

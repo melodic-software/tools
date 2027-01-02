@@ -73,7 +73,7 @@ globalThis.screenFeedback = {
     show: (_name, { x, y }) => fly({ x, y, width: 200 }),
   },
   state: {
-    read: () => ({ description: `Camera ${camera.width} wide`, now: { ...camera } }),
+    read: () => ({ description: `Camera ${camera.width} wide`, data: { ...camera } }),
     restore: fly,
   },
   screenshot() {

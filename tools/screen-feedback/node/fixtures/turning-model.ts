@@ -162,7 +162,7 @@ export const startModel = (page: Page): Promise<void> =>
         },
       },
       state: {
-        read: () => ({ description: `Wagon, version ${version}`, now: { ...model.view } }),
+        read: () => ({ description: `Wagon, version ${version}`, data: { ...model.view } }),
         restore: (now) => model.show(now as unknown as View),
       },
       subscribe(changed) {

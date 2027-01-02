@@ -22,7 +22,7 @@ export function restoreState({ page }: Pick<Desk, "page">) {
       return;
     }
     try {
-      await page.restoreState(state.now);
+      await page.restoreState(state.data);
       tell(word("state.restored"));
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error);
@@ -35,7 +35,7 @@ export function restoreState({ page }: Pick<Desk, "page">) {
     show({ comments }: View, item: Draft["item"]): void {
       const comment = comments.get(threadIdOf(item))?.comment;
       const { pageState } = comment ? detailsOf(comment) : {};
-      if (pageState?.now !== state?.now) {
+      if (pageState?.data !== state?.data) {
         state = pageState;
         tell("");
         key.title = word("state.restoreHelp", { description: state?.description ?? "" });

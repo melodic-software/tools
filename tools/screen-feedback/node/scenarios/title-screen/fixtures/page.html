@@ -38,7 +38,7 @@ globalThis.screenFeedback = {
     getByName: (name) => things.find((one) => one.name === name),
   },
   state: {
-    read: () => ({ description: `Room of seed ${seed}`, now: { seed } }),
+    read: () => ({ description: `Room of seed ${seed}`, data: { seed } }),
     restore(now) {
       ({ seed } = now);
       build();
