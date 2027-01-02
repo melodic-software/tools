@@ -330,6 +330,23 @@ suite("answers to a request", { concurrency: 4 }, () => {
     },
   );
 
+  test("The key of a question to be sent lost the focus at each change.", inBrowser, async () => {
+    await using cleanUp = new AsyncDisposableStack();
+    const { person, page } = await asked(cleanUp, "choose");
+    await person.press("Details");
+    await person.press("Ask a question");
+    await person.write("Which bays?");
+    await page.keyboard.press("Enter");
+    await person.seesKey("Change");
+    const hasFocus = await person.look((root) => {
+      const key = root.querySelector<HTMLElement>(".said button");
+      key?.focus();
+      root.querySelector<HTMLElement>(".question input, .question [role=radio]")?.click();
+      return key !== null && root.activeElement === key;
+    });
+    assert.equal(hasFocus, true);
+  });
+
   test("the page before the change shows while B is held", inBrowser, async () => {
     await using cleanUp = new AsyncDisposableStack();
     const { person, page } = await asked(cleanUp, "approve", atRow);
