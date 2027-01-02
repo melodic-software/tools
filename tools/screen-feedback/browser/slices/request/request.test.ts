@@ -1,0 +1,150 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { setImmediate } from "node:timers/promises";
+
+import { newRequest } from "#core/annotation.ts";
+import { changedRequest, questions } from "#core/fixtures/changed-request.ts";
+import { at, comment, id, page } from "#core/fixtures/conversation.ts";
+import type { LogEvent, Response } from "#core/generated/feedback-log.ts";
+import { emptyState, merge } from "#core/log.ts";
+import { Refused } from "#core/refused.ts";
+
+import type { PanelPart, View } from "../../slice.ts";
+import { word } from "../../strings.ts";
+import { fakeNodes } from "../../surface/fixtures/fake-nodes.ts";
+
+const look = [{ id: "look", text: "Look at the page." }];
+const requestedAs = (minute: number, name: string, steps: unknown = look): LogEvent => ({
+  type: "requested",
+  request: {
+    ...newRequest(page, changedRequest("choose", { id: name, steps }), at(minute)),
+    id: id(minute),
+  },
+});
+const viewAfter = (...events: LogEvent[]): View =>
+  ({
+    state: merge(emptyState, events),
+    draftResponses: [],
+    drafts: [],
+    comments: new Map(),
+    lastRead: {},
+  }) as unknown as View;
+type Slice = typeof import("./request.ts").request;
+function showing(request: Slice, own: Readonly<Record<string, unknown>>): (view: View) => void {
+  const nothing = (): undefined => undefined;
+  const desk = {
+    screen: { wear: nothing },
+    session: { keep: async () => undefined, drop: async () => undefined },
+    responses: { hold: nothing, release: nothing },
+    drafts: { now: nothing },
+    pageTrial: { show: nothing, putBack: nothing },
+    toolsToMarkWith: () => [],
+    hasReplies: true,
+    ...own,
+  };
+  const quiet = new Proxy(desk, {
+    get: (all, name) => (name in all ? Reflect.get(all, name) : nothing),
+  });
+  const parts = request(quiet as unknown as Parameters<Slice>[0]) as readonly PanelPart[];
+  return (view) => {
+    for (const part of parts) {
+      part.show(view);
+    }
+  };
+}
+
+test("A request that came while a comment was being kept was answered unseen.", async () => {
+  const { key } = fakeNodes(page);
+  const { request } = await import("./request.ts");
+  const kept = Promise.withResolvers<boolean>();
+  const sent: string[][] = [];
+  const show = showing(request, {
+    drafts: {
+      now: () => ({}),
+      add: () => kept.promise,
+      sendAll: async (ids: () => string[]) => void sent.push(ids()),
+    },
+  });
+  const first = requestedAs(1, "first");
+  show(viewAfter(first));
+  key("Send").dispatchEvent(new Event("click"));
+  show(viewAfter(first, requestedAs(2, "second")));
+  kept.resolve(true);
+  await setImmediate();
+  await setImmediate();
+  assert.deepEqual(sent, []);
+});
+
+test("An older comment that was deleted and brought back became an answer.", async () => {
+  fakeNodes(page);
+  const { request } = await import("./request.ts");
+  const stored: Response[] = [];
+  const show = showing(request, {
+    session: {
+      keep: async ({ item }: { readonly item: Response }) => void stored.push(item),
+      drop: async () => undefined,
+    },
+  });
+  const view = viewAfter(requestedAs(1, "first", [{ id: "why", questions: [questions.text] }]));
+  const older = comment(5, "Too dark");
+  const withOlder = {
+    ...view,
+    comments: new Map([[older.id, { comment: older, page, number: 1 }]]),
+  };
+  show(withOlder as unknown as View);
+  show(view);
+  show(withOlder as unknown as View);
+  await setImmediate();
+  assert.deepEqual(stored, []);
+});
+
+test("A comment that was brought back joined the answer to another question.", async () => {
+  const { key } = fakeNodes(page);
+  const { request } = await import("./request.ts");
+  const stored: Response[] = [];
+  const show = showing(request, {
+    session: {
+      keep: async ({ item }: { readonly item: Response }) => void stored.push(item),
+      drop: async () => undefined,
+    },
+  });
+  const steps = ["why", "where"].map((id) => ({ id, questions: [{ ...questions.text, id }] }));
+  const view = viewAfter(requestedAs(1, "first", steps));
+  const made = comment(5, "Too dark");
+  const withComment = {
+    ...view,
+    comments: new Map([[made.id, { comment: made, page, number: 1 }]]),
+  } as unknown as View;
+  show(view);
+  show(withComment);
+  key("Next").dispatchEvent(new Event("click"));
+  await setImmediate();
+  show(view);
+  show(withComment);
+  await setImmediate();
+  await setImmediate();
+  assert.deepEqual(stored.at(-1)?.["sf:response"].answers, [
+    { question: "why", comments: [made.id] },
+  ]);
+});
+
+test("A failure to keep an answer stood over the request that came after.", async () => {
+  const { words } = fakeNodes(page);
+  const { request } = await import("./request.ts");
+  const keeping = Promise.withResolvers<void>();
+  const show = showing(request, {
+    session: { keep: () => keeping.promise, drop: async () => undefined },
+  });
+  const first = requestedAs(1, "first", [{ id: "why", questions: [questions.text] }]);
+  const made = comment(5, "Too dark");
+  show(viewAfter(first));
+  show({
+    ...viewAfter(first),
+    comments: new Map([[made.id, { comment: made, page, number: 1 }]]),
+  } as unknown as View);
+  show(viewAfter(first, requestedAs(2, "second")));
+  keeping.reject(new Refused("changed-elsewhere", ""));
+  await setImmediate();
+  await setImmediate();
+  assert.ok(!words().includes(word("request.changedElsewhere")));
+});

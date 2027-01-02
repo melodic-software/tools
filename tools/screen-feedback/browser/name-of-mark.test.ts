@@ -6,7 +6,7 @@ import { target } from "../core/fixtures/conversation.ts";
 import type { Target } from "../core/generated/feedback-log.ts";
 import { objectNamed } from "../core/selectors.ts";
 import { svgOf } from "../core/shapes.ts";
-import { nameOfMark, nameOfThing } from "./name-of-mark.ts";
+import { nameOfMark, nameOfThing, shortened } from "./name-of-mark.ts";
 
 test("a thing without words has the last step of its path as its name", () => {
   const nameAt = (value: string): string =>
@@ -33,4 +33,9 @@ test("an object that a page draws has its own name, and a part of an element has
   assert.equal(nameOn(objectNamed("Front wheel")), "Front wheel");
   const part = { selector: [{ type: "CssSelector", value: "#model > path" }] } as const;
   assert.equal(nameOn({ selector: [...part.selector] }), "A point in model");
+});
+
+test("a shortened name does not end in half of an emoji", () => {
+  assert.equal(shortened(`a${"😀".repeat(30)}`), `a${"😀".repeat(19)}…`);
+  assert.equal(shortened("a".repeat(50)), `${"a".repeat(40)}…`);
 });

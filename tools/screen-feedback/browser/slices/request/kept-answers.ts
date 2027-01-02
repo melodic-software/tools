@@ -12,7 +12,7 @@ import type { Desk } from "../../slice.ts";
 const retryMilliseconds = 2000;
 
 interface Given {
-  readonly session: Desk<"keep" | "drop">["session"];
+  readonly session: Desk<"keep" | "drop" | "withdraw">["session"];
   readonly responses: Desk["responses"];
   readonly request: string;
   readonly failed: (error: unknown) => void;
@@ -88,6 +88,13 @@ export function keepAnswers({ session, responses, request, failed }: Given) {
       const { id } = write(now(), isFinished);
       await queue.settled();
       return hasFailed ? undefined : id;
+    },
+    async withdraw(responses: readonly Pick<Response, "id">[]): Promise<void> {
+      const answers = now();
+      for (const { id } of responses) {
+        await session.withdraw(id);
+        write(answers, false);
+      }
     },
     stop: (): void => void queue.settled().then(() => queue.dispose()),
   };

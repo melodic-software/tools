@@ -5,12 +5,13 @@ import type { Comment, Target } from "../core/generated/feedback-log.ts";
 import type { State } from "../core/log.ts";
 import { calloutsIn, ownKindOf } from "../core/own-targets.ts";
 import { coveredBy, readSelectors, type Selectors, thingsOf } from "../core/selectors.ts";
+import { cut } from "../core/text.ts";
 import { word } from "./strings.ts";
 
 const mostLetters = 40;
 
 export function shortened(text: string): string {
-  return text.length > mostLetters ? `${text.slice(0, mostLetters).trimEnd()}…` : text;
+  return text.length > mostLetters ? `${cut(text, mostLetters).trimEnd()}…` : text;
 }
 const lastStep = (path: string): string =>
   path

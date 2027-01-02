@@ -12,6 +12,7 @@ import { quoteOf } from "../../core/quote.ts";
 import type { Located } from "../../core/recent.ts";
 import { atTime, type Selectors, withName } from "../../core/selectors.ts";
 import { type Drawing, type Point, svgOf } from "../../core/shapes.ts";
+import { cut, isInLetter } from "../../core/text.ts";
 import { pageAt, withoutSecrets } from "../../core/url.ts";
 import { alsoTyped, type PageText, type Part, readPage } from "./page-text.ts";
 import { isMarkedPrivate } from "./private.ts";
@@ -262,7 +263,7 @@ function nameOf(element: Element, text: PageText): string | undefined {
       .flatMap((one) => nameOf(one, text) ?? [])
       .join(" "),
   ]
-    .map((one) => one?.trim().slice(0, mostLettersOfName))
+    .map((one) => cut(one?.trim() ?? "", mostLettersOfName))
     .find(Boolean);
 }
 export const picturesOn = (element: Element): readonly Element[] =>
@@ -291,10 +292,11 @@ function withRow(element: Element, text: PageText): string {
   return part ? `${kind}${between}${text.page.slice(part.start, part.end)}"` : kind;
 }
 export function isCalled(name: string, element: Element, text: PageText, fit: Fit = "same") {
-  const called = (): string => (hasRow(name) ? withRow : kindOf)(element, text);
-  return fit === "alike"
-    ? isAlike(name, called())
-    : name.startsWith(kindOf(element, text)) && name === called();
+  const kind = kindOf(element, text);
+  const isRowTold = hasRow(name) && (fit === "alike" || name.startsWith(kind));
+  const isIt = (called: string): boolean =>
+    fit === "alike" ? isAlike(name, called) : name === called;
+  return isIt(kind) || (isRowTold && isIt(withRow(element, text)));
 }
 const isCalledAlone = (name: string, element: Element, text: PageText, fit?: Fit): boolean =>
   [...document.querySelectorAll(element.localName)].every(
@@ -330,7 +332,11 @@ function quoteFrom(element: Element, { page, partOf }: PageText, path: string) {
     ? { ...quoteOf(page, beginningOf(page, part)), "sf:part": "beginning" as const }
     : quoteOf(page, part, isRow ? around : part);
 }
-const beginningOf = (page: string, { start }: Part): Part => ({
-  start,
-  end: Math.max(page.lastIndexOf(" ", start + lettersOfBeginning), start + 1),
-});
+function beginningOf(page: string, { start }: Part): Part {
+  const longest = start + lettersOfBeginning;
+  const space = page.lastIndexOf(" ", longest);
+  if (space > start + lettersOfBeginning / 2) {
+    return { start, end: space };
+  }
+  return { start, end: isInLetter(page, longest) ? longest - 1 : longest };
+}

@@ -24,9 +24,14 @@ export async function saveFile(name: string, content: Blob): Promise<boolean> {
     await content.stream().pipeTo(await place.createWritable());
     return true;
   } catch (error) {
-    if ((error as Error).name === "AbortError") {
-      return false;
+    switch ((error as Error).name) {
+      case "AbortError":
+        return false;
+      case "SecurityError":
+        download(name, content);
+        return true;
+      default:
+        throw error;
     }
-    throw error;
   }
 }

@@ -21,6 +21,24 @@ const callout: NewCallout = {
   },
 };
 
+test("A callout of a page linked to an address that runs a script.", async () => {
+  const { agent } = await openSession(memoryStorage(), openSettings(memorySettings()));
+  const bad = { name: "More", url: "javascript:alert(1)" };
+  const label = "Sources";
+  const finding = { text: "Make it larger", evidence: [{ label, text: "", links: [bad] }] };
+  for (const wrong of [
+    { text: "Read more", references: [bad] },
+    { text: "Too small", finding },
+  ]) {
+    const given = { request: first, callouts: [callout, wrong] };
+    await assert.rejects(showFromPage(agent, page, given), /"javascript:alert\(1\)" is no URL/);
+  }
+  assert.deepEqual((await agent.read()).events, []);
+  const references = [{ name: "More", url: "https://one.example/guide" }];
+  await showFromPage(agent, page, { callouts: [{ text: "Read more", references }] });
+  assert.equal((await agent.read()).events.length, 1);
+});
+
 test("what a page gives is recorded once, and ends when it is no longer given", async () => {
   const { agent } = await openSession(memoryStorage(), openSettings(memorySettings()));
   const recordedBy = async (given: FromPage, at = page): Promise<string[]> => {

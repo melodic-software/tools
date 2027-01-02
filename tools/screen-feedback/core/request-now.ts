@@ -1,5 +1,6 @@
 import { isResponse } from "./annotation.ts";
 import type { Request, Response } from "./generated/feedback-log.ts";
+import type { Step } from "./generated/feedback-request.ts";
 import { isAboutRequest, newestOf, type RequestThread, type State } from "./log.ts";
 import { type AnswerToRequest, newestAnswers } from "./response.ts";
 import { isStep } from "./unread-reply.ts";
@@ -51,13 +52,14 @@ export function requestsNow(state: Pick<State, "threads">): RequestNow[] {
     };
   });
 }
+export const pageOfStep = ({ page: own }: Pick<Step, "page">, page: string): string | undefined =>
+  own !== undefined && URL.canParse(own, page) ? new URL(own, page).href : undefined;
 const pagesOf = ({ request, page }: RequestNow): string[] => [
   page,
-  ...request["sf:request"].steps.flatMap((step) =>
-    step.page !== undefined && URL.canParse(step.page, page)
-      ? pageAt(new URL(step.page, page).href)
-      : [],
-  ),
+  ...request["sf:request"].steps.flatMap((step) => {
+    const own = pageOfStep(step, page);
+    return own === undefined ? [] : pageAt(own);
+  }),
 ];
 const requestsOn = (state: Pick<State, "threads">, page: string): RequestNow[] =>
   requestsNow(state).filter((one) => pagesOf(one).includes(pageAt(page)));

@@ -286,6 +286,28 @@ suite("windows of their own", { concurrency: 4 }, () => {
     }
   });
 
+  test(
+    "After a drag out of the panel that was given up, Escape did nothing more.",
+    inBrowser,
+    async () => {
+      await using cleanUp = new AsyncDisposableStack();
+      const { page, person, ask } = await openThree(cleanUp);
+      await placeWindow(ask, "panel", "right");
+      await person.seesKey("Detach Files");
+      await pull(page, person, "files", { x: 400, y: 300 });
+      await page.keyboard.press("Escape");
+      await page.mouse.move(300, 320);
+      await page.mouse.up();
+      await person.seesKey("Detach Files");
+      await person.press("Point");
+      const isPointing = (): Promise<boolean> =>
+        person.look((root) => root.querySelector('.tool[aria-pressed="true"]') !== null);
+      assert.equal(await valueAtLast(isPointing, true), true);
+      await page.keyboard.press("Escape");
+      assert.equal(await valueAtLast(isPointing, false), false);
+    },
+  );
+
   test("its head has no arrow that does nothing", inBrowser, async () => {
     await using cleanUp = new AsyncDisposableStack();
     const { person, ask } = await openThree(cleanUp);

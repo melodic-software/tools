@@ -171,6 +171,11 @@ test("a control is shown until the repository or the person says otherwise, and 
   assert.deepEqual(others, []);
   assert.match(mistakesIn(said({ user: { controls: "off" } }))[0] ?? "", /no setting "controls"/);
   assert.match(mistakesIn(said({ user: { windows: "left" } }))[0] ?? "", /"windows"/);
+  for (const windows of ["left", null, ["panel"]]) {
+    assert.deepEqual(mistakesIn(said({ user: { windows } })), [
+      'user: "windows" is an object with the name of each window and where it stands.',
+    ]);
+  }
   assert.deepEqual(withChanges(user, { "controls.point": undefined }), {
     font: "page",
     controls: {},

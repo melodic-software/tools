@@ -6,6 +6,7 @@ import type { PageSeen } from "../../core/theme-colors.ts";
 import { describeFrame } from "../surface/describe.ts";
 import { type Reading, readPageStyle, watchPageStyle } from "../surface/page-style.ts";
 import type { PageTrial } from "../surface/page-trial.ts";
+import { styleOfFrame } from "./style-of-frame.ts";
 
 const rule = (selector: string, lines: Lines): string => `${selector} { ${declarationsOf(lines)} }`;
 
@@ -91,7 +92,7 @@ export function openTheme(given: Given) {
       }
     },
     hearFrame({ frame, style }: FrameStyle): void {
-      inFrames.set(nameOf(frame), style);
+      inFrames.set(nameOf(frame), styleOfFrame(style));
       dress();
     },
   };

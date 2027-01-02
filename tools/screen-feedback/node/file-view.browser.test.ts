@@ -112,3 +112,74 @@ test("one file has no keys to the next", inBrowser, async () => {
   );
   assert.deepEqual(keys, ["Close the file"]);
 });
+
+async function openTwoFiles(cleanUp: AsyncDisposableStack, words = "long ".repeat(500)) {
+  const { open, folder } = await openLoop(cleanUp);
+  const page = await open("/page");
+  const person = await personAt(page);
+  const paths = ["one.txt", "two.txt"].map((name) => {
+    const path = join(folder, name);
+    writeFileSync(path, `${name} ${words}`);
+    return path;
+  });
+  await person.press("Whole page");
+  const chooser = page.waitForEvent("filechooser");
+  await person.press("Add files");
+  await (await chooser).setFiles(paths);
+  await person.press("Open one.txt");
+  await person.sees("1 of 2");
+  return { page, person };
+}
+
+test("arrow keys scroll a long line of text and leave the file open", inBrowser, async () => {
+  await using cleanUp = new AsyncDisposableStack();
+  const { page, person } = await openTwoFiles(cleanUp);
+  await person.look((root) => root.querySelector<HTMLElement>(".file-view pre")?.focus());
+  await page.keyboard.press("ArrowRight");
+  const isScrolled = (): Promise<boolean> =>
+    person.look((root) => (root.querySelector(".file-view pre")?.scrollLeft ?? 0) > 0);
+  assert.equal(await valueAtLast(isScrolled, true), true);
+  assert.equal((await seen(person)).name, "one.txt");
+});
+
+test("the arrow keys still turn the files after the text had the focus", inBrowser, async () => {
+  await using cleanUp = new AsyncDisposableStack();
+  const { page, person } = await openTwoFiles(cleanUp, "short");
+  await person.look((root) => root.querySelector<HTMLElement>(".file-view pre")?.focus());
+  await page.keyboard.press("ArrowRight");
+  await person.sees("2 of 2");
+  await page.keyboard.press("ArrowRight");
+  await person.sees("1 of 2");
+  assert.equal((await seen(person)).name, "one.txt");
+});
+
+test("turning to and fro quickly leaves no file in memory", inBrowser, async () => {
+  await using cleanUp = new AsyncDisposableStack();
+  const { page, person } = await openTwoFiles(cleanUp);
+  const addresses = await person.look(async (root) => {
+    const save = root.querySelector<HTMLAnchorElement>(".file-view a");
+    const seen = new Set<string>();
+    const changes = new MutationObserver((all) => {
+      for (const { oldValue } of all) {
+        seen.add(oldValue ?? "");
+      }
+    });
+    if (save) {
+      changes.observe(save, { attributeFilter: ["href"], attributeOldValue: true });
+    }
+    for (const name of ["Next file", "Previous file", "Next file", "Previous file"]) {
+      root.querySelector<HTMLElement>(`.file-view [aria-label="${name}"]`)?.click();
+    }
+    await new Promise((done) => setTimeout(done, 300));
+    changes.disconnect();
+    return [...seen, save?.href ?? ""].filter((one) => one !== "");
+  });
+  await person.press("Close the file");
+  const kept = (): Promise<number> =>
+    page.evaluate(async (all) => {
+      const found = await Promise.allSettled(all.map((one) => fetch(one)));
+      return found.filter(({ status }) => status === "fulfilled").length;
+    }, addresses);
+  assert.ok(addresses.length > 1);
+  assert.equal(await valueAtLast(kept, 0), 0);
+});

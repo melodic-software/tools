@@ -58,6 +58,7 @@ export function openHiding(
   let shownOfTool = "";
   let tools: readonly Undo[] = [];
   let patience: ReturnType<typeof setTimeout> | undefined;
+  let giveUp: Undo | undefined;
 
   function hideParts(): void {
     for (const part of privateParts(wasPassword)) {
@@ -85,6 +86,7 @@ export function openHiding(
   function show(): boolean {
     const isProven = isAllHidden();
     clearTimeout(patience);
+    giveUp?.();
     changes.disconnect();
     shownOfTool = "";
     for (const undo of tools) {
@@ -108,8 +110,10 @@ export function openHiding(
       tools = hostsHere().map((host) => setStyle(host, inPicture, shownOfTool));
       hideParts();
       patience = setTimeout(show, longestHiddenMilliseconds);
-      await isPainted();
-      return isAllHidden();
+      const { promise: isGivenUp, resolve } = Promise.withResolvers<false>();
+      giveUp = () => resolve(false);
+      const isInTime = await Promise.race([isPainted().then(() => true), isGivenUp]);
+      return isInTime && isAllHidden();
     },
     show,
   };

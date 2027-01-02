@@ -2,6 +2,7 @@ export function openTabTitle() {
   let title = document.title;
   let written = title;
   let count = 0;
+  const ownTitles = new Map<string, string>();
   const changes = new MutationObserver(follow);
 
   function write(): void {
@@ -9,12 +10,13 @@ export function openTabTitle() {
     if (next !== written) {
       document.title = next;
       written = document.title;
+      ownTitles.set(written, title);
     }
   }
   function follow(): void {
     if (document.title !== written) {
-      title = document.title;
-      written = title;
+      written = document.title;
+      title = ownTitles.get(written) ?? written;
       write();
     }
   }

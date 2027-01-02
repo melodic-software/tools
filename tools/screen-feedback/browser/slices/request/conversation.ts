@@ -23,6 +23,7 @@ const sentRow = (message: Messages[number]): HTMLElement[] => {
 export function conversation({ drafts }: Pick<Desk, "drafts">) {
   const list = make("ul", { class: "said" });
   const newest = make("p", { class: "answer", role: "status", hidden: true });
+  let listed = "";
   const draftRow = (item: Reply): HTMLElement =>
     row(
       word("status.draft"),
@@ -35,7 +36,11 @@ export function conversation({ drafts }: Pick<Desk, "drafts">) {
     list,
     newest,
     show(messages: Messages, drafts: readonly Reply[]): void {
-      list.replaceChildren(...messages.flatMap(sentRow), ...drafts.map(draftRow));
+      const content = JSON.stringify([messages.map(({ by, item }) => [by, item]), drafts]);
+      if (content !== listed) {
+        listed = content;
+        list.replaceChildren(...messages.flatMap(sentRow), ...drafts.map(draftRow));
+      }
       list.hidden = list.childElementCount === 0;
       const last = messages.at(-1);
       say(newest, last?.by === "agent" ? textOf(last.item) : "");
