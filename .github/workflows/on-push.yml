@@ -17,13 +17,13 @@ jobs:
       fail-fast: false
       max-parallel: 10
       matrix:
-        target: [4789c668b0f022b1cc6f6fb6869c7dde16f89dc9]
+        target: [0a5385f9790e3d64f0b66a5a1b07b296c636bcf9]
         part:
           - windows
           - controls
-          - request
+          - details
           - journeys
-          - themes
+          - phone
     steps:
       - name: Check out the version that is tested
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
