@@ -465,6 +465,40 @@ describe("createGhRunner shared ETag-304 cache, rate-limit gate, write pacer, an
           err instanceof DiagnosticError && err.code === "CapacityRefused" && err.noEffect === true,
       );
       assert.equal(secondaryCalls, 1);
+
+      await gate.clear();
+      let stderrSecondaryCalls = 0;
+      const stderrSecondaryRunner = createGhRunner({
+        rateLimitGate: gate,
+        now: () => nowMs,
+        exec: {
+          async execFile() {
+            stderrSecondaryCalls += 1;
+            return {
+              stdout: "",
+              stderr: "gh: You have exceeded a secondary rate limit. Please wait a few minutes.",
+              exitCode: 1,
+            };
+          },
+        },
+      });
+      await assert.rejects(() =>
+        stderrSecondaryRunner.runGh([
+          "api",
+          "-X",
+          "POST",
+          "/repos/acme/demo-app/issues",
+          "-f",
+          "title=x",
+        ]),
+      );
+      assert.equal(stderrSecondaryCalls, 1);
+      await assert.rejects(
+        () => stderrSecondaryRunner.runGh(["api", "graphql", "-f", "query={viewer{login}}"]),
+        (err: unknown) =>
+          err instanceof DiagnosticError && err.code === "CapacityRefused" && err.noEffect === true,
+      );
+      assert.equal(stderrSecondaryCalls, 1);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

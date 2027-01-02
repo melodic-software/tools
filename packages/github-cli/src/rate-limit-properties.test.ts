@@ -306,6 +306,31 @@ describe("rate-limit gate (BackoffWindow) properties", () => {
           `trial ${trial}: graphql reading must be preserved`,
         );
       }
+
+      const prevXdg = process.env.XDG_CACHE_HOME;
+      process.env.XDG_CACHE_HOME = dir;
+      try {
+        const defaultStore = createFileHeadroomStore({ env: {} });
+        const tokenAStore = createFileHeadroomStore({ env: { GH_TOKEN: "token-a" } });
+        const tokenBStore = createFileHeadroomStore({ env: { GH_TOKEN: "token-b" } });
+        const gheStore = createFileHeadroomStore({ env: { GH_HOST: "ghe.example.test" } });
+
+        await defaultStore.record("rest", { remaining: 4_000, resetsAt, capturedAtMs: 5_000 });
+        await tokenAStore.record("rest", { remaining: 1_200, resetsAt, capturedAtMs: 5_000 });
+        await tokenBStore.record("rest", { remaining: 300, resetsAt, capturedAtMs: 5_000 });
+        await gheStore.record("rest", { remaining: 4_900, resetsAt, capturedAtMs: 5_000 });
+
+        assert.equal((await defaultStore.read())?.rest?.remaining, 4_000);
+        assert.equal((await tokenAStore.read())?.rest?.remaining, 1_200);
+        assert.equal((await tokenBStore.read())?.rest?.remaining, 300);
+        assert.equal((await gheStore.read())?.rest?.remaining, 4_900);
+      } finally {
+        if (prevXdg === undefined) {
+          delete process.env.XDG_CACHE_HOME;
+        } else {
+          process.env.XDG_CACHE_HOME = prevXdg;
+        }
+      }
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

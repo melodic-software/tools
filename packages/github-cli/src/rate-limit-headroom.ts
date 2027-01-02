@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile, rm } from "node:fs/promises";
 
 import {
@@ -38,6 +39,35 @@ export interface HeadroomSnapshotStore {
 export interface FileHeadroomStoreOptions {
   readonly filePath?: string | undefined;
   readonly lockPath?: string | undefined;
+  readonly authScope?: string | undefined;
+  readonly env?: Readonly<Record<string, string | undefined>> | undefined;
+}
+
+const DEFAULT_GITHUB_HOST = "github.com";
+
+function resolveHeadroomFilePath(options: FileHeadroomStoreOptions): string {
+  if (options.filePath !== undefined) {
+    return options.filePath;
+  }
+  const env = options.env ?? process.env;
+  const host = (env.GH_HOST ?? "").trim().toLowerCase() || DEFAULT_GITHUB_HOST;
+  const authScope = options.authScope?.trim() ?? "";
+  const scopeTuple = [
+    host,
+    authScope,
+    env.GH_CONFIG_DIR ?? "",
+    env.GH_TOKEN ?? "",
+    env.GITHUB_TOKEN ?? "",
+    env.GH_ENTERPRISE_TOKEN ?? "",
+    env.GITHUB_ENTERPRISE_TOKEN ?? "",
+  ];
+  const isAmbientDefault =
+    host === DEFAULT_GITHUB_HOST && scopeTuple.slice(1).every((part) => part === "");
+  if (isAmbientDefault) {
+    return resolveDefaultCachePath("headroom-snapshot.json");
+  }
+  const digest = createHash("sha256").update(JSON.stringify(scopeTuple)).digest("hex");
+  return resolveDefaultCachePath("headroom-snapshots", `${digest}.json`);
 }
 
 function parseNonNegativeInt(raw: string | undefined): number | undefined {
@@ -139,7 +169,7 @@ function parseSnapshot(raw: string): RateLimitSnapshot | undefined {
 export function createFileHeadroomStore(
   options: FileHeadroomStoreOptions = {},
 ): HeadroomSnapshotStore {
-  const filePath = options.filePath ?? resolveDefaultCachePath("headroom-snapshot.json");
+  const filePath = resolveHeadroomFilePath(options);
   const lockPath = options.lockPath ?? `${filePath}.lock`;
 
   const read = async (): Promise<RateLimitSnapshot | undefined> => {

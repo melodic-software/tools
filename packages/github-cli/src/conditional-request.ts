@@ -22,6 +22,7 @@ import {
 } from "./rate-limit-headroom.ts";
 
 const STDERR_RATE_LIMIT_PATTERN = /HTTP 429|rate limit|secondary rate limit|abuse detection/i;
+const STDERR_SECONDARY_LIMIT_PATTERN = /HTTP 429|secondary rate limit|abuse detection/i;
 const GRAPHQL_ENDPOINT_PATTERN = /^\/?graphql(?:[?#]|$)/i;
 const CHAR_CODE_HASH = 35;
 const CHAR_CODE_SPACE = 32;
@@ -454,8 +455,11 @@ async function recordBackoff(input: {
     return;
   }
   if (exitCode !== 0 && STDERR_RATE_LIMIT_PATTERN.test(stderr)) {
+    const scope: RateLimitScope = STDERR_SECONDARY_LIMIT_PATTERN.test(stderr)
+      ? "all"
+      : defaultScope;
     await gate.recordBackoff(
-      { scope: defaultScope, untilMs: nowMs + DEFAULT_UNTIMED_BACKOFF_MS, reason: "gh rate limit" },
+      { scope, untilMs: nowMs + DEFAULT_UNTIMED_BACKOFF_MS, reason: "gh rate limit" },
       nowMs,
     );
   }
