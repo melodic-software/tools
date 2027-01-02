@@ -1,14 +1,15 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { createServer as createSite } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after } from "node:test";
 
-import { drawInSoftware } from "@melodic-software/browser-launcher/browsers/local-chromium.ts";
+import { startLocalChromium } from "@melodic-software/browser-launcher/browsers/local-chromium.ts";
 import { pretendPointerLock } from "@melodic-software/browser-launcher/fake-pointer-lock.ts";
 import { findNewestChromium } from "@melodic-software/browser-launcher/newest-chromium.ts";
-import { type Browser, chromium, type Page } from "playwright-core";
+import { launchSwept } from "@melodic-software/browser-launcher/temporary-folder.ts";
+import { type Browser, firefox, type Page } from "playwright-core";
 import { createServer, searchForWorkspaceRoot } from "vite";
 
 interface Given {
@@ -19,6 +20,9 @@ interface Given {
 }
 interface Abilities {
   readonly webGpu?: boolean;
+  readonly engine?: "chromium" | "firefox";
+  readonly args?: readonly string[];
+  readonly firefoxUserPrefs?: Readonly<Record<string, number>>;
 }
 interface OneTest {
   after(tidy: () => Promise<void>): void;
@@ -26,9 +30,12 @@ interface OneTest {
 
 const patienceMilliseconds = 10_000;
 const offerWebGpu = "--enable-unsafe-webgpu";
-const newestChromium = findNewestChromium();
-
-export async function onScreen(folder: string, { webGpu = false }: Abilities = {}) {
+const programs = { chromium: findNewestChromium() ?? "", firefox: firefox.executablePath() };
+export async function onScreen(
+  folder: string,
+  { webGpu = false, engine = "chromium", args = [], firefoxUserPrefs = {} }: Abilities = {},
+) {
+  const executablePath = programs[engine];
   const untilTheEnd = new AsyncDisposableStack();
   after(() => untilTheEnd.disposeAsync());
   const cacheDir = mkdtempSync(join(tmpdir(), "on-screen-"));
@@ -63,7 +70,7 @@ export async function onScreen(folder: string, { webGpu = false }: Abilities = {
     if (!mayListen) {
       return "This shell may not open a network port";
     }
-    return newestChromium ? false : "Run: npx playwright-core install chromium";
+    return existsSync(executablePath) ? false : `Run: npx playwright-core install ${engine}`;
   }
   async function openPage(
     test: OneTest,
@@ -72,16 +79,21 @@ export async function onScreen(folder: string, { webGpu = false }: Abilities = {
     const ownScreen = scale
       ? [`--force-device-scale-factor=${scale}`, `--window-size=${width},${height}`]
       : [];
-    const browser =
-      browsers.get(ownScreen.join()) ??
-      chromium.launch({
-        channel: "chromium",
-        executablePath: newestChromium ?? "",
-        args: [...drawInSoftware, ...(webGpu ? [offerWebGpu] : []), ...ownScreen],
-      });
-    if (!browsers.has(ownScreen.join())) {
-      browsers.set(ownScreen.join(), browser);
-      untilTheEnd.defer(async () => (await browser).close());
+    const key = ownScreen.join();
+    let browser = browsers.get(key);
+    if (!browser) {
+      browser =
+        engine === "firefox"
+          ? launchSwept(
+              (options) => firefox.launch(options),
+              { executablePath, firefoxUserPrefs },
+              untilTheEnd,
+            )
+          : startLocalChromium(
+              { args: [...(webGpu ? [offerWebGpu] : []), ...args, ...ownScreen] },
+              untilTheEnd,
+            );
+      browsers.set(key, browser);
     }
     const viewport = scale ? null : { width, height };
     const tab = await (await browser).newPage({ viewport, reducedMotion: "reduce" });

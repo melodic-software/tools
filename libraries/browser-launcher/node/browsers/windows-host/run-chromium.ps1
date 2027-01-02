@@ -1,4 +1,4 @@
-param([string]$File, [string]$Title, [string]$Program, [switch]$Visible)
+param([string]$File, [string]$Title, [string]$Program, [switch]$Visible, [string]$Option)
 
 $profilePrefix = 'Agents'
 
@@ -10,7 +10,7 @@ function Get-ProfileName {
 }
 
 function Get-BrowserWord {
-    param([string]$RunFolder, [switch]$Visible)
+    param([string]$RunFolder, [switch]$Visible, [string]$Option)
     '--remote-debugging-port=0'
     "--user-data-dir=`"$(Join-Path $RunFolder 'profile')`""
     "--profile-directory=$(Get-ProfileName $RunFolder)"
@@ -18,7 +18,9 @@ function Get-BrowserWord {
     '--disable-component-update'
     '--disable-background-networking'
     '--disable-sync'
-    if ($Visible) { '--no-default-browser-check' } else { '--headless=new', '--mute-audio' }
+    if ($Visible) { '--no-default-browser-check' }
+    else { '--headless=new'; if (-not $Option) { '--mute-audio' } }
+    if ($Option) { $Option }
     'about:blank'
 }
 
@@ -37,7 +39,7 @@ Save-ShellFile
 try {
     $env:TEMP = $env:TMP = (New-Item -ItemType Directory -Force (Join-Path $PSScriptRoot 'temporary')).FullName
 
-    $words = Get-BrowserWord $PSScriptRoot -Visible:$Visible
+    $words = Get-BrowserWord $PSScriptRoot -Visible:$Visible -Option:$Option
     $browser = Start-Process -FilePath $Program -PassThru -ArgumentList $words
     Wait-End $browser
 } finally {

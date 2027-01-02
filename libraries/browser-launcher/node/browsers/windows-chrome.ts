@@ -4,6 +4,7 @@ export const {
   name,
   needsGraphicsCard,
   open,
+  openForTabCapture,
   whyNotHere,
   headed,
   findGraphicsCard,
