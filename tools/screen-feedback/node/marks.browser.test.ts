@@ -475,6 +475,29 @@ suite("marks", { concurrency: 4 }, () => {
     );
   });
 
+  test("a press that Escape gives up does not reach the page", inBrowser, async () => {
+    await using cleanUp = new AsyncDisposableStack();
+    const { page, person } = await stageWith(cleanUp, cards);
+    const { x, y } = await middle(page, "#north");
+    await page.evaluate(() => {
+      const heard: string[] = [];
+      Object.assign(globalThis, { heard });
+      for (const type of ["pointerdown", "pointerup", "mouseup", "click"]) {
+        document.querySelector("#north")?.addEventListener(type, () => heard.push(type));
+      }
+    });
+    const heard = (): Promise<unknown> => page.evaluate(() => Reflect.get(globalThis, "heard"));
+    await useTool(page, person, "Point");
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.keyboard.press("Escape");
+    await person.isOff("Point");
+    await page.mouse.up();
+    assert.deepEqual(await heard(), []);
+    await page.mouse.click(x, y);
+    assert.deepEqual(await heard(), ["pointerdown", "pointerup", "mouseup", "click"]);
+  });
+
   test("a touch that the browser takes back draws nothing", inBrowser, async () => {
     await using cleanUp = new AsyncDisposableStack();
     const { page, person } = await stageWith(cleanUp, cards);
