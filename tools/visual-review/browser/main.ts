@@ -47,6 +47,7 @@ function showReview({ title, isCompared, changes }: Review): void {
   });
   let wanted: Scheme | undefined;
   let now: Now = { index: -1, picture: "" };
+  let shown = now;
 
   function go(index: number): void {
     const change = changes[index];
@@ -66,8 +67,9 @@ function showReview({ title, isCompared, changes }: Review): void {
     const pair = pairIn(change, wanted, schemeOfComputer());
     const { picture } = change;
     const { scheme } = pair;
-    const look = index === now.index ? viewer.looking.goal : undefined;
-    now = { index, picture, scheme };
+    const look = index === shown.index ? viewer.looking.goal : undefined;
+    const next: Now = { index, picture, scheme };
+    now = next;
     if (location.hash !== hashOf(picture)) {
       history.replaceState(null, "", hashOf(picture));
     }
@@ -78,6 +80,10 @@ function showReview({ title, isCompared, changes }: Review): void {
       pair,
       area: change.area,
     });
+    if (now !== next) {
+      return;
+    }
+    shown = next;
     if (look) {
       viewer.looking.put(look);
     }

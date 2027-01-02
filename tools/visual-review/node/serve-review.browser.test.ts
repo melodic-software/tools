@@ -107,35 +107,36 @@ test(
   },
 );
 
+const isAtChange = (page: Page, width: number): Promise<unknown> =>
+  page.waitForFunction(
+    ({ spot, wide }) =>
+      [...document.querySelectorAll(".pane")].every((pane) => {
+        const [frame, picture] = [pane, pane.querySelector("img")].map(
+          (one) => one?.getBoundingClientRect() ?? new DOMRect(),
+        );
+        if (!(frame && picture)) {
+          return false;
+        }
+        const scale = picture.width / wide;
+        const [left, top] = [picture.left + spot.x * scale, picture.top + spot.y * scale];
+        return (
+          scale > 2 &&
+          left >= frame.left &&
+          top >= frame.top &&
+          left + spot.width * scale <= frame.right &&
+          top + spot.height * scale <= frame.bottom
+        );
+      }),
+    { spot: area, wide: width },
+  );
+
 test(
   "a change opens where it is, and everything moves both pictures alike",
   inBrowser,
   async () => {
     await using cleanUp = new AsyncDisposableStack();
     const { page, size } = await openReview(cleanUp, smallWindow, { hasArea: true });
-    const isAtChange = (): Promise<unknown> =>
-      page.waitForFunction(
-        ({ spot, wide }) =>
-          [...document.querySelectorAll(".pane")].every((pane) => {
-            const [frame, picture] = [pane, pane.querySelector("img")].map(
-              (one) => one?.getBoundingClientRect() ?? new DOMRect(),
-            );
-            if (!(frame && picture)) {
-              return false;
-            }
-            const scale = picture.width / wide;
-            const [left, top] = [picture.left + spot.x * scale, picture.top + spot.y * scale];
-            return (
-              scale > 2 &&
-              left >= frame.left &&
-              top >= frame.top &&
-              left + spot.width * scale <= frame.right &&
-              top + spot.height * scale <= frame.bottom
-            );
-          }),
-        { spot: area, wide: size.width },
-      );
-    await isAtChange();
+    await isAtChange(page, size.width);
     await page.keyboard.press("0");
     await page.waitForFunction(
       (wide) => (document.querySelector(".pane img")?.getBoundingClientRect().width ?? 0) < wide,
@@ -157,11 +158,60 @@ test(
     assert.ok((one?.[2] ?? 0) > (whole?.width ?? 0));
     assert.deepEqual(one, other);
     await page.keyboard.press("g");
-    await isAtChange();
+    await isAtChange(page, size.width);
     await page.keyboard.press("0");
     await reaches(page, whole?.width ?? 0);
   },
 );
+
+test(
+  "a change opens where it is when the page hears of it twice while it loads",
+  inBrowser,
+  async () => {
+    await using cleanUp = new AsyncDisposableStack();
+    const { page, size } = await openReview(cleanUp, smallWindow, { hasArea: true });
+    await page.addInitScript(() => {
+      const { decode } = HTMLImageElement.prototype;
+      let isToldAgain = false;
+      HTMLImageElement.prototype.decode = async function () {
+        await decode.call(this);
+        if (!isToldAgain) {
+          isToldAgain = true;
+          dispatchEvent(new HashChangeEvent("hashchange"));
+        }
+      };
+    });
+    await page.reload();
+    await showsPair(page, "Front door", 2);
+    await page.waitForTimeout(500);
+    const [picture] = await boxes(page, ".pane img");
+    assert.ok((picture?.width ?? 0) > 2 * size.width, "the picture is enlarged");
+  },
+);
+
+test("a change that loads late does not put its words below another one", inBrowser, async () => {
+  await using cleanUp = new AsyncDisposableStack();
+  const { page } = await openReview(cleanUp);
+  await page.evaluate(async () => {
+    const { decode } = HTMLImageElement.prototype;
+    const late = Promise.withResolvers<void>();
+    HTMLImageElement.prototype.decode = async function () {
+      await decode.call(this);
+      if (this.src.includes("lamp")) {
+        await late.promise;
+      }
+    };
+    const turn = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 200));
+    location.hash = "#/lamp";
+    await turn();
+    location.hash = "#/door";
+    await turn();
+    late.resolve();
+    await turn();
+  });
+  const title = page.locator("[data-screen]").getByRole("heading", { level: 1 });
+  assert.equal(await title.textContent(), "Front door");
+});
 
 test("one key switches between before and after in the same place", inBrowser, async () => {
   await using cleanUp = new AsyncDisposableStack();
