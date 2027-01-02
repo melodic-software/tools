@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 
 import { intake } from "../browser/deliveries/intake.ts";
+import { withKind } from "../core/comment-kind.ts";
 import { comment, id, snapshot, target } from "../core/fixtures/conversation.ts";
+import { withValueChanges } from "../core/value-changes.ts";
 import { type SmallService, smallService } from "./fixtures/small-service.ts";
 
 const { fetch } = globalThis;
@@ -52,6 +54,37 @@ test("the state comes as the log has it", async () => {
   assert.deepEqual(pageState, stored(second));
   assert.match(message, /\nState: Lap 2\nThe data of its state go along as pageState\.$/);
   assert.deepEqual(errors, []);
+});
+
+test("the service gets what the page and the browser say about themselves", async () => {
+  const { delivery } = deliveryWith();
+  const browser = {
+    name: "Browser 1",
+    platform: "Linux",
+    language: "en",
+    colorScheme: "dark",
+    zoom: 125,
+    reducedMotion: true,
+    graphics: "Card 2",
+  } as const;
+  const state = snapshot(50, { pageState: stored({ lap: 2 }), browser });
+  const seen = { ...state["sf:snapshot"], title: "Parcels of Ann", scroll: { x: 0, y: 300 } };
+  const marked = comment(1, "Wider", {
+    target: [{ ...target(31), state: { ...state, "sf:snapshot": seen } }],
+  });
+  const changes = [{ value: "gap", label: "Gap", from: 4, to: 8 }];
+  const item = withValueChanges(withKind(marked, "fix"), changes);
+  await delivery.send({ id: id(9), item }, false);
+  assert.equal(
+    service.entries[0]?.message,
+    [
+      'Wider\nChange "Gap" from 4 to 8\n\nComment 000000000001\nKind: fix\nAbout: #target-31',
+      "Scrolled: 0, 300",
+      "State: Lap 2",
+      "Browser: Browser 1, Linux, en, dark, zoom 125%, reduced motion, Card 2",
+      "The data of its state go along as pageState.",
+    ].join("\n"),
+  );
 });
 
 test("a service that takes a comment and drops its state is noticed once", async () => {
