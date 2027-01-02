@@ -33,7 +33,3 @@
 .tip-name:has(> span[hidden]) {
   order: 1;
 }
-.tip kbd {
-  background: none;
-  color: inherit;
-}

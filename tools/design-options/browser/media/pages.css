@@ -28,7 +28,7 @@
   cursor: zoom-in;
 }
 .page-view .small-page {
-  background: var(--key);
+  background: var(--slot);
 }
 .under-picture .button.small {
   flex: none;
