@@ -42,18 +42,18 @@ test(
     );
     assert.equal(first, "Themes");
     await person.pressByKeyboard("Themes");
-    await person.sees("Contrast: AA");
+    await person.sees("Contrast: WCAG AA");
     const isLatched = (): Promise<string | null | undefined> =>
       person.look(
         (root) => root.querySelector('.opens-window[aria-label="Settings"]')?.ariaPressed,
       );
     assert.equal(await isLatched(), "true");
     await person.press("Settings");
-    await person.seesNoLonger("Contrast: AA");
+    await person.seesNoLonger("Contrast: WCAG AA");
     await person.sees("Reset layout");
     assert.equal(await isLatched(), "true");
     await person.pressByKeyboard("Themes");
-    await person.sees("Contrast: AA");
+    await person.sees("Contrast: WCAG AA");
     await person.press("Settings");
     await person.press("Settings");
     await person.seesNoLonger("Reset layout");
@@ -71,13 +71,13 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
       await page.emulateMedia({ reducedMotion });
       await person.press("Settings");
       await person.pressByKeyboard("Themes");
-      await person.sees("Contrast: AA");
+      await person.sees("Contrast: WCAG AA");
       await person.pressByKeyboard("Settings");
-      await person.seesNoLonger("Contrast: AA");
+      await person.seesNoLonger("Contrast: WCAG AA");
       const focused = await person.look((root) => root.activeElement?.ariaLabel);
       assert.equal(focused, "Settings", "the focus stays on the key");
       await person.pressByKeyboard("Themes");
-      await person.sees("Contrast: AA");
+      await person.sees("Contrast: WCAG AA");
     },
   );
 }
