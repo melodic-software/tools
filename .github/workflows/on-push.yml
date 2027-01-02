@@ -16,14 +16,41 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target:
-          - 48de692f98264eaa97bd158b15647c7610fb42d3
+        target: [3d9a9faa268c9ebf1c938d30e7fc2e01dfc40aa9]
         part:
-          [redrawn, choices, request, answers, trouble, zoom-chromium, zoom-firefox, zoom-webkit]
-        include:
-          - { target: 48de692f98264eaa97bd158b15647c7610fb42d3, part: first-press }
-          - { target: 946c7fcd47015f3728857f8aa4b591cf12fceacd, part: first-press }
-          - { target: a08dea3819b896f8220a586c3587248e13ef36e9, part: first-press }
+          - seen
+          - words
+          - phone
+          - arrows
+          - themes
+          - journeys
+          - looks-1
+          - looks-2
+          - states
+          - controls
+          - keys
+          - pages
+          - request
+          - chromium
+          - webkit
+          - firefox
+          - handover
+          - open-points
+          - answers
+          - quick
+          - again
+          - details
+          - list-answers
+          - list-entries
+          - choices
+          - trouble
+          - second-press
+          - windows
+          - redrawn
+          - first-press
+          - alignment-chromium
+          - alignment-firefox
+          - alignment-webkit
     steps:
       - name: Check out the version that is tested
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

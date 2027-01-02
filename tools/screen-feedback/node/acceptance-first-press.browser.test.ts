@@ -25,7 +25,7 @@ const at = (root: ShadowRoot, { x, y }: { x: number; y: number }): string => {
   return `${one?.localName ?? "nothing"} ${one?.closest("button")?.ariaLabel ?? ""}`.trim();
 };
 
-for (const pause of [0, 1000]) {
+for (const pause of [0, 100, 250, 500]) {
   test(`chromium: the first press ${pause} ms after Add`, { timeout: 1_500_000 }, async () => {
     const lost: string[] = [];
     await using cleanUp = new AsyncDisposableStack();
