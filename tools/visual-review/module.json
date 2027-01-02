@@ -6,7 +6,7 @@
     "You have pictures in folders, such as from capture, and were about to build a page for them or to send them one by one",
     "Small changes have to be found: zoom and pan move both pictures alike"
   ],
-  "pieces": {
+  "targets": {
     "command": {
       "test": ["node", "--test"]
     }

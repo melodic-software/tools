@@ -15,11 +15,10 @@ work and sensitive confirmations local.
    and dispatch permissions. Check readiness with `describe_cloud_target`. Before
    you start several runs, or when other sessions share the login, read there how
    many starts and API calls are left.
-2. Give the agent a self-contained brief. Put longer details in the issue or an
-   artifact. For research or review, use `start_readonly_cloud_run`. For a
-   change, give paths and acceptance criteria to `start_draft_pr_cloud_run`,
-   then check its `overlappingWork`. If the run completes an open issue of the same
-   repository, pass its number as `closesIssue` and no `branch`, so the merge closes it.
+2. Give the agent a self-contained brief; put longer details in an issue or
+   artifact. Use `start_readonly_cloud_run` for research or review, or
+   `start_draft_pr_cloud_run` with target paths and acceptance criteria for a
+   change, then check its `overlappingWork`.
 3. For a tracked child issue or a different workflow, use `delegate_cloud_issue`
    or `dispatch_cloud_workflow` only when enabled. Use `--allow-dispatch` on
    the CLI and `--prefetch-url` for HTTPS documentation.

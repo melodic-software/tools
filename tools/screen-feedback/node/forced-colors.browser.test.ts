@@ -59,6 +59,14 @@ test("In the colors of the system a held row could hardly be read.", inBrowser, 
   const reply = { comment: "c1", status: "question", text: "How wide?" } as const;
   await ask({ word: "reply", replies: [reply] });
   await person.sees("How wide?");
+  await person.press("1");
+  await person.seesKey("Close");
+  await page.emulateMedia({ forcedColors: "active" });
+  const edges = await person.look((root) =>
+    [...root.querySelectorAll(".agent")].map((one) => getComputedStyle(one).borderTopStyle),
+  );
+  assert.deepEqual(edges, ["solid", "solid"], "a message of the agent, in the row and in full");
+  await person.press("Close");
   for (const step of ["", "Settings", "Themes"]) {
     if (step) {
       await person.press(step);
