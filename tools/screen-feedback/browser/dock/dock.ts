@@ -124,7 +124,7 @@ export function openDock({
     }
   }
   const isCollapsed = (): boolean =>
-    !panel && (isCollapsedForNow ?? (isAside || (now().isCollapsed ?? true)));
+    !panel && (passing.isCollapsed ?? isCollapsedForNow ?? (isAside || (kept.isCollapsed ?? true)));
   function expandForNow(isWanted: boolean): void {
     if (isWanted !== (isCollapsedForNow === false)) {
       isCollapsedForNow = isWanted ? false : undefined;
@@ -262,22 +262,23 @@ export function openDock({
     }
     hint(goalNow(hand));
   }
-  function sizeOf(edge: Edge, box: Box): WindowPlacement {
-    const isFreed = formNow() === "mark";
+  function sizeOf(from: Position, edge: Edge, box: Box): WindowPlacement {
+    const isFreed = from === "mark" && !isSheet();
+    const form = isSheet() ? "sheet" : from;
     return {
       ...(isFreed && floatFrom("mark", box)),
-      ...sizeToKeep(isFreed ? "floating" : formNow(), box, edge, unitOf(node)),
+      ...sizeToKeep(isFreed ? "floating" : form, box, edge, unitOf(node)),
       ...(isSheet() && { isCollapsed: false }),
     };
   }
   function pull(held: Hold, edge: Edge, hand: Point): void {
     held.hasBegun = true;
-    passing = sizeOf(edge, pulled(held.box, edge, between(held.hand, hand)));
+    passing = sizeOf(held.from, edge, pulled(held.box, edge, between(held.hand, hand)));
     dress();
   }
-  function endPull(edge: Edge): void {
+  function endPull({ from }: Hold, edge: Edge): void {
     const isPushedDown = (passing.sheetHeight ?? leastSheet) < leastSheet * collapsesBelow;
-    put(isPushedDown ? { isCollapsed: true } : sizeOf(edge, boxOf(node)));
+    put(isPushedDown ? { isCollapsed: true } : sizeOf(from, edge, boxOf(node)));
   }
   function letHold(
     grip: HTMLElement,
@@ -342,7 +343,7 @@ export function openDock({
     },
     (held, hand) => {
       if (isSheet()) {
-        endPull(sheetEdge);
+        endPull(held, sheetEdge);
         return;
       }
       const { position } = goalNow(hand);
@@ -358,7 +359,7 @@ export function openDock({
     letHold(
       grip,
       (held, hand) => pull(held, edge, hand),
-      () => endPull(edge),
+      (held) => endPull(held, edge),
     );
     node.append(grip);
   }
@@ -373,9 +374,10 @@ export function openDock({
       return;
     }
     const edge: Edge = across === 0 ? { across: 0, down: 1 } : { across: 1, down: 0 };
-    passing = sizeOf(edge, pulled(boxOf(node), edge, { x: across, y: down }));
+    const from = positionNow();
+    passing = sizeOf(from, edge, pulled(boxOf(node), edge, { x: across, y: down }));
     dress();
-    put(sizeOf(edge, boxOf(node)));
+    put(sizeOf(from, edge, boxOf(node)));
   }
   function comeToFront(): void {
     if (node.classList.contains("docked")) {
@@ -407,7 +409,11 @@ export function openDock({
     node.style.setProperty("--own-height", `${node.offsetHeight}px`);
   });
   ownSize.observe(node);
-  narrowWindow.addEventListener("change", dress);
+  function changeForm(): void {
+    giveUp();
+    dress();
+  }
+  narrowWindow.addEventListener("change", changeForm);
   dress();
   return {
     signs,
@@ -420,8 +426,11 @@ export function openDock({
     resizeBy,
     dress,
     stop(): void {
+      if (hold) {
+        holdWindow(undefined);
+      }
       ownSize.disconnect();
-      narrowWindow.removeEventListener("change", dress);
+      narrowWindow.removeEventListener("change", changeForm);
     },
     collapse: (isCollapsed: boolean): void => put({ isCollapsed }),
     stepAside,

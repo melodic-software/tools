@@ -39,13 +39,18 @@ const decodedRun = (run: string): string => {
   return whole === run ? run.replaceAll(/%[0-7][\da-f]/gi, decoded) : whole;
 };
 const decodedParts = (text: string): string => text.replaceAll(/(?:%[\da-f]{2})+/gi, decodedRun);
-const withoutLogin = (text: string): string => text.replaceAll(/\/\/[^/?#\s]+@/g, "//");
+const withoutLogin = (text: string): string => text.replaceAll(/(\/\/|:\/)[^/?#\s]+@/g, "$1");
 const isSecretField = (name: string): boolean => isSecretName(lastNameIn(decodedParts(name)));
 const withoutSecretsAsWritten = (text: string, layers = mostLayers): string =>
   withoutLogin(text).replaceAll(
-    /([^?&#=]+)=([^&#]*)/g,
-    (_, name: string, value: string) =>
-      `${name}=${isSecretField(name) || layers === 0 ? veil : withoutSecretsAsWritten(value, layers - 1)}`,
+    /([^?&#=]+)(?:=([^&#]*))?/g,
+    (part, name: string, value: string | undefined) => {
+      if (value === undefined) {
+        return part;
+      }
+      const isHidden = isSecretField(name) || layers === 0;
+      return `${name}=${isHidden ? veil : withoutSecretsAsWritten(value, layers - 1)}`;
+    },
   );
 function withoutSecretIn(value: string, layers: number): string {
   if (layers === 0) {

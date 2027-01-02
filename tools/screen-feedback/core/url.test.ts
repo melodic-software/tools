@@ -61,6 +61,7 @@ test("a URL keeps what names the page, and loses what opens it", () => {
     "http://localhost/go/https%3A%2F%2Fanna%3Apw%40h%2Fcb%3Ftoken%3Dabc":
       "http://localhost/go/https:%2F%2Fh%2Fcb%3Ftoken=hidden",
     "http://localhost/go/https://anna:pw@h/cb": "http://localhost/go/https://h/cb",
+    "http://localhost/go/https:/anna:pw@h/cb": "http://localhost/go/https:/h/cb",
     "http://localhost/#/go/https://anna:pw@h/cb": "http://localhost/#/go/https://h/cb",
     "http://localhost/go/https%253A%252F%252Fanna%253Apw%2540h%252Fcb%253Ftoken%253Dabc":
       "http://localhost/go/https:%252F%252Fh%252Fcb%253Ftoken=hidden",
