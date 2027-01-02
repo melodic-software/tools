@@ -596,6 +596,26 @@ suite("3D graphics in a page that takes the picture itself", () => {
     const { count } = await picturesOf3D(cleanUp, true);
     assert.ok(count(green) > 200_000, `${count(green)} pixels`);
   });
+  test("A canvas that a worker drew on cost every picture of its page.", inBrowser, async () => {
+    await using cleanUp = new AsyncDisposableStack();
+    const { url, ask } = await serveWithTool(cleanUp);
+    const page = await (await newProfile("chromium", cleanUp)).newPage();
+    await page.goto(`${url}next`);
+    await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      document.body.replaceChildren(canvas);
+      const pen = canvas.transferControlToOffscreen().getContext("2d");
+      pen?.fillRect(0, 0, 300, 150);
+    });
+    const person = await personAt(page);
+    await person.press("Point");
+    await person.mark(100, 100);
+    await person.write("Too dark");
+    await page.keyboard.press("Control+Enter");
+    await person.sees("Sent");
+    const { comment } = await ask({ word: "comments", comment: "c1" });
+    assert.equal(comment.screenshots.length, 1);
+  });
   test("what the browser has emptied is said in the picture", inBrowser, async () => {
     await using cleanUp = new AsyncDisposableStack();
     const { count } = await picturesOf3D(cleanUp, false);
