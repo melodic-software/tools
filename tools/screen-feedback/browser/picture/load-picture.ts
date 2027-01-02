@@ -1,11 +1,11 @@
 import { Refused } from "../../core/refused.ts";
 import { word } from "../strings.ts";
-import type { PictureWanted, takePicture } from "./page-picture.ts";
+import type { PictureWanted, takePicture } from "./screenshot.ts";
 
-type Camera = { readonly takePicture: typeof takePicture };
-export type LoadCamera = () => Promise<Camera>;
+type ScreenshotModule = { readonly takePicture: typeof takePicture };
+export type LoadScreenshotModule = () => Promise<ScreenshotModule>;
 
-export function cameraAt(url: string): LoadCamera {
+export function screenshotModuleAt(url: string): LoadScreenshotModule {
   let tries = 0;
   return () => {
     const again = tries > 0 ? `?${tries}` : "";
@@ -15,21 +15,21 @@ export function cameraAt(url: string): LoadCamera {
 }
 
 export function pictureFrom(
-  load: LoadCamera,
+  load: LoadScreenshotModule,
   ofPage: Pick<PictureWanted, "wasPassword">,
 ): (wanted: Pick<PictureWanted, "root" | "withMarks">) => Promise<Blob> {
-  let loading: Promise<Camera> | undefined;
+  let loading: Promise<ScreenshotModule> | undefined;
   return async (wanted) => {
     loading ??= load();
-    let camera: Camera;
+    let module: ScreenshotModule;
     try {
-      camera = await loading;
+      module = await loading;
     } catch {
       loading = undefined;
       throw new Refused("no-picture", "failed");
     }
     const missingGraphics = word("picture.missingGraphics");
-    const picture = await camera.takePicture({ ...wanted, ...ofPage, missingGraphics });
+    const picture = await module.takePicture({ ...wanted, ...ofPage, missingGraphics });
     if (typeof picture === "string") {
       throw new Refused("no-picture", picture);
     }

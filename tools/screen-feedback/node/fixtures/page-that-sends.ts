@@ -18,7 +18,7 @@ const page = globalThis as unknown as Page;
 openInPage({
   storageName: "sample",
   destination: "the makers of the sample",
-  loadCamera: () => import("../../browser/picture/page-picture.ts"),
+  loadScreenshotModule: () => import("../../browser/picture/screenshot.ts"),
   ...(page.asked && { request: page.asked }),
   delivery: (readFile) => ({
     outlivesPage: () => false,

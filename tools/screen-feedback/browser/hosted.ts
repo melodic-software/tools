@@ -1,7 +1,7 @@
 import { attachFrom } from "./deliveries/attach.ts";
 import { intake } from "./deliveries/intake.ts";
 import type { readFiles } from "./files-of-page.ts";
-import { cameraAt } from "./picture/load-picture.ts";
+import { screenshotModuleAt } from "./picture/load-picture.ts";
 import type { Opening } from "./second-tap.ts";
 import { partedIn } from "./storage/on-the-way.ts";
 import { storageNameOf } from "./storage/what-waits.ts";
@@ -27,7 +27,7 @@ export function openHosted({ intake: given, files, ...tag }: Tag, { url, ...wish
   openWithDelivery(
     {
       ...tag,
-      loadCamera: cameraAt(new URL(PICTURE, url).href),
+      loadScreenshotModule: screenshotModuleAt(new URL(PICTURE, url).href),
       destination:
         given.kind === "issue" ? `${given.repository} #${given.issueNumber}` : given.repository,
       delivery: (readFile) =>
