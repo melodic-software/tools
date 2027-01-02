@@ -43,7 +43,7 @@ const places = {
   composer: {
     open: (await open("message-composer")).openPage,
     page: "examples/?set=",
-    size: [1280, 800],
+    size: [360, 640],
     controls: { message: "textarea", send: ".writing-send", add: ".writing-add" },
   },
 } as const;
