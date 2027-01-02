@@ -11,7 +11,7 @@ export interface AdapterHere {
   readonly objects: DrawnObjects;
   offers(part: OfferedPart): boolean;
   readState(): PageState | undefined;
-  restoreState(now: PageState["now"]): Promise<void>;
+  restoreState(data: PageState["data"]): Promise<void>;
   values(): Values | undefined;
   setValue(id: string, to: Setting): void;
   lists(): readonly ListOfPage[];
@@ -98,8 +98,8 @@ export function hearAdapter(): AdapterHere {
     },
     offers: (part) => adapter?.[part] !== undefined,
     readState: () => attempt(() => adapter?.state && checkedState(adapter.state.read())),
-    async restoreState(now) {
-      await adapter?.state?.restore(JSON.parse(now));
+    async restoreState(data) {
+      await adapter?.state?.restore(JSON.parse(data));
     },
     values: () =>
       askUntilFaulty("values", () => adapter?.values && checkedValues(adapter.values.read())),

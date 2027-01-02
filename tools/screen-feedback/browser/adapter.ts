@@ -7,10 +7,10 @@ export interface DrawnObjects {
   hitTest(point: Point): { readonly name: string; readonly box: Box } | undefined;
   getByName(name: string): { readonly name: string; readonly box: Box } | undefined;
 }
-/** "description" says the state in one sentence of plain words. "now" is what "restore" needs. */
-export interface StateNow {
+/** "description" says the state in one sentence of plain words. "data" is what "restore" needs. */
+export interface StateRead {
   readonly description: string;
-  readonly now: Json;
+  readonly data: Json;
 }
 export interface ActionInList {
   readonly id: string;
@@ -29,7 +29,7 @@ export interface ListOfPage {
 }
 /**
  * What an application may do with the tool, or with its button as long as the tool is not loaded.
- * "keepClear" only chooses the corner at the start: a place that the person has chosen stays.
+ * "keepClear" only chooses the corner at the start: a position that the person has chosen stays.
  */
 export interface Feedback {
   open(): void;
@@ -39,17 +39,17 @@ export interface Feedback {
 /**
  * What an application may hand over as globalThis.screenFeedback, before or after the tool starts.
  * Each part may be left out, and then nothing of it is shown. Points and boxes are in pixels of its
- * window. The tool takes copies, made of JSON text. "restore" and "act" refuse by throwing an Error,
+ * viewport. The tool takes copies, made of JSON text. "restore" and "act" refuse by throwing an Error,
  * and the person reads its message. "objects" are those that the application draws on a canvas.
- * "screenshot" is the whole window as it is now, without what is private. "subscribe" says when
+ * "screenshot" is the whole viewport as it is now, without what is private. "subscribe" says when
  * values, lists or places of objects are no longer what they were: call "changed" after drawing, also
  * in each frame, and the marks on objects follow. "onReady" comes again with another Feedback when
- * the tool takes the place of its button: keep only the newest.
+ * the tool replaces its button: keep only the newest.
  */
 export interface Adapter {
   pause?(): () => void;
   readonly objects?: DrawnObjects;
-  readonly state?: { read(): StateNow; restore(now: Json): void | Promise<void> };
+  readonly state?: { read(): StateRead; restore(data: Json): void | Promise<void> };
   readonly values?: { read(): Values; set(id: string, to: Setting): void };
   readonly lists?: {
     read(): readonly ListOfPage[];
