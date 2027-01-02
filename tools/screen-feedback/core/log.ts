@@ -165,7 +165,12 @@ export function isSent(state: Pick<State, "threads">, item: Item): boolean {
   return sent !== undefined && versionOf(sent) >= versionOf(item);
 }
 
-export function batchToReplyTo({ threads }: State, comment: string): string {
+const notAcknowledged = (batch: string): Refused => new Refused("batch-not-acknowledged", batch);
+export function batchToReplyTo(
+  { threads }: State,
+  comment: string,
+  whyUnread = notAcknowledged,
+): string {
   const thread = threads.get(comment);
   const newest = saidIn(thread).at(-1);
   if (!thread) {
@@ -179,7 +184,7 @@ export function batchToReplyTo({ threads }: State, comment: string): string {
   }
   const [unacknowledged] = unacknowledgedIn(thread);
   if (unacknowledged) {
-    throw new Refused("batch-not-acknowledged", unacknowledged.batch);
+    throw whyUnread(unacknowledged.batch);
   }
   return newest.batch;
 }
