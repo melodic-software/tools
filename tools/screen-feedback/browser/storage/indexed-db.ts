@@ -95,13 +95,16 @@ export async function indexedDbStorage(
       write((writing) =>
         Promise.all(events.map((event) => writing.objectStore("events").add(event))),
       ),
-    clearLog: () =>
-      write((writing) =>
+    async clearLog(named) {
+      await write((writing) =>
         Promise.all([
           writing.objectStore("events").clear(),
           writing.objectStore("lastRead").clear(),
         ]),
-      ),
+      );
+      const writing = database.transaction("files", "readwrite", { durability: "strict" });
+      await Promise.all([...named.map((id) => writing.store.delete(id)), writing.done]);
+    },
     keep: (item) =>
       write(async (writing) => {
         const drafts = writing.objectStore("drafts");

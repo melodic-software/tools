@@ -22,7 +22,8 @@ export const hints = {
     "The page is open in a browser that this tool did not start, so nobody has looked for the places. The person sees what you gave now.",
   imported:
     "What was known already is not added again. The numbers of the comments can differ from those where they come from.",
-  cleared: "All that was sent and all replies are deleted. Numbers are not used again.",
+  cleared:
+    "All that was sent and all replies are deleted, with their files. Numbers are not used again.",
 } as const;
 
 export function nextOf(tell: ReturnType<typeof forAgent>): readonly string[] {

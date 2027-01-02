@@ -1,5 +1,6 @@
-import { closeSync, createWriteStream, openSync, readdirSync } from "node:fs";
-import { mkdir, readdir, readFile, rename, rm, stat } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { closeSync, createWriteStream, openSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pipeline } from "node:stream/promises";
@@ -40,6 +41,11 @@ function makeTables(database: DatabaseSync, path: string): void {
 
 interface FolderStorage extends Storage, Disposable {
   pathOf(id: string): string | undefined;
+}
+
+function replaceInOneStep(folder: string, by: string): void {
+  rmSync(folder, { recursive: true, force: true });
+  renameSync(by, folder);
 }
 
 export function folderStorage(path: string): FolderStorage {
@@ -119,8 +125,9 @@ export function folderStorage(path: string): FolderStorage {
         }
       });
     },
-    async clearLog() {
+    async clearLog(named) {
       asOne(() => database.exec("DELETE FROM events; DELETE FROM last_read"));
+      await Promise.all(named.map((id) => rm(folderOf(id), { recursive: true, force: true })));
     },
     async keep(item) {
       keepItem.run(item.id, JSON.stringify(item));
@@ -136,8 +143,7 @@ export function folderStorage(path: string): FolderStorage {
     },
     async keepFile({ id, name, content }) {
       const folder = folderOf(id);
-      const incoming = `${folder}.incoming`;
-      await rm(incoming, { recursive: true, force: true });
+      const incoming = `${folder}.${randomUUID()}.incoming`;
       await mkdir(incoming, { recursive: true, mode: onlyOwnerFolder });
       const to = createWriteStream(join(incoming, portableName(name)), {
         mode: onlyOwner,
@@ -151,8 +157,7 @@ export function folderStorage(path: string): FolderStorage {
           ? new Refused("file-unreadable", id)
           : error;
       }
-      await rm(folder, { recursive: true, force: true });
-      await rename(incoming, folder);
+      replaceInOneStep(folder, incoming);
     },
     async readFile(id, mostBytes = Number.POSITIVE_INFINITY) {
       const at = pathOf(id);

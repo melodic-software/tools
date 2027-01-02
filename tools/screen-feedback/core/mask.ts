@@ -54,9 +54,42 @@ export function masked(text: string, veil = "…"): string {
     .map((between, at) => withoutRandom(between, veil) + (files[at] ?? ""))
     .join("");
 }
+
+export function decoded(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
+const encodedRun = /((?:%[\da-f]{2})+)/i;
+function readable(text: string) {
+  const places: number[] = [];
+  let plain = "";
+  let place = 0;
+  for (const part of text.split(encodedRun)) {
+    const read = decoded(part);
+    for (const letter of read) {
+      const at = place;
+      places.push(...letter.split("").map(() => at));
+      place += read === part ? letter.length : 3 * new TextEncoder().encode(letter).length;
+    }
+    plain += read;
+  }
+  return { plain, places: [...places, place] };
+}
+function withoutWords(text: string, words: string, veil: string): string {
+  const { plain, places } = readable(text);
+  let [shown, from] = ["", 0];
+  for (let at = plain.indexOf(words); at >= 0; at = plain.indexOf(words, at + words.length)) {
+    shown += text.slice(from, places[at]) + veil;
+    from = places[at + words.length] ?? text.length;
+  }
+  return shown + text.slice(from);
+}
 export const withoutTyped = (text: string, typed: readonly string[], veil = "…"): string =>
   typed
     .toSorted((one, other) => other.length - one.length)
     .filter((words) => words !== "")
-    .flatMap((words) => [words, encodeURIComponent(words.toWellFormed())])
-    .reduce((now, words) => now.replaceAll(words, veil), text);
+    .flatMap((words) => [...new Set([words, words.toWellFormed()])])
+    .reduce((now, words) => withoutWords(now, words, veil), text);

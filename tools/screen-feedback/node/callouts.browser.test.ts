@@ -199,7 +199,7 @@ suite("callouts", { concurrency: 4 }, () => {
       await person.sees("Sent");
       const commentNow = async () => (await ask({ word: "comments" })).comments[0];
       const before = await commentNow();
-      const said = '#save, "[Save]" and your callout "Too small\nChange it"';
+      const said = '#save, "[Save]" and your callout "Too small\\nChange it"';
       assert.equal(before.about, said);
       assert.equal(before.place, undefined);
       await person.press("Collapse callout A");
@@ -239,7 +239,7 @@ suite("callouts", { concurrency: 4 }, () => {
       await person.seesAllSent();
       const { comments } = await ask({ word: "comments" });
       const [over, across] = comments.map((one: { about: string }) => one.about);
-      assert.match(over, /^a rectangle in .* over your callout "Too large\nChange it"$/s);
+      assert.match(over, /^a rectangle in .* over your callout "Too large\\nChange it"$/s);
       assert.match(across, /^an arrow/);
       assert.doesNotMatch(across, /callout/);
     },

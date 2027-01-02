@@ -4,6 +4,7 @@ import test from "node:test";
 import { hasMark, withMark, withMarkChanged, withoutMarks } from "./compose.ts";
 import {
   type Details,
+  detailsFor,
   detailsOf,
   withDetail,
   withDetailsBefore,
@@ -12,6 +13,7 @@ import {
 } from "./details.ts";
 import { at, snapshot, target } from "./fixtures/conversation.ts";
 import type { Comment } from "./generated/feedback-log.ts";
+import { nothingRecent } from "./recent.ts";
 
 const browser = { name: "Browser 1" } as Details["browser"] & object;
 const pressed = (minute: number) => ({ at: at(minute), action: "key", key: "Enter" }) as const;
@@ -73,4 +75,23 @@ test("what only one of several snapshots holds is among the details of the comme
     const both = withMark(withMark(undefined, first31, joining), second32, joining);
     assert.deepEqual(detailsOf(both), details);
   }
+});
+
+test("After an older mark had been changed, the next one repeated what that mark already held.", () => {
+  const both = withMark(
+    marked,
+    { target: { ...target(32), state: { ...snapshot(41), sourceDate: at(41) } } },
+    joining,
+  );
+  const breadcrumbsBefore = [pressed(43)];
+  const state = { ...snapshot(45, { breadcrumbs: breadcrumbsBefore }), sourceDate: at(45) };
+  const changed = { ...target(31), state };
+  const recent = { ...nothingRecent, breadcrumbs: [pressed(43), pressed(46)] };
+  const { breadcrumbs } = detailsFor(withMarkChanged(both, changed), {
+    settings: {} as Parameters<typeof detailsFor>[1]["settings"],
+    recent,
+    browser,
+    pageState: undefined,
+  });
+  assert.deepEqual(breadcrumbs, [pressed(46)]);
 });

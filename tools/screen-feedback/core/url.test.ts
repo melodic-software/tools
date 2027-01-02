@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { pageAt, withoutSecrets, withoutValues } from "./url.ts";
+import { hasHiddenParts, pageAt, withoutSecrets, withoutValues } from "./url.ts";
 
 test("a URL keeps what names the page, and loses what opens it", () => {
   const cases = {
@@ -18,11 +18,18 @@ test("a URL keeps what names the page, and loses what opens it", () => {
       "http://localhost/a?next=%2Fcb%3Ftoken%3Dhidden&tab=2",
     "http://localhost/a?next=%2Fcb%3Ftoken%3Dabc": "http://localhost/a?next=%2Fcb%3Ftoken%3Dhidden",
     "http://localhost/a?next=%2Fcb%3Fn%3D1&off=5%": "http://localhost/a?next=%2Fcb%3Fn%3D1&off=5%",
+    "http://localhost/reset/eyJhbGci.eyJzdWIi.c2ln/new": "http://localhost/reset/hidden/new",
+    "http://localhost/invite/ghp_abcdefgh1234?eyJhbGci.eyJzdWIi.c2ln&list":
+      "http://localhost/invite/hidden?hidden&list",
+    "http://localhost/#/reset/eyJhbGci.eyJzdWIi.c2ln": "http://localhost/#/reset/hidden",
+    "http://localhost/caf%C3%A9/a%2Fb": "http://localhost/caf%C3%A9/a%2Fb",
     "about:srcdoc": "about:srcdoc",
   };
   for (const [url, shown] of Object.entries(cases)) {
     assert.equal(withoutSecrets(url), shown);
   }
+  assert.ok(hasHiddenParts(withoutSecrets("http://localhost/reset/eyJhbGci.eyJzdWIi.c2ln")));
+  assert.ok(!hasHiddenParts("http://localhost/caf%C3%A9?tab=2"));
 });
 
 test("the values of a URL can all be hidden, and the names stay", () => {

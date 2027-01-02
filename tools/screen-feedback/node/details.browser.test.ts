@@ -310,6 +310,22 @@ suite("technical details", { concurrency: 4 }, () => {
   });
 
   test(
+    "the shortcut of the tool and keys that only change others are not told",
+    inBrowser,
+    async () => {
+      await using cleanUp = new AsyncDisposableStack();
+      const stage = await stageAt(cleanUp, "/page");
+      const { page, person } = stage;
+      await page.click("#save");
+      await page.keyboard.press("Shift");
+      await page.keyboard.press("Alt+Shift+F");
+      await page.keyboard.press("Alt+Shift+F");
+      await markThing(page, person, "h1");
+      assert.deepEqual(withoutTimes(await sent(stage)).slice(1), ['clicked #save, "[Save]"']);
+    },
+  );
+
+  test(
     "the person sees the details, and what is left out stays out of later marks",
     inBrowser,
     async () => {

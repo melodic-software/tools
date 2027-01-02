@@ -2,6 +2,7 @@ import { join, win32 } from "node:path";
 
 import { type Browser, chromium } from "playwright-core";
 
+import { acceptTabCapture } from "../../accept-tab-capture.ts";
 import type {
   BrowserAdapter,
   Command,
@@ -43,6 +44,7 @@ interface WindowsChromium extends Required<BrowserAdapter> {
 interface Start {
   readonly program?: string | undefined;
   readonly isVisible?: boolean;
+  readonly option?: string;
 }
 
 function readAddress(text: string): { port: string; path: string } | undefined {
@@ -53,12 +55,16 @@ function readAddress(text: string): { port: string; path: string } | undefined {
 /** Chrome on Windows, or a browser that is built from the same source. */
 export function windowsChromium({ name, brand, file }: Installed): WindowsChromium {
   async function start(
-    { program, isVisible = false }: Start,
+    { program, isVisible = false, option }: Start,
     cleanUp: AsyncDisposableStack,
   ): Promise<Browser> {
     const run = openRun([ownerScript], cleanUp);
     const given = ["-File", file, "-Title", brand];
-    given.push(...(program ? ["-Program", program] : []), ...(isVisible ? ["-Visible"] : []));
+    given.push(
+      ...(program ? ["-Program", program] : []),
+      ...(isVisible ? ["-Visible"] : []),
+      ...(option ? [`-Option:${option}`] : []),
+    );
     const owner = startOwner(run, { brand, file: ownerScript, given }, cleanUp);
     const { port, path } = await waitForAddress(
       owner,
@@ -101,6 +107,7 @@ export function windowsChromium({ name, brand, file }: Installed): WindowsChromi
     readProcessMegabytes,
     whyNotHere: () => whyNotInstalled(brand, file),
     open: (cleanUp, program) => start({ program }, cleanUp),
+    openForTabCapture: (cleanUp) => start({ option: acceptTabCapture }, cleanUp),
     headed: isOnWindows
       ? {
           name: `${brand} on Windows`,

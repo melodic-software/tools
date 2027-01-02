@@ -244,6 +244,24 @@ test("older words are not sent when the newer ones cannot be stored", async () =
   isShown(drafts, "Wider");
 });
 
+test("A comment that was still being written went along with all others, when the tool renewed itself.", async () => {
+  const { stored, session, kept } = storeOf();
+  const back = Promise.withResolvers<void>();
+  const wait = (): Promise<void> => back.promise;
+  const stuck = { ...session, keep: wait, send: wait };
+  const old = draftsOver(stuck, kept, noPictures, () => true);
+  stored.set(id(1), comment(1, "Slow"));
+  old.begin({ item: comment(2, "") });
+  old.write("The price");
+  const sending = old.sendAll(() => [id(1)]);
+  await settled();
+  old.write("The price should");
+  const { toSend, writing } = old.leftBehind();
+  assert.deepEqual([toSend, writing && textOf(writing.item)], [[id(1)], "The price should"]);
+  back.resolve();
+  void sending;
+});
+
 test("older words are not sent either when the tool renews itself meanwhile", async () => {
   const { stored, sent, session, kept } = storeOf();
   const refuses = Promise.withResolvers<void>();

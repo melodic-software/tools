@@ -25,13 +25,17 @@ export function passingShelf(): Shelf {
   };
 }
 
-/** What could not be saved yet, kept in the browser. Each opening has its own place, so that no window writes over another. */
-export function openDrafts(shelf: Shelf, round: string) {
+/**
+ * What could not be saved yet, kept in the browser. Each opening has its own place, so that no window
+ * writes over another. A draft about other options knows no state of this round, so it never goes on
+ * by itself: a choice could be meant for what is no longer shown.
+ */
+export function openDrafts(shelf: Shelf, round: string, edition: string) {
   const start = `look-round ${round} not saved `;
   function read(place: string): KeptDraft[] {
     try {
-      const kept: Draft = JSON.parse(shelf.getItem(place) ?? "");
-      return [{ place, ...kept }];
+      const { edition: shown, knows, answer } = JSON.parse(shelf.getItem(place) ?? "");
+      return [{ place, knows: shown === edition ? knows : [], answer }];
     } catch {
       return [];
     }
@@ -41,7 +45,7 @@ export function openDrafts(shelf: Shelf, round: string) {
     placeOf: (visit: number): string => `${start}${visit}`,
     keep(place: string, { knows, answer }: Draft): boolean {
       try {
-        shelf.setItem(place, JSON.stringify({ knows, answer }));
+        shelf.setItem(place, JSON.stringify({ edition, knows, answer }));
         return true;
       } catch {
         return false;
