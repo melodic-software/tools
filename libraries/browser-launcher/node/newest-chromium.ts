@@ -29,3 +29,8 @@ export function installedChromium(wishes: { readonly headed?: boolean } = {}): s
   }
   return executablePath;
 }
+
+export const whyNoChromium = (wanted?: { readonly headed: boolean }): string | false =>
+  process.env.CI !== undefined || findNewestChromium(wanted) !== undefined
+    ? false
+    : `Run: ${installer} install chromium`;

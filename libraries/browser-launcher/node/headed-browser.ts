@@ -148,12 +148,19 @@ export async function clearPersistentProfiles(host?: string): Promise<void> {
   }
 }
 
-/** A browser that a person started with a debugging address. It keeps its settings, and the clean-up only lets go of it. */
+/**
+ * A browser that runs already. An address with http or ws speaks the debugging protocol of Chromium.
+ * Anything else is the endpoint of a Playwright session on this computer: the path of its socket.
+ * The browser keeps its settings, and the clean-up only lets go of it.
+ */
 export async function joinHeadedBrowser(
   address: string,
   cleanUp: AsyncDisposableStack,
 ): Promise<Browser> {
-  const browser = await chromium.connectOverCDP(address, { noDefaults: true });
+  const isDebuggingAddress = /^(?:https?|wss?):/.test(address);
+  const browser = await (isDebuggingAddress
+    ? chromium.connectOverCDP(address, { noDefaults: true })
+    : chromium.connect(address));
   cleanUp.defer(() => browser.close());
   return browser;
 }

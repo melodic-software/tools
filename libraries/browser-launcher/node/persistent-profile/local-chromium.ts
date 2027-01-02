@@ -28,7 +28,7 @@ export function persistentProfile(
         );
       }
       keepSessionCookiesFromStart(folder);
-      const all = ["--password-store=basic", drawInSoftware, ...words];
+      const all = ["--password-store=basic", ...drawInSoftware, ...words];
       return {
         program: process.execPath,
         given: [reachScript, installedChromium({ headed: true }), folder, ...all],
