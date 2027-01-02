@@ -15,9 +15,22 @@ export const placeFramed = (node: HTMLElement, { left, top, wide, high }: Framed
 async function silhouetteLayer(image: HTMLImageElement): Promise<Layer> {
   await image.decode();
   const node = make("canvas", {});
-  const repaint = (): void => paintSilhouette(node, image);
+  let hasColorsOfLook = false;
+  const repaint = (): void => {
+    hasColorsOfLook = image.isConnected;
+    paintSilhouette(node, image);
+  };
   repaint();
-  return { node, draw: (framed) => placeFramed(node, framed), repaint };
+  return {
+    node,
+    draw(framed) {
+      if (!hasColorsOfLook && image.isConnected) {
+        repaint();
+      }
+      placeFramed(node, framed);
+    },
+    repaint,
+  };
 }
 
 function tiles(image: HTMLImageElement): Layer {
