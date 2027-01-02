@@ -4,17 +4,29 @@ const name = "screenFeedback";
 const announcing = "screen-feedback:announce-part";
 const requesting = "screen-feedback:request-parts";
 
+const nowInPage = (): Adapter | undefined => Reflect.get(globalThis, name);
+
 interface Hears {
   added(adapter: Adapter): void;
   removed(adapter: Adapter): void;
 }
 
 export function handedOver({ added, removed }: Hears): () => readonly Adapter[] {
-  let assigned = Reflect.get(globalThis, name) as Adapter | undefined;
+  let assigned = nowInPage();
   const parts = new Set<Adapter>();
   const over = new AbortController();
   const { signal } = over;
 
+  function assign(next: Adapter | undefined): void {
+    const before = assigned;
+    assigned = next;
+    if (before) {
+      removed(before);
+    }
+    if (next) {
+      added(next);
+    }
+  }
   function take(event: Event): void {
     const { detail: part } = event as CustomEvent<PartOfPage>;
     if (parts.has(part) || part.signal?.aborted) {
@@ -28,26 +40,26 @@ export function handedOver({ added, removed }: Hears): () => readonly Adapter[] 
     parts.add(part);
     added(part);
   }
-  Object.defineProperty(globalThis, name, {
-    configurable: true,
-    enumerable: false,
-    get: () => assigned,
-    set(next: Adapter | undefined) {
-      const before = assigned;
-      assigned = next;
-      if (before) {
-        removed(before);
-      }
-      if (next) {
-        added(next);
-      }
-    },
-  });
+  const isVariable = Object.getOwnPropertyDescriptor(globalThis, name)?.configurable === false;
+  if (!isVariable) {
+    Object.defineProperty(globalThis, name, {
+      configurable: true,
+      enumerable: false,
+      get: () => assigned,
+      set: assign,
+    });
+  }
   if (assigned) {
     added(assigned);
   }
   addEventListener(announcing, take, { signal });
   dispatchEvent(new Event(requesting));
   addEventListener(requesting, () => over.abort(), { signal });
-  return () => (assigned ? [assigned, ...parts] : [...parts]);
+  return () => {
+    const next = isVariable ? nowInPage() : assigned;
+    if (next !== assigned) {
+      assign(next);
+    }
+    return assigned ? [assigned, ...parts] : [...parts];
+  };
 }

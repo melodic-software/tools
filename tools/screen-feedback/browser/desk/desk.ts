@@ -373,7 +373,7 @@ export function openDesk({
     },
     resume(now: View, left: LeftBehind | undefined): void {
       responses.storeAll();
-      drafts.adopt(left ?? { unsaved: now.unsaved, unstored: new Map() });
+      drafts.adopt({ unstored: new Map(), unsaved: now.unsaved, ...left });
       const writing = left?.writing ?? now.writing;
       if (!writing) {
         return;

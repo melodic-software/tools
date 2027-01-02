@@ -20,8 +20,10 @@ test("a request puts its tools first, and all others stay in reach", inBrowser, 
   const usual = "Point Rectangle Arrow Pen";
   assert.equal(await toolsOf(stage), usual);
   const limited = request("choose", { id: "limited", tools: ["ellipse", "point"] });
+  await person.goToKey("Pen");
   await ask({ word: "request", request: limited });
   assert.equal(await valueAtLast(() => toolsOf(stage), "Ellipse Point"), "Ellipse Point");
+  assert.equal(await person.focused(), "All tools", "a key that goes hands on its focus");
 
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await person.pressSlowly("All tools");

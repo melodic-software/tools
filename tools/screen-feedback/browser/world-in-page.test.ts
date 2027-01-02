@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { comment, id, snapshot, target } from "../core/fixtures/conversation.ts";
 import { limits } from "../core/limits.ts";
+import { handedOver } from "./adapters/handed-over.ts";
 import { type AskedOfWorld, answerOf, pageWorld, type ToldByWorld } from "./adapters/page-world.ts";
+import { restoreState } from "./desk/restore-state.ts";
+import type { Desk, View } from "./slice.ts";
+import { fakeElements } from "./surface/fixtures/fake-elements.ts";
 
 const name = "world";
 const asked = "asked";
@@ -77,4 +82,44 @@ test("A page with a Promise of its own was told at once that an action had been 
   assert.deepEqual(told, []);
   await new Promise(setImmediate);
   assert.deepEqual(told, [{ id: "1" }]);
+});
+
+test("A page that had declared its adapter by var had no tool.", () => {
+  const [first, second] = [{}, {}];
+  const name = "screenFeedback";
+  Object.defineProperty(globalThis, name, { value: first, writable: true, configurable: false });
+  const heard: unknown[] = [];
+  const adapters = handedOver({
+    added: (adapter) => void heard.push(["added", adapter]),
+    removed: (adapter) => void heard.push(["removed", adapter]),
+  });
+  assert.deepEqual(adapters(), [first]);
+  Reflect.set(globalThis, name, second);
+  assert.equal(adapters()[0], second);
+  assert.deepEqual(
+    heard.map((one) => (one as [string])[0]),
+    ["added", "removed", "added"],
+  );
+});
+
+test("A state that another site had recorded was offered to the page of the comment.", () => {
+  fakeElements();
+  const page = { offers: () => true } as unknown as Desk["page"];
+  const offersOn = (url: string): boolean => {
+    Object.assign(globalThis, { location: { href: url } });
+    const state = snapshot(3, { pageState: { description: "Bay 4", data: "4" } });
+    const recorded = {
+      ...state,
+      "sf:snapshot": { ...state["sf:snapshot"], url: "http://b.test/" },
+    };
+    const source = "http://a.test/";
+    const item = comment(1, "Look", { target: [{ ...target(2), source, state: recorded }] });
+    const { key, show } = restoreState({ page });
+    show(
+      { comments: new Map([[id(1), { comment: item, page: source }]]) } as unknown as View,
+      item,
+    );
+    return !key.hidden;
+  };
+  assert.deepEqual(["http://a.test/", "http://b.test/"].map(offersOn), [false, true]);
 });

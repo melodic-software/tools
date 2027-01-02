@@ -77,8 +77,8 @@ export const copy: PanelSlice<never> = ({ drafts, files, explain }) => {
       gone = Promise.withResolvers();
     }
   }
-  function writtenIn({ drafts: stored, unsaved }: View): readonly (Comment | Reply)[] {
-    const all = [...stored, ...unsaved.map(({ item }) => item), ...drafts.onlyHere()];
+  function writtenIn({ drafts: stored }: View): readonly (Comment | Reply)[] {
+    const all = [...stored, ...drafts.onlyHere()];
     return [...new Map(all.map((one) => [one.id, one])).values()];
   }
   function commentsIn(view: View): KnownComment[] {
