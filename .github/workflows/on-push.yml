@@ -5,8 +5,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: measure-acceptance-second-pass
-  cancel-in-progress: true
+  group: measure-acceptance-second-pass-${{ github.sha }}
+  cancel-in-progress: false
 jobs:
   test-acceptance:
     name: Test Acceptance ${{ matrix.part }} ${{ matrix.target }}
@@ -16,40 +16,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [4b44c9d5e8d6a6ec7a1c9c399fe11aefde2d7a17]
+        target:
+          - 48de692f98264eaa97bd158b15647c7610fb42d3
         part:
-          - seen
-          - words
-          - phone
-          - arrows
-          - themes
-          - journeys
-          - looks-1
-          - looks-2
-          - states
-          - controls
-          - keys
-          - pages
-          - request
-          - chromium
-          - webkit
-          - firefox
-          - handover
-          - open-points
-          - answers
-          - quick
-          - again
-          - details
-          - list-answers
-          - list-entries
-          - choices
-          - trouble
-          - second-press
-          - windows
-          - redrawn
-          - alignment-chromium
-          - alignment-firefox
-          - alignment-webkit
+          [redrawn, choices, request, answers, trouble, zoom-chromium, zoom-firefox, zoom-webkit]
+        include:
+          - { target: 48de692f98264eaa97bd158b15647c7610fb42d3, part: first-press }
+          - { target: 946c7fcd47015f3728857f8aa4b591cf12fceacd, part: first-press }
+          - { target: a08dea3819b896f8220a586c3587248e13ef36e9, part: first-press }
     steps:
       - name: Check out the version that is tested
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -93,6 +67,7 @@ jobs:
             looks-1) node --test --test-name-pattern="1280|390" node/acceptance-looks.browser.test.ts ;;
             looks-2) node --test --test-name-pattern="2560|3840|zoom|forced" node/acceptance-looks.browser.test.ts ;;
             chromium | firefox | webkit) node --test --test-name-pattern="^$PART" node/acceptance-browsers.browser.test.ts ;;
+            zoom-*) node --test --test-name-pattern="^${PART#zoom-}: rows at zoom-200" node/acceptance-alignment.browser.test.ts ;;
             alignment-*) node --test --test-name-pattern="^${PART#alignment-}" node/acceptance-alignment.browser.test.ts ;;
             *) node --test "node/acceptance-$PART.browser.test.ts" ;;
           esac

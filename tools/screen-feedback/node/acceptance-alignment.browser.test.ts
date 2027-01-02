@@ -183,6 +183,12 @@ const reasons: readonly Reason[] = [
     why: "The round number is smaller than the keys and stands in their middle.",
   },
   {
+    row: /^talk > div;/,
+    kinds: /^SEEN MIDDLE/,
+    most: 99,
+    why: "The messages take several lines, and the keys stay at their lower end.",
+  },
+  {
     row: /writing-line/,
     kinds: /^(SEEN MIDDLE|UPPER EDGE)/,
     most: 99,
