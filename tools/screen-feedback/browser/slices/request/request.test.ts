@@ -342,3 +342,29 @@ test("A number that was pressed in the second list changed the answer of the fir
   ]);
   assert.equal(listToPickIn([words, second], outside ?? null), second);
 });
+
+test("A step led to the page that was open, by the address of the other system.", async () => {
+  const inWindows = "file://wsl.localhost/Ubuntu/home/me/a.html";
+  fakeNodes(`${inWindows}?tab=2`);
+  const { stepView } = await import("./step-view.ts");
+  const steps = [
+    { id: "a", page: "?tab=2" },
+    { id: "b", page: "?tab=3" },
+  ];
+  const request = changedRequest("choose", { steps });
+  const given = {
+    screen: {},
+    request,
+    page: "file:///home/me/a.html?tab=2",
+    isFirst: false,
+    acts: {},
+  };
+  const links = request.steps.map((step) => {
+    const view = stepView({ ...given, step } as unknown as Parameters<typeof stepView>[0]);
+    view.show([], {}, false);
+    const { hidden, href } = view.small.at(-1) as HTMLAnchorElement;
+    return { hidden, href };
+  });
+  assert.equal(links[0]?.hidden, true);
+  assert.deepEqual(links[1], { hidden: false, href: `${inWindows}?tab=3` });
+});
