@@ -616,3 +616,23 @@ test("the next page opens in the tab that was used last", inBrowser, async () =>
   await run(["open", `${site}/next`]);
   assert.deepEqual([first.url(), popup.url()], [`${site}/page`, `${site}/next`]);
 });
+
+test("after Tab into a frame the page again cannot take the words", inBrowser, async () => {
+  await using cleanUp = new AsyncDisposableStack();
+  const { page, person } = await stageWith(
+    cleanUp,
+    '<input id="before"><iframe srcdoc="<input>"></iframe>',
+  );
+  await person.press("Whole page");
+  await person.write("One");
+  await page.click("#before");
+  await page.keyboard.press("Tab");
+  const isInFrame = (): Promise<boolean> =>
+    page.evaluate(() => document.activeElement?.localName === "iframe");
+  assert.equal(await valueAtLast(isInFrame, true), true);
+  await person.click('[aria-label="Comment"]');
+  await page.evaluate(() => document.querySelector<HTMLElement>("#before")?.focus());
+  await page.keyboard.type(" two");
+  assert.equal(await page.inputValue("#before"), "");
+  assert.equal(await person.words(field), "One two");
+});
