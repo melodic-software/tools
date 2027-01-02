@@ -12,7 +12,7 @@ import type { FeedbackRequest } from "../core/generated/feedback-request.ts";
 import { emptyState, merge } from "../core/log.ts";
 import { WrongRequest } from "../core/mistake.ts";
 import { requestOn } from "../core/request-now.ts";
-import { pageAt } from "../core/url.ts";
+import { pageAt, sameForEachSystem } from "../core/url.ts";
 
 export interface FromPage {
   readonly request?: FeedbackRequest;
@@ -45,7 +45,7 @@ export async function showFromPage(
   } else if (before?.page === pageAt(page) && !before.isFinished) {
     await agent.withdraw(before.request.id);
   }
-  const shown = state.calloutsByPage.get(pageAt(page))?.callouts ?? [];
+  const shown = state.calloutsByPage.get(sameForEachSystem(page))?.callouts ?? [];
   const wanted = callouts.map((one) => contentOf(newCallout(one, page, "")));
   if (!isSame(shown.map(contentOf), wanted)) {
     await agent.showCallouts(page, callouts);
