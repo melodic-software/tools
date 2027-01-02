@@ -8,6 +8,10 @@ What the nouns mean that libraries, tools and servers share.
 
 In screen feedback, the agent is ready for comments.
 
+### Anchor
+
+In screen feedback, where a mark is attached to an object that the page draws, such as a point on a 3D model. The page gives the anchor, and the mark follows it.
+
 ### Batch
 
 The comments and replies that a person sends to the agent in one step.

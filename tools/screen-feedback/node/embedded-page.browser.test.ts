@@ -66,7 +66,7 @@ suite("a page shown inside another site", () => {
     await person.sees("Copied");
     const text = await page.evaluate(() => navigator.clipboard.readText());
     assert.match(text, /^1\. .*River at night.*: This bank is too bright \(Draft\)$/m);
-    assert.match(text, /^ {3}Place: a point in #river.*; 25 % from the left, 50 % from the top$/m);
+    assert.match(text, /^ {3}Place: a point in #river.*; 25% from the left, 50% from the top$/m);
   });
 
   test("it says that a file may not arrive", inBrowser, async () => {
