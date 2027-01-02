@@ -570,6 +570,7 @@ function stand(ways: Ways, before: LeftBehind | undefined, over: AbortController
     marks.stop();
     closeTooltips();
     desk?.stop();
+    pageTrial.putBack();
     callouts?.stop();
     host.close();
     over.abort();
