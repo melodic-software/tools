@@ -99,6 +99,31 @@ test("the next page opens in the same tab, unless the person is writing", inBrow
   );
 });
 
+test(
+  "A page that was opened again while it still loaded was closed for both.",
+  inBrowser,
+  async () => {
+    await using cleanUp = new AsyncDisposableStack();
+    const { open, browser } = await openLoop(cleanUp);
+    const context = await browser.newContext();
+    const askedFor = Promise.withResolvers<void>();
+    const goOn = Promise.withResolvers<void>();
+    await context.route("**/page", async (route) => {
+      askedFor.resolve();
+      await goOn.promise;
+      await route.continue();
+    });
+    const first = open("/page");
+    await askedFor.promise;
+    const again = open("/page");
+    await setTimeout(300);
+    goOn.resolve();
+    const [one, two] = await Promise.all([first, again]);
+    assert.equal(one, two);
+    assert.deepEqual(context.pages(), [one]);
+  },
+);
+
 test("a command finds its session from a subfolder, and names the others", inBrowser, async () => {
   await using cleanUp = new AsyncDisposableStack();
   const { open, run, folder } = await openLoop(cleanUp);

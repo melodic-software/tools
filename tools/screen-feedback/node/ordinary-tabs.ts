@@ -11,6 +11,7 @@ import {
   type FilePiece,
   nameOfInside,
   nameOfLoaded,
+  type Outcome,
   type OverSocket,
   type ToDocument,
 } from "../core/wire.ts";
@@ -26,8 +27,11 @@ interface ComingFile {
   readonly kept: Promise<void>;
   readonly bytes: number;
 }
-interface FromPage {
+interface Tab {
   readonly person: PersonSession;
+  readonly outcomes: Map<string, Promise<Outcome>>;
+}
+interface FromPage extends Tab {
   readonly coming: Map<string, ComingFile>;
 }
 interface OpenPage {
@@ -35,18 +39,23 @@ interface OpenPage {
   readonly isOutermost: boolean;
 }
 
+const mostOutcomes = 1000;
+const isDoneAgain = ({ type }: AskedOverSocket): boolean =>
+  ["file-piece", "page-shown", "read-file"].includes(type);
+
 export function ordinaryTabs({ openTab, changed }: Given) {
-  const persons = new Map<string, PersonSession>();
+  const tabs = new Map<string, Tab>();
   const pages = new Map<WebSocket, OpenPage>();
   const sockets = new WebSocketServer({ noServer: true });
 
-  function personIn(tab: string): PersonSession {
-    const person = persons.get(tab) ?? openTab();
-    persons.set(tab, person);
-    return person;
+  function tabOf(name: string): Tab {
+    const tab = tabs.get(name) ?? { person: openTab(), outcomes: new Map() };
+    tabs.set(name, tab);
+    return tab;
   }
   function open(socket: WebSocket, { searchParams }: URL): void {
-    const person = personIn(searchParams.get("tab") ?? "");
+    const tab = tabOf(searchParams.get("tab") ?? "");
+    const { person } = tab;
     const coming = new Map<string, ComingFile>();
     const gone = new AbortController();
     const say = (told: ToDocument): void => socket.send(JSON.stringify(told));
@@ -56,7 +65,7 @@ export function ordinaryTabs({ openTab, changed }: Given) {
     };
     socket.on(
       "message",
-      (text) => void answer({ person, show, coming }, String(text), say).catch(tellProblem),
+      (text) => void answer({ ...tab, show, coming }, String(text), say).catch(tellProblem),
     );
     socket.on("error", tellProblem);
     socket.once("close", () => {
@@ -78,12 +87,27 @@ export function ordinaryTabs({ openTab, changed }: Given) {
     text: string,
     say: (told: ToDocument) => void,
   ): Promise<void> {
-    const { request, ...asked } = readAsked(text);
+    const { request, ...rest } = readAsked(text);
+    const asked = rest as AskedOverSocket;
     if (asked.type === "page-shown") {
       show(asked.url);
     }
-    const outcome = await outcomeOf(find(from, asked as AskedOverSocket), tellProblem);
+    const act = (): Promise<Outcome> => outcomeOf(find(from, asked), tellProblem);
+    const outcome = await (isDoneAgain(asked) ? act() : doneOnce(from, request, act));
     say({ type: "outcome", request, outcome });
+  }
+  function doneOnce(
+    { outcomes }: Tab,
+    request: string,
+    act: () => Promise<Outcome>,
+  ): Promise<Outcome> {
+    const outcome = outcomes.get(request) ?? act();
+    outcomes.set(request, outcome);
+    const [oldest] = outcomes.keys();
+    if (outcomes.size > mostOutcomes && oldest !== undefined) {
+      outcomes.delete(oldest);
+    }
+    return outcome;
   }
   const outermost = (): OpenPage[] => [...pages.values()].filter((page) => page.isOutermost);
 
