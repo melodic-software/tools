@@ -329,6 +329,21 @@ suite("the positions of the panel", () => {
     }
   });
 
+  test("An edge that was pulled past the smallest size moved the window.", inBrowser, async () => {
+    await using cleanUp = new AsyncDisposableStack();
+    const { loop, page, person } = await openAt(cleanUp);
+    const value = { position: "floating", x: 500, y: 100 };
+    await loop.ask({ word: "set", scope: "user", name: "windows.panel", value });
+    assert.equal(await positionAtLast(person, "floating"), "floating");
+    const before = await windowNow(person);
+    const edge = await edgeOf(person, -1, 0);
+    await pull(page, edge, { x: edge.x + before.width - 10, y: edge.y });
+    await page.mouse.up();
+    const after = await windowNow(person);
+    assert.ok(after.width < before.width);
+    assert.ok(near(after.x + after.width, before.x + before.width), "the other edge stays");
+  });
+
   test(
     "the agent and other pages place it too, and a page from the right starts at the left",
     inBrowser,

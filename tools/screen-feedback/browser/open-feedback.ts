@@ -499,7 +499,7 @@ function stand(ways: Ways, before: LeftBehind | undefined, over: AbortController
     zoom = await session.readZoom?.();
   });
   function begin(): void {
-    left ??= { unsaved: [], unstored: new Map() };
+    left ??= { unstored: new Map() };
     host.open();
     theme = openTheme({
       ...host,

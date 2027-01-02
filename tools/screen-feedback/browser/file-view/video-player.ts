@@ -27,7 +27,9 @@ export function videoPlayer() {
   function draw(): void {
     begin.hidden = !video.paused;
     halt.hidden = video.paused;
-    seek.max = String(video.duration);
+    const isLengthKnown = Number.isFinite(video.duration);
+    seek.disabled = !isLengthKnown;
+    seek.max = String(isLengthKnown ? video.duration : 0);
     seek.valueAsNumber = video.currentTime;
   }
   for (const type of ["play", "pause", "timeupdate", "durationchange"]) {

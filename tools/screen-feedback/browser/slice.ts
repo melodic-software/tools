@@ -85,6 +85,7 @@ export interface Drafts {
   attach(id: string, file: UnstoredFile & { readonly type: string }): void;
   detach(id: string): void;
   awaitPictures(areIn: Promise<boolean>): Promise<boolean>;
+  picturesIn(): Promise<boolean> | undefined;
   close(): Promise<boolean>;
   dismiss(): void;
   add(): Promise<boolean>;
