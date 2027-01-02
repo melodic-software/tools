@@ -1,0 +1,63 @@
+name: On Push
+on:
+  push:
+    branches: [measure/second-pass]
+permissions:
+  contents: read
+concurrency:
+  group: measure-second-pass
+  cancel-in-progress: true
+jobs:
+  measure:
+    name: ${{ matrix.state }} ${{ matrix.part }}
+    if: ${{ vars.WORKFLOWS_DISABLED != 'true' }}
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_BUILD || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        state: [repaired, control]
+        part: [near-edges, tooltip-waits, library, forced-colors, pictures]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Take the repairs out
+        if: ${{ matrix.state == 'control' }}
+        run: |
+          git checkout 946c7fcd -- libraries/design-system/browser/tooltips/hover.ts \
+            tools/screen-feedback/browser tools/screen-feedback/core/docking.ts
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+          cache: npm
+      - name: Install packages
+        run: npm ci --ignore-scripts
+      - name: Install the browsers
+        run: npx playwright-core install --with-deps --no-shell chromium firefox webkit
+      - name: Measure
+        timeout-minutes: 10
+        env:
+          PART: ${{ matrix.part }}
+          NEEDS_ALL_BROWSERS: "true"
+          PICTURES: ${{ runner.temp }}/out
+        run: |
+          mkdir -p "$PICTURES"
+          case "$PART" in
+            library) file=libraries/design-system/browser/tooltips/tooltip.browser.test.ts ;;
+            pictures) file=tools/screen-feedback/node/pictures-of-second-pass.browser.test.ts ;;
+            *) file=tools/screen-feedback/node/$PART.browser.test.ts ;;
+          esac
+          cd "$(dirname "$(dirname "$file")")"
+          while [ ! -f package.json ]; do cd ..; done
+          node --test --test-force-exit --test-reporter=spec "$GITHUB_WORKSPACE/$file"
+      - name: Keep the pictures
+        if: ${{ !cancelled() && matrix.part == 'pictures' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures-${{ matrix.state }}
+          path: ${{ runner.temp }}/out
+          retention-days: 7
