@@ -22,7 +22,7 @@ const partsOf = (item: Comment | Reply): readonly unknown[] => [
   item["sf:status"],
   withText(item, textOf(item)).body,
   marksOf(item),
-  item.target.map((one) => typeof one === "object" && one.state),
+  item.target.map((one) => typeof one === "object" && [one.state, one["sf:covers"]]),
   item["sf:missingFiles"],
   ...("sf:step" in item ? [item["sf:step"]] : []),
 ];

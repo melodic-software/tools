@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { after } from "node:test";
 
 import { browserNamed, findNewestChromium } from "@melodic-software/browser-launcher";
+import { pretendPointerLock } from "@melodic-software/browser-launcher/fake-pointer-lock.ts";
 import { launchSwept } from "@melodic-software/browser-launcher/temporary-folder.ts";
 import {
   type Browser,
@@ -19,8 +20,8 @@ after(() => allBrowsers.disposeAsync());
 
 const start = {
   chromium: async () => (await browserNamed("local-chromium")).open(allBrowsers),
-  firefox: () => launchSwept(firefox, {}, allBrowsers),
-  webkit: () => launchSwept(webkit, {}, allBrowsers),
+  firefox: () => launchSwept((all) => firefox.launch(all), {}, allBrowsers),
+  webkit: () => launchSwept((all) => webkit.launch(all), {}, allBrowsers),
 };
 export type Kind = keyof typeof start;
 const isInstalled: Readonly<Record<Kind, boolean>> = {
@@ -69,6 +70,7 @@ export async function newProfile(
   const context = await browser.newContext(options);
   cleanUp.defer(() => context.close());
   if (kind !== "chromium") {
+    await context.addInitScript(pretendPointerLock);
     await noteRoots(context);
   }
   if (kind === "webkit") {
