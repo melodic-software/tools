@@ -117,9 +117,9 @@ export function towardsMiddle(box: Box, room: Box): Point {
     y: box.y + (isAtBottom ? -floatsAwayBy : floatsAwayBy),
   };
 }
-export const keptInside = (at: Point, { width, height }: Box, room: Box, fromEdge = 0): Point => ({
-  x: Math.max(room.x + fromEdge, Math.min(at.x, room.x + room.width - width - fromEdge)),
-  y: Math.max(room.y + fromEdge, Math.min(at.y, room.y + room.height - height - fromEdge)),
+export const keptInside = (at: Point, { width, height }: Box, room: Box): Point => ({
+  x: Math.max(room.x + gap, Math.min(at.x, room.x + room.width - width - gap)),
+  y: Math.max(room.y + gap, Math.min(at.y, room.y + room.height - height - gap)),
 });
 
 export const isBound = (position: Position): boolean => isSide(position) || position === "panel";

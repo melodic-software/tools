@@ -12,11 +12,16 @@
   height: auto;
   max-height: calc(100% - 2 * var(--inset) - var(--room-for-hint));
 }
-.docked[data-small]:is([data-position="left"], [data-position="right"]) {
-  bottom: auto;
-}
-.docked[data-small][data-position="floating"] {
-  top: max(0px, min(var(--y, 0px), 100% - var(--own-height, 0px) - var(--room-for-hint)));
+@media (width >= 480px) {
+  .docked[data-small]:is([data-position="left"], [data-position="right"]) {
+    bottom: auto;
+  }
+  .docked[data-small][data-position="floating"] {
+    top: max(
+      var(--inset),
+      min(var(--y, 0px), 100% - var(--own-height, 0px) - var(--room-for-hint) - var(--inset))
+    );
+  }
 }
 .docked[data-small] > .resize-handle:not([data-down="0"]) {
   display: none;
