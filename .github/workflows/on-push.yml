@@ -41,4 +41,4 @@ jobs:
         working-directory: tools/screen-feedback
         env:
           NEEDS_ALL_BROWSERS: "true"
-        run: node --test --test-concurrency=2 node/request-by-keyboard.browser.test.ts node/answer-request.browser.test.ts node/request.browser.test.ts node/ended-request.browser.test.ts node/hosted-request.browser.test.ts node/words-asked-for.browser.test.ts node/small-form.browser.test.ts node/docking.browser.test.ts node/drafts.browser.test.ts node/comment-list.browser.test.ts node/session-gone.browser.test.ts
+        run: node --test --test-concurrency=2 node/request-by-keyboard.browser.test.ts node/answer-request.browser.test.ts node/request.browser.test.ts node/ended-request.browser.test.ts node/hosted-request.browser.test.ts node/words-asked-for.browser.test.ts node/small-form.browser.test.ts node/docking.browser.test.ts node/drafts.browser.test.ts node/comment-list.browser.test.ts node/session-gone.browser.test.ts node/motion.browser.test.ts node/copy.browser.test.ts node/files.browser.test.ts node/tool-choice.browser.test.ts node/picture-after-reload.browser.test.ts node/callouts.browser.test.ts node/themes.browser.test.ts
