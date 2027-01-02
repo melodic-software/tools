@@ -55,6 +55,20 @@ test("the files come along, under the name that they had", (t) => {
   assert.equal(readFileSync(file?.path ?? "", "utf8"), "one");
 });
 
+test("A log that was named by its own file was not read in.", (t) => {
+  const folder = folderFor(t);
+  const list = join(folder, "a list.txt");
+  writeFileSync(list, "one");
+  const attachment = newAttachment(id(7), { name: "a list.txt", type: "text/plain" });
+  const exported = join(folder, "exported");
+  writeLog(exported, [sent(1, withAttachment(comment(1, "See this"), attachment))], () => list);
+  const log = join(exported, "feedback-log.json");
+  assert.deepEqual(
+    filesOfLog(log, readLog(log)).map(({ name }) => name),
+    ["a list.txt"],
+  );
+});
+
 test("only the person can read what was exported", (t) => {
   const folder = join(folderFor(t), "exported");
   writeLog(folder, example.events as LogEvent[]);

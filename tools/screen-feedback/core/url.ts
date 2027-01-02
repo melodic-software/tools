@@ -33,6 +33,14 @@ export function pageAt(url: string): string {
   return parsed.href;
 }
 
+const startInWsl = /^file:\/\/wsl(?:\.localhost|\$)\/[^/]+(?=\/)/i;
+const startOfDrive = /^file:\/\/\/([a-z]):(?=\/)/i;
+/** One form for a file that Linux and Windows call differently, to compare pages and never to open one. */
+export const sameForEachSystem = (url: string): string =>
+  pageAt(url)
+    .replace(startInWsl, "file://")
+    .replace(startOfDrive, (_, drive: string) => `file:///mnt/${drive.toLowerCase()}`);
+
 const lastNameIn = (text: string): string => text.slice(text.lastIndexOf(";") + 1);
 const decodedRun = (run: string): string => {
   const whole = decoded(run);

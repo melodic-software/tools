@@ -5,6 +5,7 @@ import { type Item, newRequest, newResponse, type Some } from "./annotation.ts";
 import {
   acknowledged,
   at,
+  calloutsReplaced,
   cards,
   comment,
   id,
@@ -239,4 +240,29 @@ test("An open request could not be reached behind a later one that was put away.
     openOn(answered, () => true),
     [id(4)],
   );
+});
+
+test("A request for a file was not shown in a browser of the other system.", () => {
+  const ofLinux = "file:///home/me/a%20page.html?tab=2";
+  for (const ofWindows of [
+    "file://wsl.localhost/Ubuntu/home/me/a%20page.html?tab=2",
+    "file://wsl$/Ubuntu/home/me/a%20page.html?tab=2",
+  ]) {
+    const first = requested(1, "first", ofLinux);
+    assert.equal(requestOn(after(first), ofWindows)?.request.id, id(1));
+    assert.equal(requestOn(after(requested(1, "first", ofWindows)), ofLinux)?.request.id, id(1));
+    const both = after(first, requested(2, "second", ofWindows));
+    assert.deepEqual(
+      requestsNow(both).map(({ isReplaced }) => isReplaced),
+      [true, false],
+    );
+    const { calloutsByPage } = after(
+      calloutsReplaced(1, ofLinux, "Old"),
+      calloutsReplaced(2, ofWindows, "New"),
+    );
+    assert.equal(calloutsByPage.size, 1);
+  }
+  const onDrive = after(requested(1, "first", "file:///mnt/c/a.html"));
+  assert.equal(requestOn(onDrive, "file:///C:/a.html")?.request.id, id(1));
+  assert.equal(requestOn(onDrive, "file:///mnt/d/a.html"), undefined);
 });

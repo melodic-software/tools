@@ -158,6 +158,15 @@ test("names that this version does not know are told, and everything else holds 
   });
 });
 
+test("A part of a window that was reset stayed in the file, and the answer said nothing.", (t) => {
+  const given = { windows: { panel: { position: "left", sideWidth: 30 } } };
+  const { settings, path } = openIn(t, (file) => writeFileSync(file, JSON.stringify(given)));
+  settings.set("repository", "windows.panel.position", undefined);
+  const left = { panel: { sideWidth: 30 } };
+  assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), { windows: left });
+  assert.deepEqual(settings.now().windows, left);
+});
+
 test("the line that tells an editor where the rules are is no mistake, and stays", (t) => {
   const rules = "./feedback-settings.schema.json";
   const { settings, path } = openIn(t, (file) =>
