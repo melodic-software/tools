@@ -9,7 +9,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import { Ajv2020 } from "ajv/dist/2020.js";
 
@@ -66,7 +66,11 @@ function refuseLink(path: string): void {
   }
 }
 
-export function filesOfLog(folder: string, events: readonly LogEvent[]) {
+const isFolder = (path: string): boolean =>
+  statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
+
+export function filesOfLog(pathOfLog: string, events: readonly LogEvent[]) {
+  const folder = isFolder(pathOfLog) ? pathOfLog : dirname(pathOfLog);
   const files = join(folder, nameOfFiles);
   refuseLink(files);
   return [...filesIn(events)].flatMap((id) => {
@@ -106,8 +110,7 @@ function isPossible(time: string): boolean {
 }
 
 export function readLog(path: string): readonly LogEvent[] {
-  const isFolder = statSync(path, { throwIfNoEntry: false })?.isDirectory();
-  const file = isFolder ? join(path, nameOfLog) : path;
+  const file = isFolder(path) ? join(path, nameOfLog) : path;
   const log = parsed(file);
   const { format, version } = Object(log);
   if (format === known.format && version !== known.version) {

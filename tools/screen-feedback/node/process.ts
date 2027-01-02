@@ -65,10 +65,24 @@ export async function runProcess(
 
   let timer: NodeJS.Timeout | undefined;
   let tabsInWindow = 0;
+  let opening = 0;
   function changed(): void {
     clearTimeout(timer);
-    const isNoneOpen = tabsInWindow + ordinary.count() + held.count() === 0;
+    const isNoneOpen = opening + tabsInWindow + ordinary.count() + held.count() === 0;
     timer = isNoneOpen ? setTimeout(() => ended.abort(whyEnded.noPage), idle) : undefined;
+  }
+  let lastOpening: Promise<unknown> = Promise.resolve();
+  async function openInTurn<Result>(open: () => Promise<Result>): Promise<Result> {
+    opening += 1;
+    changed();
+    const opened = lastOpening.then(open);
+    lastOpening = opened.catch(() => undefined);
+    try {
+      return await opened;
+    } finally {
+      opening -= 1;
+      changed();
+    }
   }
   cleanUp.defer(() => clearTimeout(timer));
   const held = holders(changed);
@@ -84,7 +98,7 @@ export async function runProcess(
   cleanUp.defer(() => window.close());
   await window.ready;
 
-  const parts = { watch, settings, window, ordinary, slices, ended, storage };
+  const parts = { watch, settings, window, ordinary, slices, ended, storage, openInTurn };
   const handle: Handle = (request, ...call) =>
     handlerOf({ ...parts, name: request.agent, agent: agentNamed(request.agent) })(
       request,
@@ -150,6 +164,7 @@ interface Parts
   readonly slices: readonly Slice[];
   readonly ended: AbortController;
   readonly storage: Pick<ReturnType<typeof folderStorage>, "keepFile" | "pathOf">;
+  openInTurn<Result>(open: () => Promise<Result>): Promise<Result>;
 }
 const whyEnded = {
   noPage: "No page was open any more.",
@@ -158,7 +173,7 @@ const whyEnded = {
 } as const;
 
 function handlerOf(parts: Parts): Handle {
-  const { agent, name, settings, window, ordinary, slices, ended, storage } = parts;
+  const { agent, name, settings, window, ordinary, slices, ended, storage, openInTurn } = parts;
   const { pathOf } = storage;
   const urlNow = (): string | undefined => window.url() ?? ordinary.url();
   const now = async () => {
@@ -313,7 +328,7 @@ function handlerOf(parts: Parts): Handle {
   async function act(request: Request, ...[gone, show]: Call): Promise<Response> {
     switch (request.word) {
       case "open":
-        return open(request.url, request.attach);
+        return openInTurn(() => open(request.url, request.attach));
       case "listen":
         return listen(request.seconds, gone);
       case "ack":
