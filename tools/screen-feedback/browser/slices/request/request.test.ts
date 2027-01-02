@@ -95,3 +95,33 @@ test("An older comment that was deleted and brought back became an answer.", asy
   await setImmediate();
   assert.deepEqual(stored, []);
 });
+
+test("A comment that was brought back joined the answer to another question.", async () => {
+  const { key } = fakeNodes(page);
+  const { request } = await import("./request.ts");
+  const stored: Response[] = [];
+  const show = showing(request, {
+    session: {
+      keep: async ({ item }: { readonly item: Response }) => void stored.push(item),
+      drop: async () => undefined,
+    },
+  });
+  const steps = ["why", "where"].map((id) => ({ id, questions: [{ ...questions.text, id }] }));
+  const view = viewAfter(requestedAs(1, "first", steps));
+  const made = comment(5, "Too dark");
+  const withComment = {
+    ...view,
+    comments: new Map([[made.id, { comment: made, page, number: 1 }]]),
+  } as unknown as View;
+  show(view);
+  show(withComment);
+  key("Next").dispatchEvent(new Event("click"));
+  await setImmediate();
+  show(view);
+  show(withComment);
+  await setImmediate();
+  await setImmediate();
+  assert.deepEqual(stored.at(-1)?.["sf:response"].answers, [
+    { question: "why", comments: [made.id] },
+  ]);
+});

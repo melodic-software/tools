@@ -8,10 +8,12 @@ import {
   type Missing,
   missingIn,
   progressIn,
+  questionsByComment,
   type Settings,
   settingsOnPage,
   skipped,
   stepToGoOn,
+  withComment,
   withComments,
   withoutComments,
   withRestSkipped,
@@ -52,6 +54,7 @@ interface Asked {
   isBefore: boolean;
   isOpen: boolean;
   known: ReadonlySet<string>;
+  gone: ReadonlyMap<string, string>;
 }
 
 const threadOf = ({ state }: View, id: string): RequestThread | undefined => {
@@ -391,10 +394,15 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
       ({ comment, page }) => !now.known.has(comment.id) && isHere(page),
     );
     const before = now.kept.now();
-    const named = new Set(before.flatMap((one) => ("comments" in one && one.comments) || []));
-    const older = [...now.known].filter((id) => comments.has(id) || !named.has(id));
-    now.known = new Set([...older, ...comments.keys()]);
-    const kept = withoutComments(before, (id) => !comments.has(id));
+    now.known = new Set([...now.known, ...comments.keys()]);
+    const back = [...now.gone].filter(([id]) => comments.has(id));
+    const kept = back.reduce<Answers>(
+      (answers, [id, question]) => withComment(answers, question, id),
+      withoutComments(before, (id) => !comments.has(id)),
+    );
+    now.gone = new Map(
+      [...now.gone, ...questionsByComment(before)].filter(([id]) => !comments.has(id)),
+    );
     const step = phaseNow() === "step" ? now.request.steps[stepNow()] : undefined;
     const marks = fresh.map(({ comment }) => ({ id: comment.id, isOnPage: hasMark(comment) }));
     const answers = step ? withComments(step, kept, marks) : kept;
@@ -625,6 +633,7 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
       isBefore: false,
       isOpen: false,
       known: new Set(comments),
+      gone: new Map(),
     };
   }
   function follow(now: RequestNow, next: View): void {
