@@ -75,15 +75,16 @@ for (const kind of kinds) {
       await open();
       await sends(person, "Too slow");
       const [{ pageState, message } = assert.fail("Nothing came.")] = service.entries;
-      assert.deepEqual(pageState, { ballX: 400, speed: 3 });
+      const ball = '{"ballX":400,"speed":3}';
+      assert.deepEqual(pageState, { description: "Ball at 400, speed 3", data: ball });
       assert.match(message, /\nState: Ball at 400, speed 3\n/);
       await page.evaluate(() =>
         (globalThis as unknown as World).screenFeedback.lists?.act("levels", "first", "start"),
       );
       assert.equal(await ballNow(page), 200);
       await page.evaluate(
-        (now) => (globalThis as unknown as World).screenFeedback.state?.restore(now as never),
-        pageState,
+        (text) => (globalThis as unknown as World).screenFeedback.state?.restore(JSON.parse(text)),
+        ball,
       );
       assert.equal(await ballNow(page), 400);
     });

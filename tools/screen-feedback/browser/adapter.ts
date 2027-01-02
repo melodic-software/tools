@@ -7,10 +7,10 @@ export interface DrawnObjects {
   hitTest(point: Point): { readonly name: string; readonly box: Box } | undefined;
   getByName(name: string): { readonly name: string; readonly box: Box } | undefined;
 }
-/** "description" says the state in one sentence of plain words. "now" is what "restore" needs. */
-export interface StateNow {
+/** "description" says the state in one sentence of plain words. "data" is what "restore" needs. */
+export interface StateRead {
   readonly description: string;
-  readonly now: Json;
+  readonly data: Json;
 }
 export interface ActionInList {
   readonly id: string;
@@ -49,7 +49,7 @@ export interface Feedback {
 export interface Adapter {
   pause?(): () => void;
   readonly objects?: DrawnObjects;
-  readonly state?: { read(): StateNow; restore(now: Json): void | Promise<void> };
+  readonly state?: { read(): StateRead; restore(data: Json): void | Promise<void> };
   readonly values?: { read(): Values; set(id: string, to: Setting): void };
   readonly lists?: {
     read(): readonly ListOfPage[];

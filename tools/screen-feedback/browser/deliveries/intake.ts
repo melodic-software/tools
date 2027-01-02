@@ -2,7 +2,7 @@ import { aboutOf, pageOf } from "../../core/about.ts";
 import { hasBody, type Item, isResponse } from "../../core/annotation.ts";
 import { kindOf } from "../../core/comment-kind.ts";
 import { type Arrival, type Delivery, patienceMilliseconds } from "../../core/deliver.ts";
-import { type Browser, detailsOf } from "../../core/details.ts";
+import { type Browser, detailsOf, type PageState } from "../../core/details.ts";
 import { lostPicturesIn, picturesOf } from "../../core/files.ts";
 import type {
   Comment,
@@ -42,7 +42,7 @@ interface Entry {
   readonly id: string;
   readonly message: string;
   readonly attachments?: Attached["attachments"];
-  readonly pageState?: unknown;
+  readonly pageState?: PageState;
 }
 interface More extends Pick<Entry, "attachments"> {
   readonly notes: readonly string[];
@@ -189,7 +189,7 @@ const wordsIn = (one: Waiting, notes: readonly string[] = []): Entry => ({
 });
 function stateIn({ item }: Waiting): Pick<Entry, "pageState"> {
   const { pageState } = hasBody(item) ? detailsOf(item) : {};
-  return pageState ? { pageState: JSON.parse(pageState.now) } : {};
+  return pageState ? { pageState } : {};
 }
 const picturesLater = ({ item }: Waiting): readonly string[] =>
   picturesOf(item).length > 0 ? [picturesFollow] : missing(lostPicturesIn(item));

@@ -24,18 +24,11 @@ afterEach(() => {
   globalThis.fetch = fetch;
 });
 
-const seenAt = (now: object, more = {}) =>
+const seenAt = (data: object, more = {}) =>
   comment(1, "Too slow", {
-    target: [
-      {
-        ...target(31),
-        state: {
-          ...snapshot(50, { pageState: { description: "Lap 2", now: JSON.stringify(now) } }),
-          ...more,
-        },
-      },
-    ],
+    target: [{ ...target(31), state: { ...snapshot(50, { pageState: stored(data) }), ...more } }],
   });
+const stored = (data: object) => ({ description: "Lap 2", data: JSON.stringify(data) });
 const attachments = [
   { filename: "picture-1.png", mimeType: "image/png", bytesBase64: "iVBORw0KGgoAAAAN" },
 ];
@@ -50,13 +43,13 @@ function deliveryWith({ pictures = 0 } = {}) {
 const came = () =>
   service.entries.map(({ id: name, message, pageState }) => [name.slice(36), message, pageState]);
 
-test("the state comes as the data that the page gave", async () => {
+test("the state comes as the log has it", async () => {
   const { delivery } = deliveryWith();
-  const now = { lap: 2, cars: [{ x: 1.5 }, null] };
-  const arrival = await delivery.send({ id: id(9), item: seenAt(now) }, false);
+  const second = { lap: 2, cars: [{ x: 1.5 }, null] };
+  const arrival = await delivery.send({ id: id(9), item: seenAt(second) }, false);
   assert.equal(arrival.status, "accepted");
   const [{ message, pageState } = assert.fail("Nothing came.")] = service.entries;
-  assert.deepEqual(pageState, now);
+  assert.deepEqual(pageState, stored(second));
   assert.match(message, /\nState: Lap 2\nThe data of its state go along as pageState\.$/);
   assert.deepEqual(errors, []);
 });
@@ -93,8 +86,8 @@ test("a service that does not take the state gets the words and is told", async 
 
 test("when the page is left, the words go first and a large state follows", async () => {
   const { delivery, parted } = deliveryWith();
-  const now = { all: "x".repeat(70_000) };
-  const one = { id: id(9), item: seenAt(now) };
+  const large = { all: "x".repeat(70_000) };
+  const one = { id: id(9), item: seenAt(large) };
   assert.equal(delivery.outlivesPage(one), true);
   service.faults.push("lost-answer");
   const left = await delivery.send(one, true);
@@ -107,7 +100,7 @@ test("when the page is left, the words go first and a large state follows", asyn
   assert.equal(others.length, 0);
   assert.match(String(words?.[1]), /\nThe data of its state follow in an entry of their own\.$/);
   const message = "State for comment 000000000001\nThe data of its state go along as pageState.";
-  assert.deepEqual(state, ["-state", message, now]);
+  assert.deepEqual(state, ["-state", message, stored(large)]);
 });
 
 test("when the page is left, a small state goes with the words, before the pictures", async () => {
@@ -121,7 +114,7 @@ test("when the page is left, a small state goes with the words, before the pictu
     pictures?.length,
   ]);
   assert.deepEqual(all, [
-    ["", { lap: 2 }, undefined],
+    ["", stored({ lap: 2 }), undefined],
     ["-pictures", undefined, 1],
   ]);
 });
