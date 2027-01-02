@@ -12,6 +12,7 @@ import { Refused } from "#core/refused.ts";
 import type { PanelPart, View } from "../../slice.ts";
 import { word } from "../../strings.ts";
 import { fakeNodes } from "../../surface/fixtures/fake-nodes.ts";
+import { listToPickIn } from "./keyboard.ts";
 
 const look = [{ id: "look", text: "Look at the page." }];
 const requestedAs = (minute: number, name: string, steps: unknown = look): LogEvent => ({
@@ -147,4 +148,24 @@ test("A failure to keep an answer stood over the request that came after.", asyn
   await setImmediate();
   await setImmediate();
   assert.ok(!words().includes(word("request.changedElsewhere")));
+});
+
+test("A number that was pressed in the second list changed the answer of the first.", () => {
+  const [inFirst, inSecond, inDetails, outside] = [{}, {}, {}, {}] as unknown as Element[];
+  const around = (focused: Element | undefined) => ({
+    contains: (one: unknown) => one === focused,
+  });
+  const pick = (): void => undefined;
+  const first = { node: around(inFirst), view: { more: [], pick } };
+  const second = { node: around(inSecond), view: { more: [around(inDetails)], pick } };
+  const words = { node: around(outside), view: { more: [] } };
+  const pickedFrom = (focused: Element | undefined) =>
+    listToPickIn([first, words, second], focused ?? null);
+  assert.deepEqual([inFirst, inSecond, inDetails, outside].map(pickedFrom), [
+    first,
+    second,
+    second,
+    undefined,
+  ]);
+  assert.equal(listToPickIn([words, second], outside ?? null), second);
 });

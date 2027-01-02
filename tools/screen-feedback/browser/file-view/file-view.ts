@@ -23,7 +23,10 @@ async function drawnFrom(file: File): Promise<HTMLCanvasElement> {
   return canvas;
 }
 
-const withoutType = (file: File): Blob => file.slice(0, file.size, "application/octet-stream");
+const safeToOpen = (file: File): Blob => {
+  const [type] = previewOf(file) === "video" ? file.type.split(";") : ["application/octet-stream"];
+  return file.slice(0, file.size, type);
+};
 
 export function openFileView({ whole }: Pick<Files, "whole">) {
   const zoom = openZoomPlace();
@@ -124,7 +127,7 @@ export function openFileView({ whole }: Pick<Files, "whole">) {
       about,
       word("file.about", { size: sizeInWords(file.size), at: at + 1, count: files.length }),
     );
-    address = URL.createObjectURL(previewOf(file) === "video" ? file : withoutType(file));
+    address = URL.createObjectURL(safeToOpen(file));
     save.href = address;
     save.download = file.name;
     const shown = await preview(file, isStill).catch(() => none);

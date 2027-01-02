@@ -36,6 +36,15 @@ function standInPage(t: TestContext, more: Record<string, unknown> = {}) {
     readonly play = async (): Promise<void> => undefined;
     readonly pause = (): void => undefined;
   }
+  let hearing = 0;
+  const colorScheme = {
+    addEventListener: () => {
+      hearing += 1;
+    },
+    removeEventListener: () => {
+      hearing -= 1;
+    },
+  };
   const page: Record<string, unknown> = {
     document: {
       createElement: () => new Part(),
@@ -47,6 +56,7 @@ function standInPage(t: TestContext, more: Record<string, unknown> = {}) {
     ResizeObserver: Watcher,
     MutationObserver: Watcher,
     addEventListener: () => undefined,
+    matchMedia: () => colorScheme,
     getComputedStyle: () => ({
       fontSize: "16px",
       paddingLeft: "0",
@@ -66,7 +76,12 @@ function standInPage(t: TestContext, more: Record<string, unknown> = {}) {
     );
   }
   const live = (): number => observers.filter((one) => one.isLive).length;
-  return { observers, live, part: () => new Part() as unknown as HTMLElement };
+  return {
+    observers,
+    live,
+    hearing: () => hearing,
+    part: () => new Part() as unknown as HTMLElement,
+  };
 }
 
 const oneQuestion = {
@@ -133,7 +148,7 @@ test("peaks that arrive for an earlier sound, or after teardown, are ignored", a
   class Context {
     decodeAudioData = async () => ({ getChannelData: () => new Float32Array(8) });
   }
-  const { observers, live } = standInPage(t, {
+  const { observers, live, hearing } = standInPage(t, {
     fetch: () =>
       new Promise((resolve) =>
         answers.push(() => resolve({ arrayBuffer: async () => new ArrayBuffer(8) })),
@@ -156,8 +171,10 @@ test("peaks that arrive for an earlier sound, or after teardown, are ignored", a
   player.show(sound("second"));
   await arrive();
   assert.equal(observers.length, 1, "only the sound that is open is watched");
+  assert.equal(hearing(), 1);
   player.show(sound("third"));
   assert.equal(live(), 0, "opening another sound ends the watch on the one before");
+  assert.equal(hearing(), 0);
   player.dispose();
   await arrive();
   assert.equal(observers.length, 1);

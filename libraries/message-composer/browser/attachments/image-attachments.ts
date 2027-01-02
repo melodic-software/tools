@@ -16,6 +16,8 @@ interface Given {
   readonly open: OpenPicture | undefined;
   readonly tell: (words: string) => void;
   readonly changed: () => void;
+  readonly about: (() => unknown) | undefined;
+  readonly reading: ((areIn: Promise<boolean>) => void) | undefined;
 }
 export type OpenPicture = (pictures: readonly Blob[], at: number) => void;
 export interface ChosenPictures {
@@ -71,7 +73,7 @@ const isStillEmptyPicture = ({ type, size }: Blob): boolean =>
   type.startsWith("image/") && size === 0;
 
 export function choosePictures(given: Given): ChosenPictures {
-  const { box, field, limits, signs, pasteOn, open, tell, changed } = given;
+  const { box, field, limits, signs, pasteOn, open, tell, changed, about, reading: hear } = given;
   const areFiles = !("longestSide" in limits);
   const noun = areFiles ? "files" : "pictures";
   const shown = make("div", { class: "writing-pictures" });
@@ -148,17 +150,21 @@ export function choosePictures(given: Given): ChosenPictures {
       return word("pictures.unreadable", { name: file.name });
     }
   }
-  async function takeOne(file: File): Promise<string | undefined> {
+  class NotTaken extends Error {}
+  async function takeOne(file: File, chosenFor: unknown): Promise<string | undefined> {
     const { most = Number.POSITIVE_INFINITY, mostBytes = Number.POSITIVE_INFINITY } = limits;
     const taken = "longestSide" in limits ? await drawAnew(file, limits) : file;
     if (typeof taken === "string") {
-      return taken;
+      throw new NotTaken(taken);
     }
     if (taken.size > mostBytes) {
-      return tooLarge(file, mostBytes);
+      throw new NotTaken(tooLarge(file, mostBytes));
+    }
+    if (about?.() !== chosenFor) {
+      throw new NotTaken(word("pictures.late", { name: file.name }));
     }
     if (chosen.length >= most) {
-      return word(`${noun}.most`, { most });
+      throw new NotTaken(word(`${noun}.most`, { most }));
     }
     namesOfDrawn.set(taken, file.name);
     put([...pictures(), taken]);
@@ -169,20 +175,30 @@ export function choosePictures(given: Given): ChosenPictures {
   function take(files: readonly File[]): void {
     tell("");
     const told = new Set<string>();
+    const chosenFor = about?.();
+    const say = (words: string | undefined): void => {
+      if (words) {
+        tell([...told.add(words)].join(" "));
+      }
+    };
+    let areIn = true;
     for (const file of files) {
       coming += 1;
       reading = reading
-        .then(async () => {
-          const said = await takeOne(file);
-          if (said) {
-            tell([...told.add(said)].join(" "));
+        .then(async () => say(await takeOne(file, chosenFor)))
+        .catch((error: unknown) => {
+          areIn = false;
+          if (error instanceof NotTaken) {
+            say(error.message);
+          } else {
+            reportError(error);
           }
         })
-        .catch(reportError)
         .finally(() => {
           coming -= 1;
         });
     }
+    hear?.(reading.then(() => areIn));
   }
 
   const files = make("input", {

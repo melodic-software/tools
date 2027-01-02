@@ -115,6 +115,18 @@ suite("the positions of the panel", () => {
     },
   );
 
+  test("Two quick presses on a key in the head took the panel away.", inBrowser, async () => {
+    await using cleanUp = new AsyncDisposableStack();
+    const { person } = await openAt(cleanUp);
+    const { position } = await windowNow(person);
+    await person.look((root) =>
+      root
+        .querySelector(".desk header button")
+        ?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, composed: true })),
+    );
+    assert.equal((await windowNow(person)).position, position);
+  });
+
   test("Escape puts a panel back that is still in the hand", inBrowser, async () => {
     await using cleanUp = new AsyncDisposableStack();
     const { page, person } = await openAt(cleanUp);

@@ -88,6 +88,8 @@ export function withFallback(first: Storage, tellNotKept: (what: NotKept) => voi
     async clearLog(named) {
       try {
         await first.clearLog(named);
+        await Promise.all([...undelivered.values()].flat().map((id) => first.drop(id)));
+        undelivered.clear();
       } catch (error) {
         if (hasOpened) {
           throw error;

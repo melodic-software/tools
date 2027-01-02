@@ -29,9 +29,10 @@ export async function openControls(
   const page = await openPage(t, {
     width: 1366,
     height: 1000,
-    page: `fixtures/controls.html?set=${set}`,
+    page: "fixtures/controls.html",
     scale,
   });
+  await page.emulateMedia({ colorScheme: set });
   await page.locator("body[data-ready]").waitFor({ state: "attached" });
   return page;
 }

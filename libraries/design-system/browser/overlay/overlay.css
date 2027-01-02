@@ -2,6 +2,7 @@
 /* biome-ignore-start lint/complexity/noImportantStyles: false-positive: nothing else wins over the page that holds a shadow root */
 :host {
   all: initial !important;
+  color-scheme: light dark !important;
   position: fixed !important;
   inset: var(--screen-inset) !important;
   height: var(--screen-height) !important;
@@ -32,7 +33,7 @@
 * {
   margin: 0;
   scrollbar-width: thin;
-  scrollbar-color: var(--paint-shine) transparent;
+  scrollbar-color: var(--on-paint-soft) transparent;
 }
 [hidden] {
   /* biome-ignore lint/complexity/noImportantStyles: false-positive: hidden has to win over every part that says how it is laid out */

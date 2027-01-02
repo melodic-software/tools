@@ -1,6 +1,5 @@
 import {
   button,
-  colorRule,
   countBadge,
   make,
   openScreen,
@@ -100,11 +99,6 @@ const sliders = (): HTMLElement[] => [
 ];
 
 const screen = openScreen({ name: "controls", styles: [] });
-if (new URLSearchParams(location.search).get("set") === "light") {
-  const colors = new CSSStyleSheet();
-  colors.replaceSync(colorRule(":host", "light"));
-  screen.root.adoptedStyleSheets.push(colors);
-}
 const groupOn = (ground: string, rows: readonly HTMLElement[][]): HTMLElement =>
   make(
     "div",

@@ -8,6 +8,7 @@ import { focusedIn } from "../dom/shadow-root.ts";
 import type { KeyAction } from "../keyboard-shortcuts/key-actions.ts";
 import { keepKeysIn, listenForKeys } from "../keyboard-shortcuts/listen-for-keys.ts";
 import { Drawing } from "../repaint-scheduler.ts";
+import { onNewColorScheme } from "../theme/color-scheme.ts";
 import { openTips } from "../tooltips/tooltip.ts";
 import { wardrobe } from "./stylesheet-loader.ts";
 
@@ -81,6 +82,13 @@ export function openScreen(given: Given): PartsScreen {
   }
   root.addEventListener("click", giveKeyboardBack);
   endings.push(openTips(root));
+  endings.push(
+    onNewColorScheme(() => {
+      for (const drawing of drawings) {
+        drawing.wish();
+      }
+    }),
+  );
   host.style.visibility = "hidden";
   const uncover = (): void => {
     host.style.visibility = "";
