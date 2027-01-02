@@ -6,7 +6,7 @@ Review policy for `melodic-software/tools`. The rules below cover the Model Cont
 
 - **Cross-harness write safety ([ADR 0008](../adr/0008-fail-closed-remote-writes-without-verified-harness-approval.md)).** Servers exposing remote write or config-mutation tools must declare `capabilities.requiresInteractiveApproval: true` outside the fixed-mode exemption. Treat an omitted declaration as requiring approval. Verify that every protected tool emits `_meta["anthropic/requiresUserInteraction"]: true` and that any harness marked `supportsInteractiveApproval: true` enforces unskippable per-call approval. Never trust self-reported `clientInfo.name` as a security boundary.
 - **Database and credential boundaries (`servers/*`, [ADR 0007](../adr/0007-sql-server-read-tier-and-cross-harness-write-safety.md)).** SQL Server read-tier safety depends on read-only database grants and fixed environment allow-lists; never rely on SQL statement parsing as a security boundary for reads or writes. SQL Server secret/identity adapters (`env`, `command`, `entra-default`, `sql-login`, `cache`) must never leak tokens, connection strings, or PII into logs, error messages, or MCP tool responses.
-- **Automated boundaries ([ADR 0006](../adr/0006-vendor-agnostic-mcp-workspace-and-harness-seams.md)).** `scripts/check-agnostic.mjs`, `scripts/check-workspace-boundaries.mjs` (workspace/port/SDK isolation, zero runtime dependencies in `packages/*`, ESM `exports`, stdio stream purity), and `biome.json` `noConsole` must stay green and never be weakened without owner approval.
+- **Automated boundaries ([ADR 0006](../adr/0006-vendor-agnostic-mcp-workspace-and-harness-seams.md)).** `scripts/check-agnostic.mjs`, `scripts/check-workspace-boundaries.mjs` (workspace/port/SDK isolation, zero runtime dependencies on its listed `packages/*`, ESM `exports`, stdio stream purity), and `biome.json` `noConsole` must stay green and never be weakened without owner approval.
 
 ## Architecture
 
@@ -15,5 +15,5 @@ Review policy for `melodic-software/tools`. The rules below cover the Model Cont
 
 ## Decisions
 
-- Escalate changes that weaken either fail-closed guard (`requiresInteractiveApproval` / `UNVERIFIED_WRITE_HARNESS` or `emitsUserInteractionMeta` / `UNVERIFIED_WRITE_SERVER`), mark an additional harness adapter as `supportsInteractiveApproval: true`, loosen `scripts/check-agnostic.mjs` or `scripts/check-workspace-boundaries.mjs` (including adding runtime dependencies to `packages/*`), or introduce new first-party MCP servers or breaking CLI/descriptor contracts.
+- Escalate changes that weaken either fail-closed guard (`requiresInteractiveApproval` / `UNVERIFIED_WRITE_HARNESS` or `emitsUserInteractionMeta` / `UNVERIFIED_WRITE_SERVER`), mark an additional harness adapter as `supportsInteractiveApproval: true`, loosen `scripts/check-agnostic.mjs` or `scripts/check-workspace-boundaries.mjs` (including adding runtime dependencies to its listed `packages/*`), or introduce new first-party MCP servers or breaking CLI/descriptor contracts.
 - Routine bug fixes, test additions, server tool refinements, and documentation updates within settled ADR invariants proceed autonomously.
