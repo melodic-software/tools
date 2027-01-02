@@ -1,5 +1,23 @@
 import type { Browser } from "playwright-core";
 
+export interface Command {
+  readonly program: string;
+  readonly given: readonly string[];
+  readonly cwd?: string;
+}
+
+export interface PersistentProfile {
+  readonly folder: string;
+  readonly reachBrowser: (words: readonly string[], cleanUp: AsyncDisposableStack) => Command;
+}
+
+export interface HeadedBrowserAdapter {
+  readonly name: string;
+  readonly open: (cleanUp: AsyncDisposableStack) => Promise<Browser>;
+  readonly persistentProfile: () => PersistentProfile;
+  readonly addressOf: (address: string) => string;
+}
+
 /** What each file in browsers/ exports. Its name is the value of the setting. */
 export interface BrowserAdapter {
   readonly name: string;
@@ -12,4 +30,5 @@ export interface BrowserAdapter {
   readonly whyNotHere?: () => string | undefined;
   /** The memory that these processes of the browser have for themselves alone. Left out where nobody can say. */
   readonly readProcessMegabytes?: (processes: readonly number[]) => Promise<number>;
+  readonly headed?: HeadedBrowserAdapter | undefined;
 }
