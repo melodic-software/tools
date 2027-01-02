@@ -184,12 +184,15 @@ export function batchToReplyTo({ threads }: State, comment: string): string {
   return newest.batch;
 }
 
+const isReply = (item: Item): number => Number(item.motivation === "replying");
+/** A reply needs the thread that its comment begins. */
+export const commentsFirst = (items: readonly Item[]): Item[] =>
+  items.toSorted((one, other) => isReply(one) - isReply(other));
+
 function addBatch(draft: Draft, { id, created, first: { items } }: Batch): boolean {
   const known = draft.batches.get(id);
   const threads = new Set([...(known?.threads ?? []), ...items.map(threadIdOf)]);
-  const isReply = (item: Item): number => Number(item.motivation === "replying");
-  const commentsFirst = items.toSorted((one, other) => isReply(one) - isReply(other));
-  const unknown = commentsFirst.filter((item) => !isSent(draft, item));
+  const unknown = commentsFirst(items).filter((item) => !isSent(draft, item));
   for (const item of unknown) {
     const order = `${created} ${id} 0 ${item.created} ${item.id}`;
     addMessage(draft, threadIdOf(item), { by: "user", item, batch: id, order });
