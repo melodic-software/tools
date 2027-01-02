@@ -24,15 +24,11 @@ import {
   pretendToBeOn,
 } from "./fixtures/other-computer.ts";
 import { joinHeadedBrowser } from "./headed-browser.ts";
-import { findNewestChromium } from "./newest-chromium.ts";
+import { findNewestChromium, whyNoChromium } from "./newest-chromium.ts";
 
 const POLL_MS = 100;
 const PATIENCE_MS = 15_000;
 const CLOSING_MS = 1000;
-const noChromium = !findNewestChromium() && "Run: npx playwright-core install chromium";
-const noHeadedChromium =
-  !findNewestChromium({ headed: true }) &&
-  "This test needs a headed browser. Run: npx playwright-core install chromium";
 const noStandIn = process.platform !== "linux" && "The stand-ins need Linux";
 const scratch = mkdtempSync(join(tmpdir(), "person-"));
 after(() => rmSync(scratch, { recursive: true, force: true, maxRetries: 10 }));
@@ -42,7 +38,9 @@ function whyNoWindow(): string | false {
   if (existsSync(lock) && readFileSync(lock, "utf8").trim() === "1") {
     return "This system lets no program start the sandbox of Chromium";
   }
-  return process.platform === "linux" ? noHeadedChromium : "A window without a screen needs Linux";
+  return process.platform === "linux"
+    ? whyNoChromium({ headed: true })
+    : "A window without a screen needs Linux";
 }
 
 function writeProgram(path: string, script: string): void {
@@ -166,7 +164,7 @@ console.log(name + await page.evaluate(() => navigator.userAgent + document.body
   });
 }
 
-function openInWslWithBrokenBrowsers(settings?: object | string) {
+function openInWslWithBrokenBrowsers(settings?: object | string, hasWindows = true) {
   const home = makeHome(settings);
   const programs = join(home.folder, "programs");
   const started = join(home.folder, "started");
@@ -191,7 +189,7 @@ await startHeadedBrowser(cleanUp).catch(({ message, exitCode }) => {
     {
       env: {
         ...home.env,
-        PATH: [programs, home.env["PATH"]].join(delimiter),
+        PATH: [...(hasWindows ? [programs] : []), home.env["PATH"]].join(delimiter),
         PLAYWRIGHT_BROWSERS_PATH: browsers,
       },
       encoding: "utf8",
@@ -218,6 +216,14 @@ test("in WSL a person gets Chrome of Windows or a reason, and Chromium only when
   const asked = openInWslWithBrokenBrowsers({ headedBrowsers: ["local-chromium"] });
   assert.deepEqual(asked.started, ["linux"]);
   assert.match(asked.message, /Tried: Chromium on this computer\./);
+});
+
+test("On a WSL that reaches no Windows, a browser of Linux came and nobody said why.", {
+  skip: noStandIn,
+}, () => {
+  const { message, started } = openInWslWithBrokenBrowsers(undefined, false);
+  assert.match(message, /cmd\.exe is not on PATH\. Make it available/);
+  assert.deepEqual(started, []);
 });
 
 test("a wrong setting is refused before anything starts", { skip: noStandIn }, () => {
@@ -265,7 +271,7 @@ test("a browser for programs has no way to a window or to the sign-ins of a pers
   );
 });
 
-test("A hidden window could take the real mouse.", { skip: noChromium }, async () => {
+test("A hidden window could take the real mouse.", { skip: whyNoChromium() }, async () => {
   await using cleanUp = new AsyncDisposableStack();
   const browser = await startLocalProfile({}, cleanUp);
   const page = browser.contexts()[0]?.pages()[0];
@@ -276,7 +282,7 @@ test("A hidden window could take the real mouse.", { skip: noChromium }, async (
 });
 
 test("a browser that was joined keeps its settings and stays open", {
-  skip: noChromium,
+  skip: whyNoChromium(),
 }, async () => {
   await using person = new AsyncDisposableStack();
   const port = await findFreePort();
@@ -297,7 +303,7 @@ test("a browser that was joined keeps its settings and stays open", {
 });
 
 test("a browser of a Playwright session was joined, and stays open with its page", {
-  skip: noChromium,
+  skip: whyNoChromium(),
 }, async () => {
   await using person = new AsyncDisposableStack();
   const own = await startLocalChromium({}, person);
