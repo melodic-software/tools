@@ -6,7 +6,7 @@ import * as fc from "fast-check";
 
 import { hasBody } from "../../core/annotation.ts";
 import type { FrameMark } from "../../core/contracts.ts";
-import type { Edit } from "../../core/edit.ts";
+import { type Edit, whatIsNewer } from "../../core/edit.ts";
 import { filesOf, type NoScreenshot, snapshotsOf } from "../../core/files.ts";
 import { comment, id, snapshot, target } from "../../core/fixtures/conversation.ts";
 import { openWithOneTab, windowIn } from "../../core/fixtures/window.ts";
@@ -214,7 +214,13 @@ function storeOf() {
   const stored = new Map<string, Comment | Reply>();
   const sent: (Comment | Reply | undefined)[] = [];
   const session: Parameters<typeof draftsOver>[0] = {
-    keep: async ({ item }) => void stored.set(item.id, item),
+    async keep(edit) {
+      const { item } = edit;
+      if (whatIsNewer(edit, stored.get(item.id)) === "both") {
+        throw new Refused("changed-elsewhere", item.id);
+      }
+      stored.set(item.id, item);
+    },
     keepFile: async () => undefined,
     send: async ([first]) => void sent.push(stored.get(first ?? "")),
     drop: async ({ item }) => void stored.delete(item.id),
@@ -576,6 +582,45 @@ test("one mark of a comment that is not open is deleted, and comes back, while a
   await settled();
   assert.deepEqual(marksNow(stored.get(first.id)), before.slice(1));
   assert.equal(drafts.now()?.item.id, openNow);
+});
+
+test("one mark that is deleted from a draft of an earlier visit made a second comment", async () => {
+  const { stored, session, kept } = storeOf();
+  const item = comment(1, "Two marks", { target: [target(2), target(3)] });
+  stored.set(item.id, item);
+  const drafts = draftsOver(session, kept);
+  drafts.deleteMark(item.id, target(2).id);
+  await settled();
+  assert.deepEqual([...stored.values()].map(marksNow), [[target(3).selector]]);
+  assert.equal(drafts.now(), undefined);
+  await drafts.undo();
+  await settled();
+  assert.deepEqual([...stored.values()].map(marksNow), [marksNow(item)]);
+});
+
+test("the last words were lost when a deletion was undone while older ones were saved", async () => {
+  const { stored, session, kept } = storeOf();
+  let arrives = Promise.resolve();
+  const keep: typeof session.keep = async (edit) => {
+    await arrives;
+    await session.keep(edit);
+  };
+  const drafts = draftsOver({ ...session, keep }, kept);
+  drafts.begin({ item: comment(1, "") });
+  drafts.write("One");
+  await settled();
+  const later = Promise.withResolvers<void>();
+  arrives = later.promise;
+  drafts.write("One and two");
+  await settled();
+  drafts.write("One and two and three");
+  drafts.deleteDraft();
+  await drafts.undo();
+  isShown(drafts, "One and two and three");
+  later.resolve();
+  await settled();
+  isShown(drafts, "One and two and three");
+  assert.deepEqual([...stored.values()].map(textOf), ["One and two and three"]);
 });
 
 test("deletions are taken back one after another, and a mark that is dismissed is none", async () => {

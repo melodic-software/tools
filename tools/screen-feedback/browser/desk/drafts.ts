@@ -471,9 +471,9 @@ export function openDrafts(given: Given): OwnDrafts {
     return leave(last);
   }
 
-  function begin(next: Draft): void {
+  function begin(next: Draft, latest?: Comment | Reply): void {
     const stored = kept(next.item.id);
-    const item = unsaved.get(next.item.id) ?? stored ?? next.item;
+    const item = latest ?? unsaved.get(next.item.id) ?? stored ?? next.item;
     if (draft?.item.id !== item.id) {
       void close();
       learnIfAdded(stored);
@@ -617,12 +617,19 @@ export function openDrafts(given: Given): OwnDrafts {
       }
     }
     if (isToOpen) {
-      begin(shownAt(item));
+      begin(shownAt(item), isStillStored ? item : undefined);
     } else {
       deleted.delete(id);
       keep(item);
       changed();
     }
+  }
+  function keepClosed(next: Comment): void {
+    if (!unsaved.has(next.id)) {
+      storedAs.set(next.id, contentOf(kept(next.id) ?? next));
+    }
+    keep(next);
+    changed();
   }
   async function turn({ item: { id }, wasClosed }: Step, [from, to]: Turn): Promise<void> {
     lastTurned = id;
@@ -635,8 +642,7 @@ export function openDrafts(given: Given): OwnDrafts {
       begin({ item: now });
       setMarks(next);
     } else if (next) {
-      keep(next);
-      changed();
+      keepClosed(next);
     }
   }
   const isAttaching = (): boolean =>
@@ -864,8 +870,7 @@ export function openDrafts(given: Given): OwnDrafts {
         if (draft?.item.id === id) {
           setMarks(after);
         } else {
-          keep(after);
-          changed();
+          keepClosed(after);
         }
       }
     },
