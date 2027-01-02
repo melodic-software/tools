@@ -63,6 +63,16 @@ test("only the person can read what was exported", (t) => {
   }
 });
 
+test("an export that failed leaves nothing in the way of the next one", (t) => {
+  const folder = folderFor(t);
+  const attachment = newAttachment(id(7), { name: "a.txt", type: "text/plain" });
+  const events = [sent(1, withAttachment(comment(1, "See this"), attachment))];
+  const exported = join(folder, "exported");
+  assert.throws(() => writeLog(exported, events, () => join(folder, "gone.txt")), /ENOENT/);
+  writeLog(exported, events);
+  assert.deepEqual(readLog(exported), events);
+});
+
 test("An exported folder with a link brought in a file from elsewhere on the computer.", (t) => {
   const folder = folderFor(t);
   const elsewhere = join(folder, "elsewhere");

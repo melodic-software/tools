@@ -5,6 +5,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -41,12 +42,19 @@ export function writeLog(
     throw new NotUsable(`"${folder}" is there already. Name a new folder.`);
   }
   mkdirSync(folder, { recursive: true, mode: onlyOwnerFolder });
-  writeFileSync(join(folder, nameOfLog), textOfLog(events), { mode: onlyOwner });
-  for (const id of filesIn(events)) {
-    const path = pathOf(id);
-    if (path !== undefined) {
-      cpSync(path, join(folder, nameOfFiles, folderOfFile(id), basename(path)));
+  try {
+    writeFileSync(join(folder, nameOfLog), textOfLog(events), { mode: onlyOwner });
+    for (const id of filesIn(events)) {
+      const path = pathOf(id);
+      if (path !== undefined) {
+        cpSync(path, join(folder, nameOfFiles, folderOfFile(id), basename(path)));
+      }
     }
+  } catch (error) {
+    for (const name of [nameOfLog, nameOfFiles]) {
+      rmSync(join(folder, name), { recursive: true, force: true });
+    }
+    throw error;
   }
 }
 
