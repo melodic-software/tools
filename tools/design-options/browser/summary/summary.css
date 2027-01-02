@@ -23,7 +23,7 @@
 }
 .said-question + .said-question {
   padding-top: calc(1.25 * var(--u));
-  border-top: 1px solid var(--ground-line);
+  border-top: 1px solid var(--table-lit);
 }
 .said-question h2 {
   font-size: calc(1.25 * var(--u));
@@ -38,11 +38,11 @@
   flex: 1 0 100%;
 }
 .verdict-sign.is-open {
-  color: var(--on-ground-soft);
+  color: var(--on-glass-soft);
   font-weight: 500;
 }
 .gone-question {
-  color: var(--on-ground-soft);
+  color: var(--on-glass-soft);
   font-size: calc(0.9375 * var(--u));
   line-height: 1.4;
 }
@@ -55,7 +55,7 @@
   margin-top: calc(0.25 * var(--u));
 }
 .said-text {
-  color: var(--on-ground-soft);
+  color: var(--on-glass-soft);
   line-height: 1.4;
   white-space: pre-line;
   overflow-wrap: anywhere;
