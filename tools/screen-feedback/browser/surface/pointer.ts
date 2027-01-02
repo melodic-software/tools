@@ -17,6 +17,7 @@ import type { ContextThing } from "../context-menu-of.ts";
 import { arrows } from "../keys.ts";
 import type { OwnThings } from "../own-things.ts";
 import { stopDefault } from "../passive-events.ts";
+import { rowsOfTools } from "../rows-for.ts";
 import type { Tool, View } from "../slice.ts";
 import { line } from "./line.ts";
 import { passMark } from "./pass-mark.ts";
@@ -404,12 +405,8 @@ export function openPointer({
       isPressEnding = false;
       noteShift(shiftKey);
     },
-    rowsAt: (point: Point): readonly MenuRow[] =>
-      tools.flatMap((one) =>
-        one.inPageMenu && thingHere(point)
-          ? [{ ...one.inPageMenu, choose: () => markAt(one, point) }]
-          : [],
-      ),
+    rowsAt: (point: Point, view: Pick<View, "settings">): readonly MenuRow[] =>
+      thingHere(point) ? rowsOfTools(tools, view, (one) => markAt(one, point)) : [],
     press(event: KeyboardEvent, isForArea: boolean): void {
       const { key, shiftKey } = event;
       const [right, down] = arrows[key] ?? [0, 0];

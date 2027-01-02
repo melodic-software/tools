@@ -33,6 +33,7 @@ const wholePageKey: PanelSlice<"useTool"> = ({ drafts, session }) => {
       place: "context-menu",
       about: ["page"],
       section: "open",
+      control: "wholePage",
       nameOf: () => word("menu.page"),
       rowsOn: () => [
         { words: word("wholePage.name"), help: word("wholePage.help"), choose: comment },

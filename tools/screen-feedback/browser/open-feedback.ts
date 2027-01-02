@@ -198,7 +198,7 @@ function stand(ways: Ways, before: LeftBehind | undefined, over: AbortController
         keptFocus: () => focus,
         pointAt,
         onPage: {
-          rowsAt: (point) => pointing.rowsAt(point),
+          rowsAt: (point, shown) => pointing.rowsAt(point, shown),
           thingsAt: (point) => marks.thingsAt(point),
           restedOn: (point) => pointing.restedOn(point),
           letGo: () => marks.handles.letGo(),

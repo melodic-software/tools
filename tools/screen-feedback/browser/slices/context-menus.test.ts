@@ -14,6 +14,7 @@ import { emptyState, merge, newestSent, threadIdOf } from "../../core/log.ts";
 import { memoryStorage } from "../../core/memory-storage.ts";
 import { knownComments } from "../../core/query.ts";
 import { shownAfter } from "../../core/session-state.ts";
+import { resolve, valuesAtStart } from "../../core/settings.ts";
 import { cornersOf, svgOf } from "../../core/shapes.ts";
 import { textOf } from "../../core/text.ts";
 import type { DocumentSession } from "../../core/wire.ts";
@@ -21,10 +22,11 @@ import type { ContextThing } from "../context-menu-of.ts";
 import { openDrafts } from "../desk/drafts.ts";
 import { picturesAtOnce } from "../desk/fixtures/pictures.ts";
 import { marksIn } from "../marks-here.ts";
-import { rowsFor } from "../rows-for.ts";
+import { rowsFor, rowsOfTools } from "../rows-for.ts";
 import type { Connection, View } from "../slice.ts";
 import { actionToCopy } from "./copy/copy-comment.ts";
 import { actionsOnMarks } from "./marks/actions-on-marks.ts";
+import { point } from "./point/point.ts";
 import { actionToSendAll } from "./send/action-to-send-all.ts";
 import { actionsOnComment } from "./thread/actions-on-comment.ts";
 import { actionsToUndo } from "./undo/actions-to-undo.ts";
@@ -509,6 +511,35 @@ for (const [state, steps, rows] of pageStates) {
     assert.deepEqual(stage.words(onPage), rows);
   });
 }
+
+const controlsOfPage = [
+  ["sendAll", "Send all"],
+  ["marks", "Hide marks"],
+] as const;
+for (const [control, row] of controlsOfPage) {
+  for (const state of ["off", "hidden"] as const) {
+    test(`"${row}" stayed in the menu while the settings say that it is ${state}`, async () => {
+      const stage = await openStage();
+      await commentWithMarks(5)(stage);
+      await close(stage);
+      assert.ok(stage.words(onPage).includes(row));
+      stage.desk.keepSetting(`controls.${control}`, state);
+      await settled();
+      assert.ok(!stage.words(onPage).includes(row));
+    });
+  }
+}
+
+test("a tool that the settings turn off could still mark from the menu", () => {
+  const rowsWith = (values: Partial<View["settings"]["now"]>): readonly string[] =>
+    rowsOfTools(
+      [point],
+      { settings: { ...resolve({ given: {}, themes: [] }), now: { ...valuesAtStart, ...values } } },
+      () => undefined,
+    ).map(({ words }) => words);
+  assert.deepEqual(rowsWith({}), ["Comment here"]);
+  assert.deepEqual(rowsWith({ "controls.point": "off" }), []);
+});
 
 test("a reply that is copied before it is saved was left out", async () => {
   const stage = await openStage();

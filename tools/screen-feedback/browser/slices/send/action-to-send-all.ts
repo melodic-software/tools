@@ -11,6 +11,7 @@ export const actionToSendAll = ({ drafts, sendAll }: ToDo): ContextAction => ({
   place: "context-menu",
   about: ["page"],
   section: "open",
+  control: "sendAll",
   rowsOn: (_, { connection, drafts: written, state }) =>
     connection === "connected" &&
     written.some(

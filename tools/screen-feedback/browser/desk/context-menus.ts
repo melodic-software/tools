@@ -12,7 +12,7 @@ import type { ContextAction, View } from "../slice.ts";
 
 export interface OnPage {
   /** What the tools to mark with offer at a point of the page. */
-  rowsAt(point: PointInWindow): readonly MenuRow[];
+  rowsAt(point: PointInWindow, view: View): readonly MenuRow[];
   /** The marks at a point, also where no number stands. The likeliest one is the first. */
   thingsAt(point: PointInWindow): readonly ContextThing[];
   /** The mark just put down at this point, while the pointer rests there. */
@@ -47,7 +47,7 @@ export function openContextMenus({ root, actions, onPage, view, signal }: Given)
     const box = at ? new DOMRect(at.x, at.y) : beside.getBoundingClientRect();
     const anchor = { getBoundingClientRect: () => box };
     const rows = [
-      ...(at && thing.about === "page" ? onPage.rowsAt(at) : []),
+      ...(at && thing.about === "page" ? onPage.rowsAt(at, now) : []),
       ...rowsFor(actions(), thing, now, anchor),
     ];
     if (rows.length === 0) {

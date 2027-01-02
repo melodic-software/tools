@@ -29,6 +29,7 @@ export function actionsOnMarks({ drafts, session, keepSetting }: ToDo): readonly
       place: "context-menu",
       about: ["page"],
       section: "change",
+      control: "marks",
       rowsOn(_, view) {
         const { marks } = view.settings.now;
         return dependsOnSetting(view)
