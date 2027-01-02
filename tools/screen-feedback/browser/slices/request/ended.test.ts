@@ -43,13 +43,13 @@ test("A failure about one ended request stood over the next one.", async () => {
     drop.dispatchEvent(new Event("click"));
     await setImmediate();
   };
-  ended.show(viewOf(1), false, undefined);
+  ended.show(viewOf(1), false, []);
   await press();
   assert.match(words(), /It did not work/);
   await press();
   assert.doesNotMatch(words(), /It did not work/);
   await press();
   assert.match(words(), /It did not work/);
-  ended.show(viewOf(11), false, undefined);
+  ended.show(viewOf(11), false, []);
   assert.doesNotMatch(words(), /It did not work/);
 });

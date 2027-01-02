@@ -31,7 +31,7 @@ interface Comment {
   readonly about: string;
   readonly screenshots: readonly [Snapshot];
   readonly details: {
-    readonly pageState?: { readonly description: string; readonly now: string };
+    readonly pageState?: { readonly description: string; readonly data: string };
     readonly browser?: { readonly reducedMotion?: boolean };
   };
   readonly values?: unknown;
@@ -66,7 +66,7 @@ async function commentOnBall({ page, person, read }: Seat): Promise<void> {
   assert.equal(about, 'a point in #field on "Ball"');
   assert.deepEqual(details.pageState, {
     description: "Ball at 400, speed 3",
-    now: '{"ballX":400,"speed":3}',
+    data: '{"ballX":400,"speed":3}',
   });
   const browser = page.context().browser() ?? assert.fail("The browser is gone.");
   const { count } = await seePicture(browser, screenshots[0].unmarked);
@@ -408,7 +408,7 @@ test(
     const person = await personAt(page);
     await page.evaluate(() => {
       const state = {
-        read: () => ({ description: "Empty", now: 1 }),
+        read: () => ({ description: "Empty", data: 1 }),
         restore: () => Promise.reject(new Error("This state is too old.")),
       };
       Object.assign(globalThis, { screenFeedback: { state } });

@@ -1,4 +1,4 @@
-import type { Item, NewAgentReply, Some } from "./annotation.ts";
+import type { DeliveredReply, Item, NewAgentReply, Some } from "./annotation.ts";
 import type { NewCallout } from "./callout.ts";
 import type { ThemeChange } from "./change-themes.ts";
 import type { FilterName, SortingName } from "./comment-list.ts";
@@ -37,12 +37,13 @@ export interface FileToKeep {
 }
 
 export interface Presence {
+  readonly agent?: string;
   readonly isListening: boolean;
   readonly lastHeard?: string;
   readonly step?: { readonly text: string; readonly at: string };
 }
 export interface SessionState extends Stored {
-  readonly presence: Presence;
+  readonly presences: readonly Presence[];
   readonly writing?: Edit;
   readonly unsaved: readonly Edit[];
   readonly tool?: string;
@@ -89,7 +90,7 @@ export type Push =
   | { readonly type: "dropped"; readonly id: string }
   | { readonly type: "numbered"; readonly numbered: NumberedComment }
   | { readonly type: "read"; readonly comment: string; readonly time: string }
-  | { readonly type: "presence"; readonly presence: Presence }
+  | { readonly type: "presences"; readonly presences: readonly Presence[] }
   | { readonly type: "editor"; readonly writing?: Edit }
   | { readonly type: "places"; readonly places: Places }
   | { readonly type: "tool"; readonly tool?: string }
@@ -137,6 +138,11 @@ export interface HostCalls {
 }
 export interface PersonSession extends PageCalls, WriteCalls, ViewCalls, RecordCalls, HostCalls {}
 
+export interface Seen {
+  readonly events?: readonly LogEvent[];
+  readonly event?: LogEvent;
+  readonly agents?: readonly Presence[];
+}
 export type Heard =
   | { readonly type: "batches"; readonly batches: Some<WaitingBatch> }
   | { readonly type: "replaced" }
@@ -153,9 +159,10 @@ export interface AgentSession {
   >;
   listen(signal: AbortSignal): Promise<Heard>;
   waiting(): readonly WaitingBatch[];
-  acknowledge(batch: string): Promise<void>;
+  acknowledge(batch: string): Promise<boolean>;
   tellProgress(text: string): Promise<void>;
   reply(replies: Some<NewAgentReply>): Promise<void>;
+  takeReply(reply: DeliveredReply): Promise<void>;
   request(page: string, request: FeedbackRequest): Promise<Request>;
   withdraw(request: string): Promise<void>;
   showCallouts(page: string, callouts: readonly NewCallout[]): Promise<readonly Callout[]>;

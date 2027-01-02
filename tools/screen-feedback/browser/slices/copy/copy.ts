@@ -46,6 +46,20 @@ function download(content: Uint8Array<ArrayBuffer>, name: string): void {
   setTimeout(() => URL.revokeObjectURL(address), patienceMilliseconds);
 }
 
+function copyBySelection(text: string, beside: HTMLElement): boolean {
+  const field = make("textarea", { class: "unseen", readonly: true });
+  field.value = text;
+  beside.after(field);
+  const { activeElement } = field.getRootNode() as ShadowRoot;
+  field.select();
+  const isCopied = document.execCommand("copy");
+  field.remove();
+  if (activeElement instanceof HTMLElement) {
+    activeElement.focus();
+  }
+  return isCopied;
+}
+
 export const copy: PanelSlice<never> = ({ drafts, files, explain }) => {
   let last: View | undefined;
   let gone = Promise.withResolvers<void>();
@@ -113,6 +127,7 @@ export const copy: PanelSlice<never> = ({ drafts, files, explain }) => {
     say(
       told,
       [
+        ...(window === top ? [] : [word("copy.mayBeRefused")]),
         ...(lost.length > 0 ? [word("copy.without", { names: lost.join(", ") })] : []),
         ...[...all.whyNot].map(([id, reason]) => explain(new Refused(reason, id))),
       ].join(" "),
@@ -120,12 +135,17 @@ export const copy: PanelSlice<never> = ({ drafts, files, explain }) => {
   }
   async function copyText(): Promise<void> {
     await whileConnected(drafts.areKept());
-    try {
-      await navigator.clipboard.writeText(commentsAsText(last ? commentsIn(last) : []));
-      say(told, word("copy.copied"));
-    } catch {
-      say(told, word("copy.notCopied"));
+    if (!last) {
+      return;
     }
+    const text = commentsAsText(commentsIn(last), last.state);
+    let isCopied = true;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      isCopied = copyBySelection(text, told);
+    }
+    say(told, word(isCopied ? "copy.copied" : "copy.notCopied"));
   }
   function run(act: () => Promise<void>): () => Promise<void> {
     let isRunning = false;

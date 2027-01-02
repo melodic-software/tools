@@ -39,7 +39,7 @@ test("two mistakes are both named, each in a line, and the text says that nothin
   const { message } = refusalAfter("choose", changes);
   assert.deepEqual(message.split("\n"), [
     "Nothing was shown. Correct the feedback request first:",
-    `${question}.suggestion.answer: "grid" is no option of this question. Allowed: table, cards, board.`,
+    `${question}.suggestion.answer: "grid" is not an option of this question. Allowed: table, cards, board.`,
     'steps[1].tunes[0]: There is no value "color". Allowed: layout, gap.',
   ]);
   const misshapen = refusalAfter("choose", { title: undefined, "steps[1].tunes": "gap" });
@@ -175,4 +175,16 @@ test("every pattern of the schema is told in words", () => {
   for (const words of Object.values(wordsForPatterns)) {
     assert.doesNotMatch(words, /[\\^$[\]{}*+|]/);
   }
+});
+
+test("a long list of steps is read, and one that is too long is refused", () => {
+  const stepsOf = (count: number): Changes => ({
+    steps: Array.from({ length: count }, (_, at) => ({
+      id: `item-${at}`,
+      questions: [{ id: `item-${at}`, question: "Keep it?", kind: "text" }],
+    })),
+  });
+  const long = changedRequest("approve", stepsOf(60));
+  assert.deepEqual(readRequest(JSON.stringify(long), offered), long);
+  assert.deepEqual(placesIn(refusalAfter("approve", stepsOf(61))), ["steps"]);
 });

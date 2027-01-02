@@ -16,10 +16,12 @@ import type {
   Places,
   Presence,
   Push,
+  Seen,
   Storage,
 } from "./contracts.ts";
 import { contentOf, type Edit, isKnownTo, whatIsNewer } from "./edit.ts";
 import { filesOf } from "./files.ts";
+import { apartByAgent, isFor } from "./for-agents.ts";
 import type { Callout, Comment, LogEvent } from "./generated/feedback-log.ts";
 import { limits } from "./limits.ts";
 import {
@@ -36,7 +38,7 @@ import {
 } from "./log.ts";
 import { keyOfPage } from "./names.ts";
 import type { OpenSettings } from "./open-settings.ts";
-import { waitingBatches } from "./query.ts";
+import { type WaitingBatch, waitingBatches } from "./query.ts";
 import type { Happened } from "./recent.ts";
 import { Refused } from "./refused.ts";
 import { whyNotSent } from "./sendable.ts";
@@ -58,6 +60,8 @@ export async function openSession(
 ): Promise<{
   readonly openTab: (closed: AbortSignal) => PersonSession;
   readonly agent: AgentSession;
+  readonly agentNamed: (name: string | undefined) => AgentSession;
+  readonly watch: (hear: (seen: Seen) => void, signal: AbortSignal) => void;
 }> {
   const stored = await storage.load();
   let events = stored.events;
@@ -65,10 +69,12 @@ export async function openSession(
   let { numberedComments, lastRead } = stored;
   const drafts = new Map(stored.drafts.map((item) => [item.id, item]));
   const filesLetGo = new Set<string>();
-  let presence: Presence = { isListening: false };
+  const presences = new Map<string | undefined, Presence>();
+  const presencesNow = (): readonly Presence[] => [...presences.values()];
   let isBehindLog = false;
   const tabs = new Set<ReturnType<typeof newTab>>();
-  let listener: PromiseWithResolvers<Heard> | undefined;
+  const watching = new Set<(seen: Seen) => void>();
+  const listeners = new Map<string | undefined, PromiseWithResolvers<Heard>>();
   let last: Promise<unknown> = Promise.resolve();
 
   const { sharing } = storage;
@@ -93,12 +99,22 @@ export async function openSession(
       tab.tell(push);
     }
   }
+  function show(seen: Seen): void {
+    for (const hear of watching) {
+      hear(seen);
+    }
+  }
+  function tellEvent(event: LogEvent): void {
+    tell({ type: "event", event });
+    show({ event });
+  }
 
   settings.onChange(() => tell({ type: "settings", settings: settings.now() }));
 
   function setPresence(now: Presence): void {
-    presence = now;
-    tell({ type: "presence", presence });
+    presences.set(now.agent, now);
+    tell({ type: "presences", presences: presencesNow() });
+    show({ agents: presencesNow() });
   }
 
   async function add(given: readonly LogEvent[]): Promise<readonly LogEvent[]> {
@@ -112,17 +128,21 @@ export async function openSession(
   }
   async function record(...given: Some<LogEvent>): Promise<void> {
     for (const event of await add(given)) {
-      tell({ type: "event", event: event });
+      tellEvent(event);
     }
     offerBatches();
   }
 
   function offerBatches(): void {
-    const [first, ...rest] = waitingBatches(state);
-    if (first) {
-      listener?.resolve({ type: "batches", batches: [first, ...rest] });
+    for (const [agent, listener] of listeners) {
+      const [first, ...rest] = waitingFor(agent);
+      if (first) {
+        listener.resolve({ type: "batches", batches: [first, ...rest] });
+      }
     }
   }
+  const waitingFor = (agent: string | undefined): WaitingBatch[] =>
+    waitingBatches(state).filter(({ agents }) => isFor(agents, agent));
 
   function takeInDrafts(items: readonly Item[]): void {
     for (const item of items) {
@@ -152,7 +172,7 @@ export async function openSession(
     }
     takeInDrafts(news.drafts);
     for (const event of added) {
-      tell({ type: "event", event: event });
+      tellEvent(event);
     }
     const kept = new Set(news.drafts.map(({ id }) => id));
     for (const id of [...drafts.keys()].filter((one) => !kept.has(one))) {
@@ -245,15 +265,21 @@ export async function openSession(
     }
   }
 
-  function batchesOf([first, ...rest]: Some<Item>): Some<LogEvent> {
+  function batchesOf(items: Some<Item>): Some<LogEvent> {
     const begun = Date.parse(timeAfter(state.latest));
-    const sent = (items: Some<Item>, after: number): LogEvent => ({
-      type: "sent",
-      batch: newBatch(items, new Date(begun + after).toISOString()),
-    });
-    const batches: Some<LogEvent> = [sent([first, ...rest.splice(0, itemsInBatch - 1)], 0)];
+    return apartByAgent(state, items)
+      .flatMap(inBatches)
+      .map(
+        (batch, index): LogEvent => ({
+          type: "sent",
+          batch: newBatch(batch, new Date(begun + index).toISOString()),
+        }),
+      ) as Some<LogEvent>;
+  }
+  function inBatches([first, ...rest]: Some<Item>): Some<Item>[] {
+    const batches: Some<Item>[] = [[first, ...rest.splice(0, itemsInBatch - 1)]];
     for (let next = rest.shift(); next; next = rest.shift()) {
-      batches.push(sent([next, ...rest.splice(0, itemsInBatch - 1)], batches.length));
+      batches.push([next, ...rest.splice(0, itemsInBatch - 1)]);
     }
     return batches;
   }
@@ -289,6 +315,7 @@ export async function openSession(
   }
   function tellReplaced(): void {
     tell({ type: "replaced", events, numberedComments, lastRead });
+    show({ events });
   }
   async function noteRead(comment: string, time: string): Promise<void> {
     if (state.threads.has(comment) && time > (lastRead[comment] ?? "")) {
@@ -322,16 +349,141 @@ export async function openSession(
   });
   sharing?.onNews(() => void inOrder(async () => undefined).catch(() => undefined));
 
-  function agentWasHere(step?: Presence["step"]): void {
-    setPresence({
-      isListening: listener !== undefined,
-      lastHeard: timeNow(),
-      ...(step && { step }),
-    });
-  }
-
   const isRecorded = (name: Happened["name"]): boolean => settings.now().now[name];
   const placesNow = (): Places => Object.assign({}, ...[...tabs].map((tab) => tab.places()));
+
+  function agentNamed(name: string | undefined): AgentSession {
+    function wasHere(step?: Presence["step"]): void {
+      setPresence({
+        ...(name !== undefined && { agent: name }),
+        isListening: listeners.has(name),
+        lastHeard: timeNow(),
+        ...(step && { step }),
+      });
+    }
+    function whyUnread(batch: string): Refused {
+      const agents = waitingBatches(state).find(({ id }) => id === batch)?.agents;
+      return !agents || isFor(agents, name)
+        ? new Refused("batch-not-acknowledged", batch)
+        : new Refused(
+            "batch-of-another-agent",
+            batch,
+            [...agents].filter((agent) => agent !== undefined),
+          );
+    }
+    return {
+      opens: () => wasHere(presences.get(name)?.step),
+      read: () =>
+        inOrder(async () => ({
+          events,
+          numberedComments,
+          draftCount: drafts.size,
+          ...sinceWhen(drafts.values()),
+          isEditorOpen: [...tabs].some((tab) => tab.isEditorOpen()),
+          places: placesNow(),
+        })),
+      async listen(signal) {
+        listeners.get(name)?.resolve({ type: "replaced" });
+        const own = Promise.withResolvers<Heard>();
+        listeners.set(name, own);
+        wasHere();
+        offerBatches();
+        const stop = (): void => own.resolve({ type: "stopped" });
+        signal.addEventListener("abort", stop, { once: true });
+        if (signal.aborted) {
+          stop();
+        }
+        const heard = await own.promise;
+        signal.removeEventListener("abort", stop);
+        if (listeners.get(name) === own) {
+          listeners.delete(name);
+          wasHere(presences.get(name)?.step);
+        }
+        return heard;
+      },
+      waiting: () => waitingFor(name),
+      acknowledge: (batch) =>
+        inOrder(async () => {
+          const waiting = waitingBatches(state).find(({ id }) => id === batch);
+          if (waiting && !isFor(waiting.agents, name)) {
+            throw whyUnread(batch);
+          }
+          const by = name !== undefined && { agent: name };
+          await record({ type: "acknowledged", batch, at: timeAfter(state.latest), ...by });
+          wasHere();
+          return waiting !== undefined;
+        }),
+      tellProgress: (words) => inOrder(async () => wasHere({ text: words, at: timeNow() })),
+      reply: ([first, ...rest]) =>
+        inOrder(async () => {
+          let { latest } = state;
+          const answered = (given: typeof first): LogEvent => {
+            latest = timeAfter(latest);
+            return {
+              type: "replied",
+              batch: batchToReplyTo(state, given.comment, whyUnread),
+              reply: newAgentReply(given, latest),
+            };
+          };
+          await record(answered(first), ...rest.map(answered));
+          wasHere();
+        }),
+      takeReply: ({ id, inReplyTo, ...said }) =>
+        inOrder(async () => {
+          const created = timeAfter(state.latest);
+          for (const comment of state.batches.get(inReplyTo)?.threads ?? []) {
+            const reply = { ...newAgentReply({ comment, ...said }, created), id };
+            await record({ type: "replied", batch: inReplyTo, reply });
+          }
+        }),
+      request: (page, given) =>
+        inOrder(async () => {
+          const request = newRequest(page, given, timeAfter(state.latest), name);
+          await record({ type: "requested", request });
+          wasHere(presences.get(name)?.step);
+          return request;
+        }),
+      withdraw: (request) =>
+        inOrder(async () => {
+          await record({ type: "request-withdrawn", request, at: timeAfter(state.latest) });
+          wasHere(presences.get(name)?.step);
+        }),
+      async showCallouts(page, given) {
+        let callouts: Callout[] = [];
+        await inOrder(async () => {
+          const at = timeAfter(state.latest);
+          callouts = given.map((one) => newCallout(one, page, at));
+          await record({ type: "callouts-replaced", page, at, callouts });
+          wasHere(presences.get(name)?.step);
+        });
+        return callouts;
+      },
+      tellNewVersion() {
+        for (const tab of tabs) {
+          tab.changed();
+        }
+        wasHere(presences.get(name)?.step);
+      },
+      async import(given) {
+        let count = 0;
+        await inOrder(async () => {
+          count = (await add(given)).length;
+          isBehindLog ||= count > 0;
+          await catchUp();
+        });
+        return count;
+      },
+      clear: () =>
+        inOrder(async () => {
+          const waiting = waitingBatches(state);
+          const first = waiting.find(({ agents }) => isFor(agents, name)) ?? waiting[0];
+          if (first) {
+            throw whyUnread(first.id);
+          }
+          await clear([]);
+        }),
+    };
+  }
 
   return {
     openTab(closed) {
@@ -364,7 +516,7 @@ export async function openSession(
             drafts: [...drafts.values()],
             numberedComments,
             lastRead,
-            presence,
+            presences: presencesNow(),
             settings: settings.now(),
           }),
         keep: (edit) =>
@@ -388,102 +540,12 @@ export async function openSession(
         clear: () => inOrder(() => clear(filesLetGo)),
       };
     },
-    agent: {
-      opens: () => agentWasHere(presence.step),
-      read: () =>
-        inOrder(async () => ({
-          events,
-          numberedComments,
-          draftCount: drafts.size,
-          ...sinceWhen(drafts.values()),
-          isEditorOpen: [...tabs].some((tab) => tab.isEditorOpen()),
-          places: placesNow(),
-        })),
-      async listen(signal) {
-        listener?.resolve({ type: "replaced" });
-        const own = Promise.withResolvers<Heard>();
-        listener = own;
-        agentWasHere();
-        offerBatches();
-        const stop = (): void => own.resolve({ type: "stopped" });
-        signal.addEventListener("abort", stop, { once: true });
-        if (signal.aborted) {
-          stop();
-        }
-        const heard = await own.promise;
-        signal.removeEventListener("abort", stop);
-        if (listener === own) {
-          listener = undefined;
-          agentWasHere(presence.step);
-        }
-        return heard;
-      },
-      waiting: () => waitingBatches(state),
-      acknowledge: (batch) =>
-        inOrder(async () => {
-          await record({ type: "acknowledged", batch, at: timeAfter(state.latest) });
-          agentWasHere();
-        }),
-      tellProgress: (words) => inOrder(async () => agentWasHere({ text: words, at: timeNow() })),
-      reply: ([first, ...rest]) =>
-        inOrder(async () => {
-          let { latest } = state;
-          const answered = (given: typeof first): LogEvent => {
-            latest = timeAfter(latest);
-            return {
-              type: "replied",
-              batch: batchToReplyTo(state, given.comment),
-              reply: newAgentReply(given, latest),
-            };
-          };
-          await record(answered(first), ...rest.map(answered));
-          agentWasHere();
-        }),
-      request: (page, given) =>
-        inOrder(async () => {
-          const request = newRequest(page, given, timeAfter(state.latest));
-          await record({ type: "requested", request });
-          agentWasHere(presence.step);
-          return request;
-        }),
-      withdraw: (request) =>
-        inOrder(async () => {
-          await record({ type: "request-withdrawn", request, at: timeAfter(state.latest) });
-          agentWasHere(presence.step);
-        }),
-      async showCallouts(page, given) {
-        let callouts: Callout[] = [];
-        await inOrder(async () => {
-          const at = timeAfter(state.latest);
-          callouts = given.map((one) => newCallout(one, page, at));
-          await record({ type: "callouts-replaced", page, at, callouts });
-          agentWasHere(presence.step);
-        });
-        return callouts;
-      },
-      tellNewVersion() {
-        for (const tab of tabs) {
-          tab.changed();
-        }
-        agentWasHere(presence.step);
-      },
-      async import(given) {
-        let count = 0;
-        await inOrder(async () => {
-          count = (await add(given)).length;
-          isBehindLog ||= count > 0;
-          await catchUp();
-        });
-        return count;
-      },
-      clear: () =>
-        inOrder(async () => {
-          const [waiting] = waitingBatches(state);
-          if (waiting) {
-            throw new Refused("batch-not-acknowledged", waiting.id);
-          }
-          await clear([]);
-        }),
+    agent: agentNamed(undefined),
+    agentNamed,
+    watch(hear, signal) {
+      watching.add(hear);
+      hear({ events, agents: presencesNow() });
+      whenEnded(signal, () => watching.delete(hear));
     },
   };
 }

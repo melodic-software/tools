@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { type TestContext, test } from "node:test";
+import { suite, type TestContext, test } from "node:test";
 
 import { whyNoChromium } from "@melodic-software/browser-launcher/newest-chromium.ts";
 import type { BrowserContext, CDPSession, Frame, Page } from "playwright-core";
 
 import { nameOfTool } from "../core/wire.ts";
 import { openLoop } from "./fixtures/loop.ts";
+import { newProfile } from "./fixtures/ordinary-browsers.ts";
 import { type Person, personAt } from "./fixtures/person.ts";
 import { type PictureSeen, seePicture } from "./fixtures/picture.ts";
 import { groupsOfParts, sizeOfPart } from "./fixtures/private-parts.ts";
+import { serveWithTool } from "./fixtures/served-site.ts";
 import { cards, stageWith, useTool } from "./fixtures/stage.ts";
 import { valueAtLast } from "./fixtures/value-at-last.ts";
 import { whyNoScreenshot } from "./for-agent/for-agent.ts";
@@ -394,7 +396,7 @@ test(
     await page.evaluate(() => scrollTo(0, 2000));
     await person.press("Take a screenshot");
     await person.press("This mark");
-    await person.sees("The mark is outside of the window.");
+    await person.sees("The mark is not in view.");
     await person.press("Send now");
     await person.sees("Sent");
     const { files } = (await ask({ word: "comments", comment: "c1" })).comment;
@@ -622,3 +624,69 @@ for (const [what, fail] of Object.entries(failures)) {
     await person.sees("Sent · No screenshot: something private could not be hidden for sure.");
   });
 }
+
+suite("3D graphics in a page that takes the picture itself", () => {
+  const green = "#00ff00";
+  async function picturesOf3D(cleanUp: AsyncDisposableStack, isMoving: boolean) {
+    const { url, ask } = await serveWithTool(cleanUp);
+    const page = await (await newProfile("chromium", cleanUp)).newPage();
+    await page.goto(`${url}next`);
+    await page.evaluate((moves) => {
+      const canvas = Object.assign(document.createElement("canvas"), { width: 600, height: 400 });
+      document.body.replaceChildren(canvas);
+      const graphics = canvas.getContext("webgl2");
+      const draw = (): void => {
+        graphics?.clearColor(0, 1, 0, 1);
+        graphics?.clear(graphics.COLOR_BUFFER_BIT);
+        if (moves) {
+          requestAnimationFrame(draw);
+        }
+      };
+      draw();
+    }, isMoving);
+    const person = await personAt(page);
+    await person.press("Point");
+    await person.mark(300, 200);
+    await person.write("Too bright");
+    await page.keyboard.press("Control+Enter");
+    await person.sees("Sent");
+    const { comment } = (await ask({ word: "comments", comment: "c1" })) as {
+      comment: { screenshots: [{ unmarked: string }] };
+    };
+    const browser = page.context().browser() ?? assert.fail("The browser is gone.");
+    return seePicture(browser, comment.screenshots[0].unmarked);
+  }
+  test("what moves is in the picture", inBrowser, async () => {
+    await using cleanUp = new AsyncDisposableStack();
+    const { count } = await picturesOf3D(cleanUp, true);
+    assert.ok(count(green) > 200_000, `${count(green)} pixels`);
+  });
+  test("A canvas that a worker drew on cost every picture of its page.", inBrowser, async () => {
+    await using cleanUp = new AsyncDisposableStack();
+    const { url, ask } = await serveWithTool(cleanUp);
+    const page = await (await newProfile("chromium", cleanUp)).newPage();
+    await page.goto(`${url}next`);
+    await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      document.body.replaceChildren(canvas);
+      const pen = canvas.transferControlToOffscreen().getContext("2d");
+      pen?.fillRect(0, 0, 300, 150);
+    });
+    const person = await personAt(page);
+    await person.press("Point");
+    await person.mark(100, 100);
+    await person.write("Too dark");
+    await page.keyboard.press("Control+Enter");
+    await person.sees("Sent");
+    const { comment } = (await ask({ word: "comments", comment: "c1" })) as {
+      comment: { screenshots: unknown[] };
+    };
+    assert.equal(comment.screenshots.length, 1);
+  });
+  test("what the browser has emptied is said in the picture", inBrowser, async () => {
+    await using cleanUp = new AsyncDisposableStack();
+    const { count } = await picturesOf3D(cleanUp, false);
+    assert.equal(count(green), 0);
+    assert.ok(count("#333333") > 2000, `${count("#333333")} pixels`);
+  });
+});

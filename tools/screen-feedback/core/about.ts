@@ -40,8 +40,8 @@ function markedOn(target: Place, isEndOfArrow = false): string {
   const shape = isEndOfArrow ? undefined : read.shape;
   const time = seconds === undefined ? "" : ` at ${seconds} s`;
   const drawn = shape ? `${articles[shape.kind]} ${shape.kind}` : "";
-  const { parts, objects, things } = coveredBy(target);
-  const inside = [...parts.map(selectorInText), ...objects.map(quoted)];
+  const { parts, namesOfObjects, things } = coveredBy(target);
+  const inside = [...parts.map(selectorInText), ...namesOfObjects.map(quoted)];
   const on = inside.length > 0 ? ` on ${inside.join(" and ")}` : "";
   if (shape && (things.length > 0 || isAround(shape))) {
     const container = things.length > 0 ? `, in ${selectorInText(path)}` : "";
@@ -64,9 +64,7 @@ function aboutTarget(comment: Comment, target: Target, claims: ClaimsById): stri
 }
 function withFrames(what: string, { scope }: Place): string {
   const frames = typeof scope === "object" ? scope : [];
-  const outside = frames.map(
-    ({ selector }) => `in the frame ${selectorInText(readSelectors(selector).path ?? "")}`,
-  );
+  const outside = frames.map(({ selector }) => `in the frame ${thingOf(selector)}`);
   return [what, ...outside].join(", ");
 }
 export const aboutPlace = (place: Place): string => withFrames(markedOn(place), place);

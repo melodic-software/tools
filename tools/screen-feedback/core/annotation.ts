@@ -69,12 +69,17 @@ export const newReply = (comment: string): Reply => ({
   body: [{ type: "TextualBody", purpose: "replying", value: "" }],
 });
 
-export const newRequest = (page: string, request: FeedbackRequest, created: string): Request => ({
+export const newRequest = (
+  page: string,
+  request: FeedbackRequest,
+  created: string,
+  agent?: string,
+): Request => ({
   "@context": contextOfRequests,
   id: newIdAlsoOnPlainHttp(),
   type: "Annotation",
   motivation: "questioning",
-  creator: { type: "Software" },
+  creator: { type: "Software", ...(agent !== undefined && { name: agent }) },
   created,
   target: [{ type: "SpecificResource", source: page }],
   "sf:request": request,
@@ -106,10 +111,15 @@ export const newBatch = (items: Some<Item>, created: string): Batch => ({
   first: { type: "AnnotationPage", id: newIdAlsoOnPlainHttp(), startIndex: 0, items },
 });
 
-export type NewAgentReply = { readonly comment: string } & (
+type AgentSays =
   | { readonly status: "in-progress" | "done"; readonly text?: string }
-  | { readonly status: "question" | "declined"; readonly text: string }
-);
+  | { readonly status: "question" | "declined"; readonly text: string };
+export type NewAgentReply = { readonly comment: string } & AgentSays;
+/**
+ * A reply that a delivery brings. "id" is a UUID of its own, so that a reply that comes again is
+ * known. "inReplyTo" is the "id" with which the comment was sent.
+ */
+export type DeliveredReply = { readonly id: string; readonly inReplyTo: string } & AgentSays;
 
 export function newAgentReply(given: NewAgentReply, created: string): AgentReply {
   const saying = (value: string) => ({ type: "TextualBody", purpose: "replying", value }) as const;

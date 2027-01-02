@@ -25,10 +25,11 @@ function breadcrumbInText(breadcrumb: Breadcrumb): string {
 }
 
 const mostLettersToTell = 2000;
-function tellPageState({ description, now }: PageState) {
+function tellPageState({ description, data }: PageState) {
   return {
     description,
-    now: now.length > mostLettersToTell ? `${now.length} letters. "export" writes them.` : now,
+    data:
+      data.length > mostLettersToTell ? `${data.length} characters. "export" writes them.` : data,
   };
 }
 

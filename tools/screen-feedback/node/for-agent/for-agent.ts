@@ -37,7 +37,7 @@ type Read = Pick<
 
 const aboutPlace = {
   unsure:
-    "Its place is not sure. The page has changed, and another thing can stand there now. Ask the person which one is meant.",
+    "Its place is uncertain. The page has changed, and another thing can stand there now. Ask the person which one is meant.",
   gone: "Its place is gone. What was marked is not on the page now.",
 };
 
@@ -46,22 +46,27 @@ export const whyNoScreenshot: Readonly<Record<NoScreenshot, string>> = {
   private: "Something private, or a frame, could not be hidden for sure.",
   failed: "The browser could not take or draw it.",
   unfinished: "The page closed or was reloaded before it was stored.",
-  "late-waiting": `${late} while the tool waited for an earlier picture.`,
+  "late-waiting": `${late} while the tool waited for an earlier screenshot.`,
   "late-finding": `${late} while the tool looked for closed shadow roots.`,
   "late-hiding": `${late} while the tool hid what is private.`,
-  "late-capturing": `${late} while the browser took the picture.`,
+  "late-capturing": `${late} while the browser took the screenshot.`,
   "late-showing": `${late} while the tool showed the page again.`,
 };
 
 export function forAgent(
   { events, numberedComments, places }: Read,
   pathOf: (file: string) => string | undefined,
+  agent?: string,
 ) {
   const state = merge(emptyState, events);
   const known = knownComments({ state, drafts: [], numberedComments });
   const names = namesOf(numberedComments);
+  const isOwn = ({ request }: Pick<RequestThread, "request">): boolean =>
+    request.creator.name === agent;
   const requests = new Map(
-    requestsOldestFirst(state).map(({ request }) => [request.id, request["sf:request"].id]),
+    requestsOldestFirst(state)
+      .toSorted((one, other) => Number(isOwn(one)) - Number(isOwn(other)))
+      .map(({ request }) => [request.id, request["sf:request"].id]),
   );
   const keys = new Map([...[...names].map(([id, { key }]) => [id, key] as const), ...requests]);
   const ids = new Map([...keys].map(([id, key]) => [key, id]));
@@ -73,6 +78,14 @@ export function forAgent(
     ),
   );
   const idOf = (key: string): string | undefined => ids.get(key);
+  const isOfAnotherAgent = (id: string): boolean => {
+    const thread = state.threads.get(id);
+    return thread !== undefined && isAboutRequest(thread) && !isOwn(thread);
+  };
+  function idOpenToAgent(key: string): string | undefined {
+    const id = idOf(key);
+    return id === undefined || isOfAnotherAgent(id) ? undefined : id;
+  }
   const keyOf = (comment: string): string => keys.get(comment) ?? comment;
 
   function tellName(comment: string) {
@@ -196,6 +209,7 @@ export function forAgent(
     id: request["sf:request"].id,
     page: now.page,
     title: request["sf:request"].title,
+    ...(now.agent !== undefined && { agent: now.agent }),
     ...(now.isReplaced && { isReplaced: true }),
     ...(now.isWithdrawn && { isWithdrawn: true }),
     isFinished: now.isFinished,
@@ -205,6 +219,8 @@ export function forAgent(
     by === "agent"
       ? { by, text: textOf(item), at: item.created, status: item["sf:status"] }
       : { by, ...tellToRequest(item), at: item.created };
+  const isReadByAgent = ({ thread }: KnownComment): boolean =>
+    thread?.messages.findLast((one) => one.by === "user")?.readBy === agent;
   function openQuestionIn(thread: RequestThread) {
     const status = statusOf(thread);
     const question = thread.messages
@@ -233,7 +249,7 @@ export function forAgent(
     batches: (batches: readonly WaitingBatch[]) => batches.map(tellBatch),
     requests: () => requestsNow(state).map(tellRequest),
     request(key: string) {
-      const now = requestsNow(state).findLast(({ request }) => request["sf:request"].id === key);
+      const now = requestsNow(state).find(({ request }) => request.id === idOf(key));
       const thread = state.threads.get(now?.request.id ?? "");
       return (
         now &&
@@ -246,20 +262,24 @@ export function forAgent(
     },
     shownRequests: (key: string): string[] =>
       requestsNow(state)
+        .filter(isOwn)
         .filter(({ isReplaced, isWithdrawn }) => !(isReplaced || isWithdrawn))
         .filter(({ request }) => request["sf:request"].id === key)
         .map(({ request }) => request.id),
     unfinished: () => [
-      ...[...known.values()].filter(isUnfinished).map(tellShortly),
-      ...requestsOldestFirst(state).flatMap(openQuestionIn),
+      ...[...known.values()].filter(isUnfinished).filter(isReadByAgent).map(tellShortly),
+      ...requestsOldestFirst(state).filter(isOwn).flatMap(openQuestionIn),
     ],
     commentsOf: (batch: string) =>
       [...(state.batches.get(batch)?.threads ?? [])].filter((id) => !requests.has(id)).map(keyOf),
     idOf,
     idToReplyTo: (key: string): string | undefined =>
       requestsOldestFirst(state).findLast(
-        (thread) => thread.request["sf:request"].id === key && openQuestionIn(thread).length > 0,
-      )?.request.id ?? idOf(key),
+        (thread) =>
+          isOwn(thread) &&
+          thread.request["sf:request"].id === key &&
+          openQuestionIn(thread).length > 0,
+      )?.request.id ?? idOpenToAgent(key),
     keyOf,
   };
 }

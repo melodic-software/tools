@@ -34,7 +34,7 @@ export function letterOf(index: number): string {
 export const isWebAddress = (url: string): boolean =>
   URL.canParse(url) && /^https?:$/.test(new URL(url).protocol);
 export const faultOfAddress = (url: string): string =>
-  `"${url}" is no URL that begins with https:// or http://.`;
+  `"${url}" is not a URL that begins with https:// or http://.`;
 export const linksIn = ({ references = [], finding }: NewCallout): readonly NewLink[] => [
   ...references,
   ...(finding?.evidence ?? []).flatMap(({ links }) => links),

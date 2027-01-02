@@ -68,7 +68,8 @@ export function writtenField({ name, unit, inputMode, beside, read, take }: Give
   }
 
   input.addEventListener("focus", () => {
-    wordsAtFocus = input.value;
+    wordsAtFocus = read();
+    input.value = wordsAtFocus;
     input.select();
   });
   input.addEventListener("blur", () => {

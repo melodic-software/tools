@@ -18,37 +18,74 @@ export const waysIntoPage = `How the tool gets into a page:
       "paths". A whole checkout does as well. It needs Node 24, and its packages once:
         npm ci --prefix .shared-files/tools --workspace tools/screen-feedback --omit=dev --ignore-scripts
       What is said is kept in the folder of this user, not in the repository.
-  A page that is online loads one script, and a service gets what is sent. No agent hears it, and the
-      person sees no answer in the page:
+  A hosted page loads one script, and a service gets what is sent. No agent hears it there, and
+      the person sees a reply only with data-replies:
         node .shared-files/tools/tools/screen-feedback/node/build-hosted.ts public/screen-feedback.js
         <script src="/screen-feedback.js" data-repository="example/app"></script>
       The other files that it writes belong beside that one. Each comment is one POST in JSON to
       /v1/intake, or to the address in data-endpoint. On another site, that address has to allow this
       one, with cookies and the header content-type (CORS).
         {"id":"<uuid>","repository":"example/app","message":"Wider","pagePath":"/","viewport":"1280x720",
-         "targetNumber":12,"attachments":[{"filename":"picture-1.png","mimeType":"image/png","bytesBase64":"..."}]}
+         "targetNumber":12,"attachments":[{"filename":"picture-1.png","mimeType":"image/png","bytesBase64":"..."}],
+         "pageState":{"description":"Level 3","data":"{\\"level\\":3}"}}
       "id", "repository" and "message" are always there, "targetNumber" with data-issue-number="12",
+      "pageState" when the page hands over its state (browser/adapter.ts), as the log has it,
       and at most ${pictureLimits.most} pictures of ${pictureLimits.mostBytes / 1024 / 1024} MB each, as PNG or WebP. What a
-      camera wrote into a photo, such as the place, is gone. The same "id" can come again: store it once. Any JSON with
+      camera wrote into a photo, such as its location data, is gone. The same "id" can come again: store it once. Any JSON with
       a status of 200 to 299 accepts it; 400, 413 or 422 refuses it, and everything else is tried again.
+      "pageState" leads back to the moment of the comment: open the page at "pagePath" and run
+        globalThis.screenFeedback.state.restore(JSON.parse(pageState.data))
+      A service that keeps it says so in its answer: {"pageState":true}. Without that the console shows
+      one error, and the comments after it come without the data and say so. A service that refuses
+      "pageState" gets the comment without it. Of a page that is left, large
+      parts follow: pictures in an entry with "-pictures" after the "id", the state with "-state".
+      data-replies="/v1/replies" is the address of an event stream (EventSource, with cookies) that
+      brings the replies to the person. Each message is one reply, and "inReplyTo" is the "id"
+      of the comment:
+        data: {"id":"<new uuid>","inReplyTo":"<uuid>","status":"question","text":"Which one?"}
+      "status" is in-progress, done, question or declined; the last two need "text". Send all replies to
+      this person each time the stream opens: the same "id" is shown once. Only the service knows who
+      asks: send nobody the replies to another person. The tool shows no reply to a comment that was not
+      sent from this browser. A browser holds six connections to a site over HTTP/1.1, and each tab
+      needs one: use HTTP/2, or close the stream and let "retry:" say when the browser asks again.
       The person should know who can read it: data-notice="Everybody can read this."
       data-request="/visit.json" and data-callouts="/hints.json" name files of the same site, written as
       for the commands request and callouts. build-hosted.ts checks them with --request and --callouts.
       An answer comes as a message too. Its first line is JSON with the id that the request has in
       your file, and below it stands for people what it is:
         {"request":"first-visit","isFinished":true,"answers":[{"question":"join","answer":"done"}]}
-      For each question the newest answer counts. {"request":"first-visit","withdrawn":true} takes
-      back what was answered.
+      For each question the newest answer counts. {"request":"first-visit","withdrawn":true}
+      withdraws what was answered.
   A page that draws on a canvas is one thing to the tool, until it says what it draws and how it stops.
-      Each part may be left out, points and boxes are in pixels of the window:
+      Each part may be left out, points and boxes are in pixels of the viewport:
         globalThis.screenFeedback = {
           objects: {
+            // both give undefined when there is none
             hitTest: ({ x, y }) => ({ name: "Ship", box: { x: 200, y: 150, width: 120, height: 60 } }),
-            getByName: (name) => undefined, // the same, or undefined when there is none
+            getByName: (name) => ({ name, box: { x: 200, y: 150, width: 120, height: 60 } }),
           },
           subscribe: (changed) => { afterDrawing = changed; return () => { afterDrawing = undefined; }; },
           // call it after drawing a frame in which objects moved, and the marks follow
           pause: () => { stop(); return () => goOn(); },
-          screenshot: async () => pngBlob, // the whole window, without what is private
+          screenshot: async () => pngBlob, // the whole viewport, without what is private
         };
-      A page can also hand over its state, its values and its lists: browser/adapter.ts says how.`;
+      On a 3D model, a comment stays on its spot when the objects also give an "anchor". It is yours, in
+      any form of JSON, and comes back unchanged:
+          objects: {
+            hitTest: ({ x, y }) => ({ name: "Hull", box, anchor: { at: [1, 0, 2] } }),
+            // also asked for objects of other parts, and for those without an anchor
+            getByName: (name, anchor) => anchor &&
+              ({ name, box: { ...onScreen(anchor.at), width: 0, height: 0 }, isHidden: isOnFarSide(anchor.at) }),
+            show: (name, { at }) => turnTo(at), // a promise that ends when the model stands still
+          },
+      A rectangle, an ellipse, an arrow and a free drawing ask for several points and follow them all.
+      A box of no width and height is a point. The tool takes away the mark of a place that is hidden,
+      and calls "show" when a person asks for one that is not in sight.
+      A page can also hand over its state, its values and its lists: browser/adapter.ts says how.
+      The last one who writes globalThis.screenFeedback replaces the one before. A part that does not
+      know the rest of the page sends itself instead, and goes away with its signal:
+        const part = { lists, signal };
+        const announce = () => dispatchEvent(new CustomEvent("screen-feedback:announce-part", { detail: part }));
+        addEventListener("screen-feedback:request-parts", announce, { signal });
+        announce();
+      The panel of libraries/tuning-panel hands over the values that it shows, without your code.`;

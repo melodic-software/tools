@@ -9,7 +9,7 @@ import { word } from "../../strings.ts";
 
 export function requestsPutAway(
   session: Pick<Desk<"markRead">["session"], "markRead">,
-  redraw: () => void,
+  { redraw, turnTo }: { redraw(): void; turnTo(request: string): void },
 ) {
   let opened: string | undefined;
   let away: string | undefined;
@@ -17,7 +17,7 @@ export function requestsPutAway(
     { words: word("request.showAgain"), help: word("request.showAgainHelp") },
     () => {
       opened = away;
-      redraw();
+      turnTo(away ?? "");
     },
   );
   const node = make("div", { hidden: true }, key);
@@ -46,11 +46,10 @@ export function requestsPutAway(
       opened = undefined;
       redraw();
     },
-    isAway(now: RequestNow | undefined, next: Pick<View, "state" | "lastRead">): boolean {
-      const isAway = now !== undefined && isPutAway(now, next);
-      away = isAway ? now.request.id : undefined;
-      node.hidden = !isAway;
-      return isAway;
+    without(all: readonly RequestNow[], view: Pick<View, "state" | "lastRead">): RequestNow[] {
+      away = all.findLast((one) => isPutAway(one, view))?.request.id;
+      node.hidden = away === undefined;
+      return all.filter((one) => !isPutAway(one, view));
     },
   };
 }

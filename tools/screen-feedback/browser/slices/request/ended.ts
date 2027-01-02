@@ -24,18 +24,19 @@ export function endedRequests({
   drafts,
   explain,
   focusPanel,
-  hasReplies,
-}: Pick<Desk<"drop">, "session" | "drafts" | "explain" | "focusPanel" | "hasReplies">) {
+  hasAgent,
+}: Pick<Desk<"drop">, "session" | "drafts" | "explain" | "focusPanel" | "hasAgent">) {
   let view: View | undefined;
   let ended: Ended | undefined;
-  let lastOpen: string | undefined;
+  const wasOpen = new Set<string>();
+  let asking: ReadonlySet<string | undefined> = new Set();
   let isAside = false;
   const news = make("p", { class: "unseen", role: "status" });
   const answers = make("div", {});
   const send = button(
     {
       words: word("request.sendAnswers"),
-      help: word(hasReplies ? "request.sendAnswersHelp" : "request.forMakers"),
+      help: word(hasAgent ? "request.sendAnswersHelp" : "request.forMakers"),
     },
     () => void act(sendAnswers),
     "small",
@@ -47,11 +48,7 @@ export function endedRequests({
   );
   const close = button(
     { words: word("request.close"), help: word("request.closeHelp") },
-    () => {
-      lastOpen = undefined;
-      redraw();
-      focusPanel();
-    },
+    dismiss,
     "small",
   );
   const { node, about, failed } = decision({
@@ -60,6 +57,11 @@ export function endedRequests({
     keys: [send, drop, close],
   });
 
+  function dismiss(): void {
+    wasOpen.clear();
+    redraw();
+    focusPanel();
+  }
   async function act(how: (draft: Response) => Promise<void>): Promise<void> {
     if (!ended?.draft) {
       return;
@@ -67,9 +69,7 @@ export function endedRequests({
     try {
       await how(ended.draft);
       say(failed, "");
-      lastOpen = undefined;
-      redraw();
-      focusPanel();
+      dismiss();
     } catch (error) {
       say(failed, explain(error));
     }
@@ -91,7 +91,7 @@ export function endedRequests({
 
   function wordsAbout({ now }: Ended): string {
     const { title } = now.request["sf:request"];
-    const withdrawn = hasReplies ? "request.withdrawn" : "request.withdrawnByMakers";
+    const withdrawn = hasAgent ? "request.withdrawn" : "request.withdrawnByMakers";
     return word(now.isWithdrawn ? withdrawn : "request.replaced", { title });
   }
   function endedIn({ state, draftResponses, comments }: View): Ended | undefined {
@@ -106,7 +106,10 @@ export function endedRequests({
     });
     return (
       all.findLast(({ draft }) => draft !== undefined) ??
-      all.findLast(({ now }) => now.isWithdrawn && now.request.id === lastOpen)
+      all.findLast(
+        ({ now: { isWithdrawn, request, agent } }) =>
+          isWithdrawn && wasOpen.has(request.id) && !asking.has(agent),
+      )
     );
   }
   function redraw(): void {
@@ -143,9 +146,12 @@ export function endedRequests({
       const now = endedIn(next);
       return now?.draft ? word("request.keptInDetails", { what: wordsAbout(now) }) : "";
     },
-    show(next: View, isOtherAsked: boolean, open: string | undefined): void {
+    show(next: View, isOtherAsked: boolean, open: readonly RequestNow[]): void {
       view = next;
-      lastOpen = open ?? lastOpen;
+      asking = new Set(open.map(({ agent }) => agent));
+      for (const { request } of open) {
+        wasOpen.add(request.id);
+      }
       if (isAside !== isOtherAsked) {
         isAside = isOtherAsked;
         seats[isAside ? "aside" : "front"].append(node);

@@ -26,12 +26,12 @@ export function restoreState({ page }: Pick<Desk, "page">) {
     if (!asked || !isFromHere()) {
       return;
     }
-    const outcome = await page.restoreState(asked.now).then(
+    const outcome = await page.restoreState(asked.data).then(
       () => word("state.restored"),
       (error: unknown) =>
         word("state.refused", { why: error instanceof Error ? error.message : String(error) }),
     );
-    if (state?.now === asked.now) {
+    if (state?.data === asked.data) {
       tell(outcome);
     }
   }
@@ -43,7 +43,7 @@ export function restoreState({ page }: Pick<Desk, "page">) {
       const details = comment ? snapshotsOf(comment).map((one) => one["sf:snapshot"]) : [];
       const { pageState, url = "" } = details.find((one) => one.pageState) ?? {};
       pageOfState = url;
-      if (pageState?.now !== state?.now) {
+      if (pageState?.data !== state?.data) {
         state = pageState;
         tell("");
         key.title = word("state.restoreHelp", { description: state?.description ?? "" });

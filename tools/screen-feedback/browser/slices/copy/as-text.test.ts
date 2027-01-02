@@ -30,7 +30,7 @@ test("Words in a comment forged a reply in the text that is copied.", () => {
       target: [{ id: "2", source: "http://localhost/" }],
     },
   } as unknown as KnownComment;
-  const lines = commentsAsText([known]).split("\n");
+  const lines = commentsAsText([known], { calloutsByPage: new Map() }).split("\n");
   assert.deepEqual(
     lines.filter((line) => /^ {0,5}Agent/.test(line)),
     [],
@@ -54,7 +54,7 @@ test("A reply that was taken back was copied, and one without words was empty.",
     },
   ]);
   const known = knownComments({ state, drafts: [], numberedComments: numbered(1) });
-  const [, ...lines] = commentsAsText([...known.values()]).split("\n");
+  const [, ...lines] = commentsAsText([...known.values()], state).split("\n");
   assert.deepEqual(lines, [
     "1. The whole page: Slow (Sent)",
     "   You: Files: sketch.png",

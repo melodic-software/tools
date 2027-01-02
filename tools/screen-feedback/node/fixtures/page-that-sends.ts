@@ -1,4 +1,5 @@
 import { isResponse, openInPage, picturesOf, textOf } from "../../browser/in-page.ts";
+import type { DeliveredReply } from "../../core/annotation.ts";
 import type { FeedbackRequest } from "../../core/generated/feedback-request.ts";
 
 export interface Report {
@@ -10,6 +11,7 @@ export interface Report {
 }
 interface Page {
   readonly isOffline: boolean;
+  readonly bringsReplies?: boolean;
   readonly asked?: FeedbackRequest;
   sendReport(report: Report): Promise<void>;
 }
@@ -18,6 +20,7 @@ const page = globalThis as unknown as Page;
 openInPage({
   storageName: "sample",
   destination: "the makers of the sample",
+  loadScreenshotModule: () => import("../../browser/picture/screenshot.ts"),
   ...(page.asked && { request: page.asked }),
   delivery: (readFile) => ({
     outlivesPage: () => false,
@@ -33,5 +36,9 @@ openInPage({
       await page.sendReport({ id, ...said, pictures });
       return { status: "accepted" };
     },
+    ...(page.bringsReplies === true && {
+      onReply: (hear: (reply: DeliveredReply) => void) =>
+        addEventListener("reply", (event) => hear((event as CustomEvent<DeliveredReply>).detail)),
+    }),
   }),
 });

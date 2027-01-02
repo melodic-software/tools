@@ -1,18 +1,18 @@
 import { newIdAlsoOnPlainHttp } from "../../core/annotation.ts";
 import type { Box } from "../../core/shapes.ts";
-import type { DrawnObjects, Feedback } from "../adapter.ts";
+import type { Feedback } from "../adapter.ts";
 import { fromBase64 } from "../base64.ts";
 import {
   checkedBox,
-  checkedDrawing,
   checkedLists,
   checkedPageState,
+  checkedThing,
   checkedValues,
 } from "./check-handed-over.ts";
-import type { AdapterHere } from "./hear-adapter.ts";
+import type { AdapterHere, ObjectsHere } from "./hear-adapter.ts";
 
 type Called = "objects" | "screenshot" | "onChange" | "connect";
-export interface CallsOfWorld extends DrawnObjects, Omit<AdapterHere, Called> {
+export interface CallsOfWorld extends ObjectsHere, Omit<AdapterHere, Called> {
   screenshot(): Promise<string | undefined>;
   connect(): void;
 }
@@ -105,8 +105,9 @@ export function pageWorld(name: string): AdapterHere {
   return {
     pause: askNow("pause"),
     objects: {
-      hitTest: checked(askNow("hitTest"), checkedDrawing),
-      getByName: checked(askNow("getByName"), checkedDrawing),
+      hitTest: checked(askNow("hitTest"), checkedThing),
+      getByName: checked(askNow("getByName"), checkedThing),
+      show: askLater("show"),
     },
     offers: askNow("offers"),
     readState: checked(askNow("readState"), checkedPageState),

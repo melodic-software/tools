@@ -1,3 +1,4 @@
+import { quoted } from "../../core/quoted.ts";
 import type { Refused } from "../../core/refused.ts";
 import type { Request } from "../requests.ts";
 import { exitCodes, type Failed, type Response, reasonOf, refusal } from "../responses.ts";
@@ -13,6 +14,11 @@ export function whyNotOpen(
   return refusal(canAttach ? `${said} ${hints.inOpenBrowser}` : said, undefined, exitCode);
 }
 
+const agentsCalled = (names: readonly string[]): string =>
+  names.length === 0
+    ? "the agent without a name"
+    : `the agent ${names.map((name) => quoted(name)).join(" or ")}`;
+
 export function explain(
   { reason, about, others }: Refused,
   keyOf: (comment: string) => string,
@@ -25,8 +31,12 @@ export function explain(
       );
     case "batch-unknown":
       return refusal(`There is no batch ${about}.`, ["listen"]);
+    case "batch-of-another-agent":
+      return refusal(
+        `Batch ${about} is for ${agentsCalled(others)}, and only that agent can acknowledge it. Nothing was changed.`,
+      );
     case "comment-withdrawn":
-      return refusal(`The person took comment ${keyOf(about)} back. Nothing was stored.`, [
+      return refusal(`The person withdrew comment ${keyOf(about)}. Nothing was stored.`, [
         "listen",
       ]);
     case "request-withdrawn":
@@ -35,7 +45,7 @@ export function explain(
       return refusal(`Say why for comment ${keyOf(about)}. Nothing was stored.`);
     case "comment-unknown":
       return refusal(
-        `Comment ${keyOf(about)} is not in the log: it is still a draft, or the history was cleared. Nothing was stored.`,
+        `Comment ${keyOf(about)} is not in the history: it is still a draft, or the history was cleared. Nothing was stored.`,
         ["listen"],
       );
     case "has-draft":
@@ -47,7 +57,7 @@ export function explain(
       return refusal(about, ["settings"]);
     case "nothing-said":
       return refusal(
-        `The person has said nothing about ${keyOf(about)} yet, so there is nothing to answer. Nothing was stored.`,
+        `The person has said nothing about ${keyOf(about)} yet, so there is nothing to reply to. Nothing was stored.`,
         ["listen"],
       );
     case "too-long":

@@ -143,11 +143,13 @@ export interface Desk<Call extends keyof PanelCalls = keyof PanelCalls> {
   pageSeen(): PageSeen;
   readonly pageTrial: PageTrial;
   tryOn(look: LookValues | undefined): void;
+  readonly hasAgent: boolean;
   readonly hasReplies: boolean;
   readonly hasRepository: boolean;
   readonly settingsInUse: readonly SettingName[];
   readonly fileLimits: FileLimits | PictureLimits;
   readonly pictureGaps?: string;
+  takesPictures(): boolean;
 }
 interface Shown {
   readonly node: HTMLElement;

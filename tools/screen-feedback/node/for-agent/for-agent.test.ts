@@ -117,6 +117,32 @@ test("the agent calls the newest request by its own id", () => {
   assert.deepEqual([keyOf(id(1)), keyOf(id(21))], ["cards-1", "c1"]);
 });
 
+test("each agent calls its own request by its id, and finds only its own work", () => {
+  const events = [
+    requested(1, "cards-1", page, "Planner"),
+    requested(2, "cards-1", page, "Painter"),
+    sent(10, reply(3, 1)),
+    acknowledged(10, "Planner"),
+    sent(11, comment(21, "Wider")),
+    acknowledged(11, "Painter"),
+  ];
+  const as = (agent?: string) =>
+    forAgent({ events, numberedComments: numbered(21), places: {} }, () => undefined, agent);
+  assert.deepEqual(
+    ["Planner", "Painter"].map((agent) => as(agent).idOf("cards-1")),
+    [id(1), id(2)],
+  );
+  const own = as("Planner").request("cards-1");
+  assert.ok(own);
+  assert.equal(own.agent, "Planner");
+  const workOf = (agent?: string) =>
+    as(agent)
+      .unfinished()
+      .map((one) => ("request" in one ? one.request : one.comment));
+  assert.deepEqual([workOf("Planner"), workOf("Painter"), workOf()], [["cards-1"], ["c1"], []]);
+  assert.deepEqual(nextOf(as("Painter")), ["reply", "c1", "in-progress"]);
+});
+
 test("The agent could not answer a question after it had sent the request again.", () => {
   const first = [asked, sent(10, reply(2, 1)), acknowledged(10)];
   const again = tell(...first, requested(12));
@@ -124,6 +150,39 @@ test("The agent could not answer a question after it had sent the request again.
   assert.equal(again.idOf("cards-1"), id(12), "everything else means the newest");
   assert.equal(tell(...first).idToReplyTo("cards-1"), id(1));
   assert.equal(tell(asked, requested(12)).idToReplyTo("cards-1"), id(12));
+});
+
+test("A reply by the id of a request went to the same id of another agent.", () => {
+  const events = [
+    requested(1, "cards-1", page, "Planner"),
+    requested(2, "cards-1", page, "Painter"),
+    sent(10, reply(3, 1)),
+    acknowledged(10, "Planner"),
+    sent(11, reply(4, 2)),
+    acknowledged(11, "Painter"),
+  ];
+  const as = (agent: string) =>
+    forAgent({ events, numberedComments: [], places: {} }, () => undefined, agent);
+  assert.deepEqual(
+    ["Planner", "Painter"].map((agent) => as(agent).idToReplyTo("cards-1")),
+    [id(1), id(2)],
+  );
+});
+
+test("An agent withdrew the request of another agent, and replied to it.", () => {
+  const events = [
+    requested(1, "cards-1", page, "Planner"),
+    sent(10, reply(3, 1), comment(21, "Wider")),
+    acknowledged(10, "Planner"),
+  ];
+  const as = (agent?: string) =>
+    forAgent({ events, numberedComments: numbered(21), places: {} }, () => undefined, agent);
+  for (const other of [as("Painter"), as()]) {
+    assert.deepEqual(other.shownRequests("cards-1"), []);
+    assert.equal(other.idToReplyTo("cards-1"), undefined);
+    assert.equal(other.idToReplyTo("c1"), id(21), "a comment is for every agent");
+  }
+  assert.deepEqual(as("Planner").shownRequests("cards-1"), [id(1)]);
 });
 
 test("a request is no comment", () => {
@@ -260,7 +319,19 @@ test("of several marks the one that the person must be asked about is told", () 
     },
     () => undefined,
   );
-  assert.match(told.comment("c1")?.place ?? "", /^Its place is not sure/);
+  assert.match(told.comment("c1")?.place ?? "", /^Its place is uncertain/);
+});
+
+test("what another agent has to read names that agent, and does not send this one to listen", () => {
+  const explained = (others: readonly string[]) =>
+    explain(new Refused("batch-of-another-agent", id(1), others), (one) => one).answer;
+  const { refused, next } = explained(["Planner"]);
+  assert.match(
+    String(refused),
+    /is for the agent "Planner", and only that agent can acknowledge it/,
+  );
+  assert.equal(next, undefined);
+  assert.match(String(explained([]).refused), /is for the agent without a name/);
 });
 
 test("a history with drafts names each comment that has them", () => {

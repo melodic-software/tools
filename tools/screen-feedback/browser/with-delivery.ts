@@ -1,6 +1,7 @@
 import type { Offered } from "../core/check-request.ts";
 import type { Sharing } from "../core/contracts.ts";
 import { type Delivery, openDeliveries, patienceMilliseconds } from "../core/deliver.ts";
+import { readDeliveredReply } from "../core/delivered-reply.ts";
 import { memoryStorage } from "../core/memory-storage.ts";
 import { openSettings } from "../core/open-settings.ts";
 import { openSession } from "../core/session.ts";
@@ -9,7 +10,7 @@ import { hearAdapter } from "./adapters/hear-adapter.ts";
 import { pictureLimits } from "./deliveries/attach.ts";
 import { type FromPage, showFromPage } from "./from-page.ts";
 import { openFeedback, type Ways } from "./open-feedback.ts";
-import { type LoadCamera, pictureFrom } from "./picture/load-picture.ts";
+import { type LoadScreenshotModule, pictureFrom } from "./picture/load-picture.ts";
 import { sessionInPage } from "./sessions/in-page.ts";
 import { delivery, destinationOf } from "./slices/delivery/delivery.ts";
 import { slicesWith } from "./slices.ts";
@@ -28,11 +29,11 @@ export interface Destination {
   readonly notice?: string;
   readonly version?: string;
   readonly settings?: Given;
+  readonly loadScreenshotModule?: LoadScreenshotModule;
   delivery(readFile: ReadFile): Delivery;
 }
 interface Around extends Pick<Ways, "shown" | "opening" | "isExpanded"> {
   readonly storageName: string;
-  readonly loadCamera: LoadCamera;
   readonly wasPassword: WasPassword;
   readonly isPointing: boolean;
   readonly isAsked: boolean;
@@ -43,9 +44,9 @@ const ownPictures = pictureLimits.most - 1;
 const untilThePageEnds = new AbortController().signal;
 
 export function openWithDelivery(given: Destination, around: Around): void {
-  const { storageName, loadCamera, wasPassword, isPointing, isAsked, shown, opening } = around;
+  const { storageName, wasPassword, isPointing, isAsked, shown, opening } = around;
   const { isExpanded = false } = around;
-  const { destination, notice = word("delivery.ready"), version } = given;
+  const { destination, notice = word("delivery.ready"), version, loadScreenshotModule } = given;
   const page = urlHere();
   const settings = openSettings(localSettings({ screenshots: "on-request", ...given.settings }));
   onSettingsElsewhere(settings.readAgain);
@@ -62,35 +63,38 @@ export function openWithDelivery(given: Destination, around: Around): void {
   const opened = storing.then((storage) =>
     openSession(storage, settings, { itemsInBatch: 1, keepsFiles: "until-taken" }),
   );
+  const ownDelivery = given.delivery((id) => storing.then(({ readFile }) => readFile(id)));
+  ownDelivery.onReply?.((reply) => {
+    const known = readDeliveredReply({ ...reply });
+    void opened.then(({ agent }) => agent.takeReply(known)).catch(reportError);
+  });
   const { locks } = navigator as { readonly locks?: LockManager };
   const inOneTab = async <Result>(
     what: string,
     sharing: Sharing | undefined,
     act: () => Promise<Result>,
   ): Promise<Result> => (sharing && locks ? locks.request(`${storageName} ${what}`, act) : act());
-  const delivering = Promise.all([storing, opened]).then(
-    ([{ sharing, readFile }, { openTab, agent }]) => {
-      const deliveries = openDeliveries({
-        agent,
-        delivery: given.delivery((id) => readFile(id)),
-        onTheWay: onTheWayIn(storageName, patienceMilliseconds),
-        alone: (act) => inOneTab("delivery", sharing, act),
-        changed: shownDelivery.tell,
-      });
-      openTab(untilThePageEnds).open((push) => {
-        if (push.type === "session-state" || push.type === "event") {
-          void deliveries.deliver();
-        }
-      }, untilThePageEnds);
-      addEventListener("pagehide", deliveries.sendBeforeLeaving);
-      document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "hidden") {
-          deliveries.sendBeforeLeaving();
-        }
-      });
-      return deliveries;
-    },
-  );
+  const delivering = Promise.all([storing, opened]).then(([{ sharing }, { openTab, agent }]) => {
+    const deliveries = openDeliveries({
+      agent,
+      delivery: ownDelivery,
+      onTheWay: onTheWayIn(storageName, patienceMilliseconds),
+      alone: (act) => inOneTab("delivery", sharing, act),
+      changed: shownDelivery.tell,
+    });
+    openTab(untilThePageEnds).open((push) => {
+      if (push.type === "session-state" || push.type === "event") {
+        void deliveries.deliver();
+      }
+    }, untilThePageEnds);
+    addEventListener("pagehide", deliveries.sendBeforeLeaving);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") {
+        deliveries.sendBeforeLeaving();
+      }
+    });
+    return deliveries;
+  });
   addEventListener("online", () => void delivering.then(({ deliver }) => deliver()));
 
   const slices = slicesWith(
@@ -102,18 +106,20 @@ export function openWithDelivery(given: Destination, around: Around): void {
       inOneTab("page", sharing, () => showFromPage(agent, page, given)),
     )
     .catch(reportError);
-  const takePicture = pictureFrom(loadCamera, { wasPassword });
+  const takePicture = loadScreenshotModule && pictureFrom(loadScreenshotModule, { wasPassword });
   const tab = opened.then(({ openTab }) => openTab(untilThePageEnds));
   if (isPointing) {
     void tab.then(({ useTool }) => useTool(toolsIn(slices)[0].name));
   }
   openFeedback({
-    session: () => ({ ...sessionInPage(tab), takePicture }),
+    session: () => ({ ...sessionInPage(tab), ...(takePicture && { takePicture }) }),
     adapter: hearAdapter(),
     slices,
-    hasReplies: false,
+    hasAgent: false,
+    hasReplies: ownDelivery.onReply !== undefined,
     hasRepository: false,
     marksFrames: true,
+    isOutermost: true,
     details: ["browser"],
     ...(version !== undefined && { version }),
     files: { ...pictureLimits, most: ownPictures },

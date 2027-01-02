@@ -15,9 +15,13 @@ export interface PictureWanted {
   readonly root: ShadowRoot;
   readonly withMarks: boolean;
   readonly wasPassword: WasPassword;
+  readonly missingGraphics: string;
 }
 const patienceMilliseconds = 10_000;
 const patienceForImageMilliseconds = 3000;
+const patienceForFrameMilliseconds = 100;
+const sideOfSample = 64;
+const lacksGraphics = "data-lacks-graphics";
 const alive = "iframe, frame, object, embed, audio, [autofocus]";
 const life = ["src", "srcdoc", "data", "autoplay", "autofocus"];
 
@@ -35,12 +39,15 @@ export async function takePicture(wanted: PictureWanted): Promise<Blob | NoScree
 class StillSeen extends Error {}
 
 async function drawPage(
-  { root, withMarks, wasPassword }: PictureWanted,
+  { root, withMarks, wasPassword, missingGraphics }: PictureWanted,
   limit: AbortSignal,
 ): Promise<Blob | null> {
   const { innerWidth: width, innerHeight: height, devicePixelRatio: scale } = globalThis;
   const seen = visualViewport;
   const marks = withMarks ? drawMarks(root) : undefined;
+  if (rootsIn(document).some((one) => one.querySelector("canvas"))) {
+    await nextFrame();
+  }
   const canvas = await whileCopied(wasPassword, () =>
     html2canvas(document.documentElement, {
       scale,
@@ -57,7 +64,10 @@ async function drawPage(
       ...nonceHere(),
       iframeContainer: root,
       ignoreElements: isLeftOut,
-      onclone: hideSecrets,
+      onclone(copy) {
+        hideSecrets(copy);
+        sayWhatIsMissing(copy, missingGraphics);
+      },
     }),
   );
   const pen = canvas.getContext("2d");
@@ -66,6 +76,46 @@ async function drawPage(
     marks(pen);
   }
   return new Promise((resolve) => canvas.toBlob(resolve));
+}
+
+const nextFrame = (): Promise<void> =>
+  new Promise((resolve) => {
+    requestAnimationFrame(() => resolve());
+    setTimeout(resolve, patienceForFrameMilliseconds);
+  });
+function isEmptied(canvas: HTMLCanvasElement): boolean {
+  const pen = new OffscreenCanvas(sideOfSample, sideOfSample).getContext("2d");
+  try {
+    if (!pen || canvas.width === 0 || canvas.height === 0 || canvas.getContext("2d")) {
+      return false;
+    }
+    pen.imageSmoothingQuality = "high";
+    pen.drawImage(canvas, 0, 0, sideOfSample, sideOfSample);
+    const { data } = pen.getImageData(0, 0, sideOfSample, sideOfSample);
+    return data.every((one, at) => one === 0 || at % 4 === 3);
+  } catch {
+    return false;
+  }
+}
+function sayWhatIsMissing(copy: Document, words: string): void {
+  const emptied = rootsIn(copy).flatMap((root) => [
+    ...root.querySelectorAll<HTMLCanvasElement>(`canvas[${lacksGraphics}]`),
+  ]);
+  for (const canvas of emptied) {
+    const pen = canvas.getContext("2d");
+    if (pen) {
+      const { width, height } = canvas;
+      const size = (14 * width) / (canvas.getBoundingClientRect().width || width);
+      pen.font = `${size}px sans-serif`;
+      pen.textAlign = "center";
+      pen.textBaseline = "middle";
+      const long = pen.measureText(words).width + 2 * size;
+      pen.fillStyle = "#333333";
+      pen.fillRect((width - long) / 2, height / 2 - size, long, 2 * size);
+      pen.fillStyle = "#ffffff";
+      pen.fillText(words, width / 2, height / 2);
+    }
+  }
 }
 
 const isLeftOut = (one: Element): boolean =>
@@ -100,6 +150,9 @@ function whileCopied<Result>(wasPassword: WasPassword, copyPage: () => Result): 
     ...[...root.querySelectorAll("input")]
       .filter(wasPassword)
       .map((one) => [one, callPrivate] as const),
+    ...[...root.querySelectorAll("canvas")]
+      .filter(isEmptied)
+      .map((one) => [one, callEmptied] as const),
   ]);
   const kept = new Map<Element, (copy: Element) => Element>(changed);
   for (const one of slotted.filter((node) => node instanceof Element)) {
@@ -128,6 +181,10 @@ function takeLife(copy: Element): Element {
   for (const name of life) {
     copy.removeAttribute(name);
   }
+  return copy;
+}
+function callEmptied(copy: Element): Element {
+  copy.setAttribute(lacksGraphics, "");
   return copy;
 }
 function markPrivate(copy: Element): Element {

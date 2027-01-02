@@ -35,13 +35,19 @@ test("What a script of the page answered in the name of the adapter was taken un
     said = value;
     return ask();
   };
-  const right = { description: "Bay 4", now: '{"bay":4}' };
-  const tooLong = { ...right, now: "1".repeat(limits.lettersOfState + 1) };
+  const bay = { name: "Bay", anchor: undefined };
+  const right = { description: "Bay 4", data: '{"bay":4}' };
+  const tooLong = { ...right, data: "1".repeat(limits.lettersOfState + 1) };
   assert.deepEqual(answers(right, page.readState), right);
   assert.equal(answers(tooLong, page.readState), undefined);
   assert.equal(
-    answers({ name: "Bay" }, () => page.objects.getByName("Bay")),
+    answers({ name: "Bay" }, () => page.objects.getByName(bay)),
     undefined,
+  );
+  const drawn = { name: "Bay", box: { x: 1, y: 2, width: 3, height: 4 }, anchor: '{"at":1}' };
+  assert.deepEqual(
+    answers(drawn, () => page.objects.getByName(bay)),
+    drawn,
   );
   assert.deepEqual(answers([{ id: 1 }], page.lists), []);
   assert.equal(answers({ values: { gap: {} } }, page.values), undefined);
@@ -82,10 +88,18 @@ test("A page that had declared its adapter by var had no tool.", () => {
   const [first, second] = [{}, {}];
   const name = "screenFeedback";
   Object.defineProperty(globalThis, name, { value: first, writable: true, configurable: false });
-  const adapter = handedOver(() => undefined);
-  assert.equal(adapter(), first);
+  const heard: unknown[] = [];
+  const adapters = handedOver({
+    added: (adapter) => void heard.push(["added", adapter]),
+    removed: (adapter) => void heard.push(["removed", adapter]),
+  });
+  assert.deepEqual(adapters(), [first]);
   Reflect.set(globalThis, name, second);
-  assert.equal(adapter(), second);
+  assert.equal(adapters()[0], second);
+  assert.deepEqual(
+    heard.map((one) => (one as [string])[0]),
+    ["added", "removed", "added"],
+  );
 });
 
 test("A state that another site had recorded was offered to the page of the comment.", () => {
@@ -93,7 +107,7 @@ test("A state that another site had recorded was offered to the page of the comm
   const page = { offers: () => true } as unknown as Desk["page"];
   const offersOn = (url: string): boolean => {
     Object.assign(globalThis, { location: { href: url } });
-    const state = snapshot(3, { pageState: { description: "Bay 4", now: "4" } });
+    const state = snapshot(3, { pageState: { description: "Bay 4", data: "4" } });
     const recorded = {
       ...state,
       "sf:snapshot": { ...state["sf:snapshot"], url: "http://b.test/" },

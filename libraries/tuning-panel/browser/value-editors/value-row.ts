@@ -100,7 +100,7 @@ export function valueRow(
     const kept = book.valueOf(spot);
     const setting = readSetting(kept, kept.start);
     const words = word("value.putBack", { name: kept.label, setting });
-    if (back.title !== words) {
+    if (back.ariaLabel !== words) {
       back.title = words;
       back.setAttribute("aria-label", words);
       old.textContent = oldNumber(kept);
@@ -114,7 +114,7 @@ export function valueRow(
     show() {
       showStart();
       const isDifferent = book.isDifferent(spot);
-      const letter = otherSlot[book.activeOf(spot.subject)];
+      const letter = otherSlot[book.shownOf(spot.subject)];
       node.classList.toggle("changed", book.isChanged(spot));
       control.show(book.now(spot), isDifferent ? { letter, setting: book.other(spot) } : undefined);
     },

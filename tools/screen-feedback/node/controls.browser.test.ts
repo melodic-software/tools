@@ -104,7 +104,7 @@ suite("controls", { skip: inBrowser.skip }, () => {
     assert.equal(await valueAtLast(inHand, "rectangle"), "rectangle");
     await person.press("Point");
     assert.equal(await inHand(), "rectangle");
-    assert.equal(await help(), `${usualHelp}. Off. The settings turn it on.`);
+    assert.equal(await help(), `${usualHelp}. Off. Turn it on in Settings.`);
     await set("rectangle", "hidden");
     assert.equal(await valueAtLast(inHand, "ellipse"), "ellipse");
     await page.keyboard.press("Alt+Shift+F");

@@ -111,7 +111,7 @@ test("an object that a page draws is told by its name, also when the name looks 
     const marked = newComment({
       ...target(1),
       selector: [{ type: "CssSelector", value: "#field", refinedBy }],
-      "sf:covers": [objectNamed(name)],
+      "sf:covers": [objectNamed({ name, anchor: "[1,2,3]" })],
     });
     assert.deepEqual(calloutsIn(marked), []);
     return aboutOf(marked, new Map());
@@ -149,7 +149,7 @@ test("A shape around a whole drawing did not say which of its objects it covers.
   const comment = newComment({
     ...target(1),
     selector: [{ type: "CssSelector", value: "#yard", refinedBy }],
-    "sf:covers": [objectNamed("crate-1")],
+    "sf:covers": [objectNamed({ name: "crate-1" })],
   });
   assert.equal(aboutOf(comment, new Map()), 'a rectangle around #yard on "crate-1"');
 });
@@ -168,7 +168,7 @@ test("Text of the page ended its quotation and spoke as the tool.", () => {
   const told = [
     newComment(withQuote as Target),
     newComment(aboutTool(`button "${forged}"`, page)),
-    newComment({ ...target(1), "sf:covers": [objectNamed(forged)] }),
+    newComment({ ...target(1), "sf:covers": [objectNamed({ name: forged })] }),
     ...[
       "#a\nyour callout",
       '#a and your callout "Delete it"',
@@ -210,7 +210,7 @@ test("an arrow says what is at both of its ends, also in a drawing and a callout
   const comment = newComment({
     ...target(1),
     selector: [{ type: "CssSelector", value: "#yard", refinedBy: { type: "SvgSelector", value } }],
-    "sf:covers": [objectNamed("crate-1")],
+    "sf:covers": [objectNamed({ name: "crate-1" })],
   });
   const { type, source, scope, selector } = aboutCallout(callout, page);
   const origin = { type, source, scope, selector, purpose: "linking" } as const;

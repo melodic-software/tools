@@ -31,8 +31,9 @@ export function pictureKey(
     addPicture,
     drafts,
     pictureGaps,
+    takesPictures,
     toolsToMarkWith,
-  }: Pick<Desk, "addPicture" | "drafts" | "pictureGaps" | "toolsToMarkWith">,
+  }: Pick<Desk, "addPicture" | "drafts" | "pictureGaps" | "takesPictures" | "toolsToMarkWith">,
   failed: (why: string) => void,
 ) {
   let withMarks = true;
@@ -61,12 +62,13 @@ export function pictureKey(
         },
       },
     ];
-    closeMenu = openMenu(key, word("picture.add"), rows, pictureGaps);
+    closeMenu = openMenu(key, word("picture.add"), rows, { note: pictureGaps });
   };
   const key = asControl("screenshot", quietButton(face, press));
   return {
     key,
     show(): void {
+      key.hidden = !takesPictures();
       const { item, target } = drafts.now() ?? {};
       const now = JSON.stringify([item?.id, item?.target.length, target]);
       if (now !== about) {

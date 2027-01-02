@@ -44,10 +44,12 @@ interface Given
     | "pageSeen"
     | "pageTrial"
     | "tryOn"
+    | "hasAgent"
     | "hasReplies"
     | "hasRepository"
     | "settingsInUse"
     | "pictureGaps"
+    | "takesPictures"
   > {
   readonly files: Desk["fileLimits"];
   readonly root: ShadowRoot;
@@ -74,11 +76,13 @@ export function openDesk({
   pageSeen,
   pageTrial,
   tryOn,
+  hasAgent,
   hasReplies: isAnswered,
   hasRepository,
   settingsInUse,
   files: fileLimits,
   pictureGaps,
+  takesPictures,
   left: leftBefore,
   keptFocus,
 }: Given) {
@@ -171,10 +175,12 @@ export function openDesk({
     pageSeen,
     pageTrial,
     tryOn,
+    hasAgent,
     hasReplies: isAnswered,
     hasRepository,
     settingsInUse,
     fileLimits,
+    takesPictures,
     ...(pictureGaps !== undefined && { pictureGaps }),
   };
   const keepPlacement: KeepPlacement = (window, change) => keepSetting(`windows.${window}`, change);

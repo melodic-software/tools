@@ -35,6 +35,7 @@ export function numberControl(book: ValueBook, spot: Spot): Control {
           most: readSetting(value, max),
         });
       }
+      slide.show(Number(book.now(spot)));
       slide.move(typed);
       book.settle();
       return undefined;

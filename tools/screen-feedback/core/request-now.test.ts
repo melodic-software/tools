@@ -21,7 +21,7 @@ import {
 import type { FeedbackRequest, LogEvent } from "./generated/feedback-log.ts";
 import { batchToReplyTo, emptyState, merge, type State } from "./log.ts";
 import { waitingBatches } from "./query.ts";
-import { requestOn, requestsNow, requestsOverOn } from "./request-now.ts";
+import { requestOn, requestsNow, requestsOpenOn, requestsOverOn } from "./request-now.ts";
 import type { AnswerToRequest } from "./response.ts";
 
 const after = (...events: LogEvent[]): State => merge(emptyState, events);
@@ -49,6 +49,32 @@ test("the newest request on a page takes the place of the one before, and both s
         ["bays-1", other, false],
         ["cards-2", page, false],
       ],
+    );
+  }
+});
+
+test("the request of an agent replaces only its own", () => {
+  const events = [
+    asked,
+    requested(2, "cards-2", page, "Planner"),
+    requested(3, "cards-3", page, "Painter"),
+    requested(4, "cards-4", page, "Planner"),
+  ];
+  for (const order of [events, events.toReversed()]) {
+    const state = after(...order);
+    assert.deepEqual(
+      requestsOpenOn(state, page).map(({ agent, request }) => [agent, request.id]),
+      [
+        [undefined, id(1)],
+        ["Painter", id(3)],
+        ["Planner", id(4)],
+      ],
+    );
+    assert.equal(requestOn(state, page)?.request.id, id(1));
+    assert.equal(requestOn(state, page, "Planner")?.request.id, id(4));
+    assert.deepEqual(
+      requestsOverOn(state, page).map((one) => one.request.id),
+      [id(2)],
     );
   }
 });
@@ -204,11 +230,16 @@ test("An open request could not be reached behind a later one that was put away.
   const both = merge(state, [later, sent(5, answeredTo(4))]);
   const isAway = (one: { readonly request: { readonly id: string } }): boolean =>
     one.request.id === id(4);
-  assert.equal(requestOn(both, page)?.request.id, id(4));
-  assert.equal(requestOn(both, page, isAway)?.request.id, id(1));
+  const openOn = (now: typeof both, isPutAway?: typeof isAway): string[] =>
+    requestsOpenOn(now, page, isPutAway).map(({ request }) => request.id);
+  assert.deepEqual(openOn(both), [id(4)]);
+  assert.deepEqual(openOn(both, isAway), [id(1)]);
   const answered = merge(both, [sent(6, answeredTo(1))]);
-  assert.equal(requestOn(answered, page, isAway)?.request.id, id(1), "what was sent is told");
-  assert.equal(requestOn(answered, page, () => true)?.request.id, id(4));
+  assert.deepEqual(openOn(answered, isAway), [id(1)], "what was sent is told");
+  assert.deepEqual(
+    openOn(answered, () => true),
+    [id(4)],
+  );
 });
 
 test("A request for a file was not shown in a browser of the other system.", () => {

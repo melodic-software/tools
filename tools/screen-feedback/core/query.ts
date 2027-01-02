@@ -1,5 +1,6 @@
 import { pageOf } from "./about.ts";
 import { hasBody, type Item, type Some } from "./annotation.ts";
+import { agentsAskedBy } from "./for-agents.ts";
 import type { Comment, Reply } from "./generated/feedback-log.ts";
 import {
   isAboutRequest,
@@ -17,9 +18,11 @@ export interface WaitingBatch {
   readonly id: string;
   readonly items: Some<Item>;
   readonly requests: ReadonlyMap<string, string>;
+  readonly agents: ReadonlySet<string | undefined>;
 }
 
-export function waitingBatches({ threads, batches }: State): WaitingBatch[] {
+export function waitingBatches(state: State): WaitingBatch[] {
+  const { threads, batches } = state;
   const unacknowledged = [...threads.values()].flatMap(unacknowledgedIn);
   const byBatch = Map.groupBy(unacknowledged, ({ batch }) => batch);
   const requests = new Map(
@@ -32,7 +35,11 @@ export function waitingBatches({ threads, batches }: State): WaitingBatch[] {
   );
   return inOrderSent.flatMap(([id]) => {
     const [first, ...rest] = byBatch.get(id)?.map(({ item }) => item) ?? [];
-    return first ? [{ id, items: [first, ...rest], requests }] : [];
+    if (!first) {
+      return [];
+    }
+    const items: Some<Item> = [first, ...rest];
+    return [{ id, items, requests, agents: agentsAskedBy(state, items) }];
   });
 }
 
