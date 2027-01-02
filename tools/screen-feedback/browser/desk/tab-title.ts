@@ -19,6 +19,10 @@ export function openTabTitle() {
     }
   }
   return {
+    ofPage(): string {
+      follow();
+      return title;
+    },
     count(next: number): void {
       changes.observe(document.head, { childList: true, subtree: true, characterData: true });
       follow();

@@ -1,3 +1,5 @@
+import { isTextField } from "../../is-text-field.ts";
+
 interface Acts {
   readonly isAside: () => boolean;
   readonly close: () => boolean;
@@ -5,9 +7,6 @@ interface Acts {
   readonly compare: (isBefore: boolean) => boolean;
 }
 
-export const isTextField = (target: EventTarget | null): boolean =>
-  target instanceof Element &&
-  target.matches("textarea, input:not([type='radio'], [type='checkbox'])");
 const isWriting = ({ target }: Event): boolean => isTextField(target);
 const isShortcut = ({ ctrlKey, metaKey, altKey }: KeyboardEvent): boolean =>
   ctrlKey || metaKey || altKey;

@@ -9,6 +9,9 @@ export const anyUrl = /[a-z][a-z\d+.-]{0,30}:\/\/[^\s"]+/gi;
 export const isSecretName = (name: string): boolean =>
   secret.test(name) || secretAsLastWord.test(name);
 
+export const haveSameOrigin = (one: string, other: string): boolean =>
+  URL.canParse(one) && URL.canParse(other) && new URL(one).origin === new URL(other).origin;
+
 export function pageAt(url: string): string {
   if (!URL.canParse(url)) {
     return url;
@@ -42,17 +45,25 @@ function withoutSecretFields(text: string, layers = mostLayers): string {
     /([^?&#=]+)(?:=([^&#]*))?/g,
     (part, name: string, value: string | undefined) =>
       value === undefined
-        ? inEachPart(part, withoutKeysOf)
+        ? withoutSecretsInBare(part, layers)
         : `${name}=${isSecretName(name) ? veil : withoutSecretIn(value, layers)}`,
   );
 }
 const withoutKeysOf = (text: string): string => withoutKeys(text, veil);
-const inEachPart = (path: string, hide: (read: string) => string): string =>
+function withoutSecretsInBare(text: string, layers: number): string {
+  return inEachPart(text, (read, isDecoded) => {
+    if (!isDecoded) {
+      return withoutKeysOf(read);
+    }
+    return layers === 0 ? veil : withoutSecretFields(withoutLogin(read), layers - 1);
+  });
+}
+const inEachPart = (path: string, hide: (read: string, isDecoded: boolean) => string): string =>
   path
     .split("/")
     .map((part) => {
       const read = decodedParts(part);
-      const shown = hide(read);
+      const shown = hide(read, read !== part);
       return shown === read ? part : encodeURI(shown).replaceAll(/[/?#]/g, encodeURIComponent);
     })
     .join("/");
@@ -89,8 +100,8 @@ export function recordedUrl(url: string, typed: readonly string[] = []): string 
     return bare;
   }
   const parsed = new URL(bare);
-  parsed.pathname = withoutSecretParts(parsed.pathname, typed);
-  parsed.hash = withoutSecretParts(parsed.hash, typed);
+  parsed.pathname = withoutSecretParts(withoutLogin(parsed.pathname), typed);
+  parsed.hash = withoutSecretParts(withoutLogin(parsed.hash), typed);
   return parsed.href;
 }
 
@@ -117,13 +128,15 @@ export function withoutSecrets(url: string): string {
     return withoutSecretFields(withoutLogin(url));
   }
   const parsed = new URL(url);
-  const [search, hash] = [withoutSecretFields(parsed.search), withoutSecretFields(parsed.hash)];
+  const [search = "", hash = ""] = [parsed.search, parsed.hash].map((text) =>
+    withoutSecretFields(withoutLogin(text)),
+  );
   if (isOpaque(parsed)) {
     return parsed.protocol + masked(parsed.pathname, veil) + search + hash;
   }
   parsed.username = "";
   parsed.password = "";
-  parsed.pathname = inEachPart(parsed.pathname, withoutSecretsInPart);
+  parsed.pathname = inEachPart(withoutLogin(parsed.pathname), withoutSecretsInPart);
   parsed.search = search;
   parsed.hash = hash;
   return parsed.href;

@@ -24,6 +24,7 @@ import { type RequestNow, requestOn, responsesThatCount } from "#core/request-no
 import { whyNotSent } from "#core/sendable.ts";
 import { textOf } from "#core/text.ts";
 
+import { isTextField } from "../../is-text-field.ts";
 import { button, quietButton } from "../../keys.ts";
 import type { Desk, PanelSlice, SmallForm, View } from "../../slice.ts";
 import { word } from "../../strings.ts";
@@ -32,7 +33,7 @@ import { conversation } from "./conversation.ts";
 import { endedRequests } from "./ended.ts";
 import { type Line, linesOf, whatGoesOut } from "./in-words.ts";
 import { type KeptAnswers, keepAnswers } from "./kept-answers.ts";
-import { hearKeyboard, isTextField } from "./keyboard.ts";
+import { hearKeyboard } from "./keyboard.ts";
 import { lineList } from "./line-list.ts";
 import { requestsPutAway } from "./put-away.ts";
 import { seatsOf } from "./seats.ts";
@@ -356,9 +357,10 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
       return;
     }
     const { comments } = view;
-    const onPage = [...comments.values()].filter(({ page }) => isHere(page));
-    const fresh = onPage.filter(({ comment }) => !now.known.has(comment.id));
-    now.known = new Set(onPage.map(({ comment }) => comment.id));
+    const fresh = [...comments.values()].filter(
+      ({ comment, page }) => !now.known.has(comment.id) && isHere(page),
+    );
+    now.known = new Set(comments.keys());
     const before = now.kept.now();
     const kept = withoutComments(before, (id) => !comments.has(id));
     const step = phaseNow() === "step" ? now.request.steps[stepNow()] : undefined;

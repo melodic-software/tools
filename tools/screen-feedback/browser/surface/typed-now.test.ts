@@ -34,6 +34,15 @@ test("what stands in one field counts once, and stays after the field is emptied
   );
 });
 
+test("A text that stood in two fields was forgotten when one of them was emptied.", () => {
+  const [first, again] = [new Element("input"), new Element("input")];
+  type(first, "Anna Berg");
+  type(again, "Anna Berg");
+  type(again, "");
+  assert.ok(told.at(-1)?.includes("Anna Berg"));
+  assert.equal(told.at(-1)?.filter((one) => one === "Anna Berg").length, 1);
+});
+
 test("typed texts are told at once, before the page can open a URL with them", () => {
   const field = new Element("input");
   type(field, "Quince");
