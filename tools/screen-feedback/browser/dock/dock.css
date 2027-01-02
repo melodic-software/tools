@@ -51,8 +51,8 @@
   right: min(var(--inset) + var(--taken-right, 0px), 100% - var(--wide) - var(--inset));
 }
 .docked[data-position="floating"] {
-  top: max(0px, min(var(--y, 0px), 100% - var(--own-height, 0px)));
-  left: max(0px, min(var(--x, 0px), 100% - var(--wide)));
+  top: max(var(--inset), min(var(--y, 0px), 100% - var(--own-height, 0px) - var(--inset)));
+  left: max(var(--inset), min(var(--x, 0px), 100% - var(--wide) - var(--inset)));
 }
 .docked:is([data-position="left"], [data-position="right"]) {
   --wide: min(max(var(--least-width), var(--side-width, 28)) * var(--u), 70%);
@@ -77,8 +77,10 @@
 .docked[data-collapsed] {
   height: auto;
 }
-.docked[data-collapsed]:is([data-position="left"], [data-position="right"]) {
-  bottom: auto;
+@media (width >= 480px) {
+  .docked[data-collapsed]:is([data-position="left"], [data-position="right"]) {
+    bottom: auto;
+  }
 }
 .docking-signs {
   position: absolute;

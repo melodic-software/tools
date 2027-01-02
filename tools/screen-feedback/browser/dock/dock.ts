@@ -7,7 +7,6 @@ import {
   type Edge,
   type Form,
   floatFrom,
-  gap,
   isBound,
   keptInside,
   landing,
@@ -209,7 +208,7 @@ export function openDock({
     const from = positionNow();
     passing = floatFrom(from, at);
     dress();
-    put(floatFrom(from, keptInside(at, boxOf(node), roomNow(), gap)));
+    put(floatFrom(from, keptInside(at, boxOf(node), roomNow())));
   }
   function hint(to?: Goal): void {
     const goal = to?.position;
