@@ -39,6 +39,7 @@ export function openFileView({ whole }: Pick<Files, "whole">) {
   let files: readonly Attachment[] = [];
   let at = 0;
   let address = "";
+  let draws = 0;
   const turnKeys = [
     quietButton({ words: "", icon: "back", name: word("file.previous") }, () => turn(-1)),
     quietButton({ words: "", icon: "back", name: word("file.next"), class: "forward" }, () =>
@@ -94,6 +95,7 @@ export function openFileView({ whole }: Pick<Files, "whole">) {
     }
   }
   function letGo(): void {
+    draws += 1;
     video.stop();
     URL.revokeObjectURL(address);
     address = "";
@@ -103,8 +105,9 @@ export function openFileView({ whole }: Pick<Files, "whole">) {
     if (!attachment) {
       return;
     }
-    const isStill = (): boolean => node.open && files[at] === attachment;
     letGo();
+    const mine = draws;
+    const isStill = (): boolean => node.open && mine === draws;
     showOnly(undefined);
     say(name, attachment.label ?? "");
     say(about, "");
