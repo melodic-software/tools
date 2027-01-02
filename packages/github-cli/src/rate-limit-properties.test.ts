@@ -283,6 +283,33 @@ describe("rate-limit gate (BackoffWindow) properties", () => {
     }
   });
 
+  it("serializes concurrent headroom snapshot updates across resources and timestamps", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "github-cli-headroom-race-"));
+    try {
+      const filePath = join(dir, "headroom-snapshot.json");
+      const storeA = createFileHeadroomStore({ filePath });
+      const storeB = createFileHeadroomStore({ filePath });
+      const resetsAt = "2030-01-01T01:00:00.000Z";
+      for (let trial = 0; trial < 10; trial += 1) {
+        await storeA.clear();
+        await Promise.all([
+          storeA.record("rest", { remaining: 499, resetsAt, capturedAtMs: 2_000 }),
+          storeB.record("rest", { remaining: 1_000, resetsAt, capturedAtMs: 1_000 }),
+          storeB.record("graphql", { remaining: 4_800, resetsAt, capturedAtMs: 1_500 }),
+        ]);
+        const snap = await storeA.read();
+        assert.equal(snap?.rest?.remaining, 499, `trial ${trial}: newer rest reading must win`);
+        assert.equal(
+          snap?.graphql?.remaining,
+          4_800,
+          `trial ${trial}: graphql reading must be preserved`,
+        );
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it("preserves monotonicity, scope matching, clamping, and expires at untilMs", async () => {
     const dir = await mkdtemp(join(tmpdir(), "github-cli-gate-pbt-"));
     try {

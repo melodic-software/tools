@@ -7,6 +7,7 @@ import {
   resolveDefaultCachePath,
   writeAtomicFile0600,
 } from "./etag-cache.ts";
+import { withLockDir } from "./lock-dir.ts";
 import { MS_PER_SECOND } from "./time-units.ts";
 
 export const HEADROOM_SNAPSHOT_SCHEMA_VERSION = 1;
@@ -36,6 +37,7 @@ export interface HeadroomSnapshotStore {
 
 export interface FileHeadroomStoreOptions {
   readonly filePath?: string | undefined;
+  readonly lockPath?: string | undefined;
 }
 
 function parseNonNegativeInt(raw: string | undefined): number | undefined {
@@ -138,6 +140,7 @@ export function createFileHeadroomStore(
   options: FileHeadroomStoreOptions = {},
 ): HeadroomSnapshotStore {
   const filePath = options.filePath ?? resolveDefaultCachePath("headroom-snapshot.json");
+  const lockPath = options.lockPath ?? `${filePath}.lock`;
 
   const read = async (): Promise<RateLimitSnapshot | undefined> => {
     let raw: string;
@@ -158,22 +161,28 @@ export function createFileHeadroomStore(
     read,
 
     async record(resource, reading) {
-      const existing = await read();
-      const previous = existing?.[resource];
-      const nextReading =
-        previous !== undefined && previous.capturedAtMs > reading.capturedAtMs ? previous : reading;
-      const next: RateLimitSnapshot = {
-        schemaVersion: HEADROOM_SNAPSHOT_SCHEMA_VERSION,
-        ...(existing?.rest === undefined ? {} : { rest: existing.rest }),
-        ...(existing?.graphql === undefined ? {} : { graphql: existing.graphql }),
-        [resource]: nextReading,
-      };
-      await writeAtomicFile0600(filePath, JSON.stringify(next)).catch(() => undefined);
-      return next;
+      return await withLockDir({ lockPath, pollIntervalMs: 10 }, async () => {
+        const existing = await read();
+        const previous = existing?.[resource];
+        const nextReading =
+          previous !== undefined && previous.capturedAtMs > reading.capturedAtMs
+            ? previous
+            : reading;
+        const next: RateLimitSnapshot = {
+          schemaVersion: HEADROOM_SNAPSHOT_SCHEMA_VERSION,
+          ...(existing?.rest === undefined ? {} : { rest: existing.rest }),
+          ...(existing?.graphql === undefined ? {} : { graphql: existing.graphql }),
+          [resource]: nextReading,
+        };
+        await writeAtomicFile0600(filePath, JSON.stringify(next)).catch(() => undefined);
+        return next;
+      });
     },
 
     async clear() {
-      await rm(filePath, { force: true });
+      await withLockDir({ lockPath, pollIntervalMs: 10 }, async () => {
+        await rm(filePath, { force: true });
+      });
     },
   };
 }

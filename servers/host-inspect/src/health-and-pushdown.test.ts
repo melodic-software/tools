@@ -197,10 +197,17 @@ describe("workspace --repo-slug pushdown and --skip-local CLI flag", () => {
       writeFileSync(join(root, "empty.gitconfig"), "", "utf8");
       const targetRepo = join(root, "repos/github.com/acme/target-repo");
       const transferredRepo = join(root, "repos/github.com/old-owner/target-repo");
+      const includedOriginRepo = join(root, "repos/github.com/old-owner/included-origin");
       const otherRepo = join(root, "repos/github.com/acme/other-repo");
       const flatMatch = join(root, "worktrees/wt-match");
       const flatOther = join(root, "worktrees/wt-other");
 
+      const includeCfg = join(root, "override-origin.gitconfig");
+      writeFileSync(
+        includeCfg,
+        '[remote "origin"]\n\turl = https://github.com/acme/target-repo.git\n',
+        "utf8",
+      );
       for (const [dir, url] of [
         [targetRepo, "https://github.com/acme/target-repo.git"],
         [transferredRepo, "https://github.com/acme/target-repo.git"],
@@ -211,6 +218,22 @@ describe("workspace --repo-slug pushdown and --skip-local CLI flag", () => {
         execFileSync("git", ["init", "-q", "-b", "main", dir], { env });
         execFileSync("git", ["-C", dir, "remote", "add", "origin", url], { env });
       }
+      execFileSync("git", ["init", "-q", "-b", "main", includedOriginRepo], { env });
+      execFileSync("git", ["-C", includedOriginRepo, "config", "include.path", includeCfg], {
+        env,
+      });
+      execFileSync(
+        "git",
+        [
+          "-C",
+          includedOriginRepo,
+          "config",
+          "--add",
+          "remote.origin.url",
+          "https://github.com/old-owner/demo.git",
+        ],
+        { env },
+      );
 
       const statusCalls: string[] = [];
       const recordingExec: ExecPort = {
@@ -246,11 +269,15 @@ describe("workspace --repo-slug pushdown and --skip-local CLI flag", () => {
       assert.equal(res.online, true);
       assert.deepEqual(
         res.workspaces.map((w) => w.path).sort((a, b) => a.localeCompare(b)),
-        [targetRepo, transferredRepo, flatMatch].sort((a, b) => a.localeCompare(b)),
+        [targetRepo, transferredRepo, includedOriginRepo, flatMatch].sort((a, b) =>
+          a.localeCompare(b),
+        ),
       );
       assert.deepEqual(
         statusCalls.sort((a, b) => a.localeCompare(b)),
-        [targetRepo, transferredRepo, flatMatch].sort((a, b) => a.localeCompare(b)),
+        [targetRepo, transferredRepo, includedOriginRepo, flatMatch].sort((a, b) =>
+          a.localeCompare(b),
+        ),
       );
     } finally {
       rmSync(root, { recursive: true, force: true });
