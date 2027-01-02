@@ -47,7 +47,6 @@ export async function callProcess(
   return call.promise;
 }
 
-/** Keeps an open session from ending while no page is open. */
 export async function holdSession({ socket }: Store): Promise<Disposable> {
   const holding = send({ socketPath: socket });
   holding.end();

@@ -45,7 +45,6 @@ function pairsOf(picture: string, taken: readonly Taken[]): Pair[] {
   return taken.map(({ pair }) => pair).toSorted((one, other) => rankOf(one) - rankOf(other));
 }
 
-/** One change for each picture, those with a caption first. Pictures that are the same are left out. */
 export function planReview({ before, after, captions, isSame, addressOf }: Given): Change[] {
   refuseSecondCaption(captions);
   const [old, now] = [new Set(before), new Set(after)];

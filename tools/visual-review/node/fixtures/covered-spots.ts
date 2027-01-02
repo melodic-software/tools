@@ -31,7 +31,6 @@ const shownSpots = (page: Page): Promise<{ free: string[]; covered: string[] }[]
     });
   }, perSide);
 
-/** How many of 1600 spots on each picture that its pane shows lie under the feedback tool. */
 export const coveredSpots = async (page: Page): Promise<number[]> =>
   (await shownSpots(page)).map(({ covered }) => covered.length);
 
@@ -68,7 +67,6 @@ async function zoomOut(page: Page): Promise<void> {
   });
 }
 
-/** How many of 1600 spots on each picture the feedback tool covers wherever the pictures are dragged. */
 export async function unreachableSpots(page: Page): Promise<number[]> {
   await zoomOut(page);
   const found: Set<string>[] = [];
@@ -81,7 +79,6 @@ export async function unreachableSpots(page: Page): Promise<number[]> {
   return found.map(({ size }) => perSide * perSide - size);
 }
 
-/** The words of every control below the pictures that lies under the feedback tool, if only with a corner. */
 export const coveredControls = (page: Page): Promise<string[]> =>
   page.locator('[data-screen="visual-review"] footer button').evaluateAll((controls) =>
     controls

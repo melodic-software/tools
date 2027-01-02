@@ -18,7 +18,6 @@ const example: PictureCaptions = JSON.parse(
   ),
 );
 
-/** The real command, with a page of its own and a history that is gone afterwards. */
 export function startReview(
   cleanUp: AsyncDisposableStack,
   {

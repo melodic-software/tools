@@ -31,7 +31,6 @@ export async function openInWindow(address: string): Promise<void> {
   await run(["open", address]);
 }
 
-/** Asks unless the page still asks the same: answers that a person has begun are not asked for again. */
 export async function ask(address: string, request: FeedbackRequest): Promise<void> {
   if (!(await isOpen(request.id))) {
     await run(["request", "-", "--page", address], JSON.stringify(request));

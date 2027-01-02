@@ -14,7 +14,6 @@ interface Given {
   readonly restore: (seen: Seen) => Promise<void>;
 }
 
-/** Gives the feedback tool the colors of the page, which it would else take from the pictures. */
 export function lendColors(panel: Element): void {
   const { backgroundColor, color } = getComputedStyle(panel);
   const { style } = document.documentElement;
@@ -22,7 +21,6 @@ export function lendColors(panel: Element): void {
   style.setProperty("--feedback-text", color);
 }
 
-/** Lets the feedback tool store with each comment what was seen, and bring it back. */
 export function handOver(state: Given): void {
   Object.assign(globalThis, { screenFeedback: { state } });
 }

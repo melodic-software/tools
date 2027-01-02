@@ -49,18 +49,8 @@ function partsFor(folder: string) {
   };
 }
 
-/**
- * Brings the tool to the pages of a server on this computer, in whichever browser the person uses. Give
- * them to serveLocally(), and load /screen-feedback/tool.js with a script tag. For Vite there is
- * vite-plugin.ts. The session is that of the working copy, so an agent there hears what is said.
- */
 export const screenFeedback = (folder: string): Answers => partsFor(folder).answers;
 
-/**
- * As screenFeedback(), but the tool is built and the session is open when this is done, and it stays
- * open until this is disposed. So a page works also when the files of the tool are changed, moved or
- * deleted meanwhile, and a request can be shown before the page is open.
- */
 export async function preloadScreenFeedback(
   folder: string,
 ): Promise<Disposable & { readonly answers: Answers }> {

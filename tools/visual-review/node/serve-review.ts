@@ -58,10 +58,6 @@ function picturesIn(folder: string, side: Side): ReadonlyMap<string, string> {
 const addressOf = (side: string, name: string): string =>
   [side, ...name.split("/")].map(encodeURIComponent).join("/");
 
-/**
- * Serves the page that shows each picture before and after, side by side. All that it needs is read
- * before it opens, so nothing that changes on the disk afterwards changes or breaks it.
- */
 export async function serveReview({
   title,
   captions,
