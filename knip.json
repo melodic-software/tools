@@ -2,6 +2,9 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "ignoreBinaries": ["bwrap"],
   "workspaces": {
+    ".": {
+      "entry": ["docs/control/plant-faults.mjs", "scripts/*.mjs"]
+    },
     "{libraries,tools}/*": {
       "entry": ["{browser,commands,core,node}/*.ts", "{browser,node}/{examples,fixtures}/**/*.ts"]
     },

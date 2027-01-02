@@ -1,0 +1,85 @@
+name: On Push
+on:
+  push:
+    branches: [measure/planted-faults]
+permissions:
+  contents: read
+concurrency:
+  group: measure-planted-faults-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  test-planted-faults:
+    name: Test Planted Faults (${{ matrix.number }})
+    if: ${{ vars.WORKFLOWS_DISABLED != 'true' }}
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_BUILD || 'ubuntu-24.04' }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - number: 354
+            head: e86bc6820cedf537d597cd763fda91a0caccf879
+          - number: 359
+            head: 4f213a5b7abd695e385c9c1abe95ad2113129648
+          - number: 366
+            head: ddf6726ad2f87a2f38b218b9c51b249c90b733b4
+          - number: 399
+            head: 68bb81b5c2f671ec728bb993257aca3ad9d12cbb
+          - number: 400
+            head: ce97cedbaf257b7b7b7de058995cb2ffeef88b7b
+    steps:
+      - name: Check out the faults
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check out the draft
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.head }}
+          path: draft
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+      - name: Install packages
+        working-directory: draft
+        run: npm ci --ignore-scripts
+      - name: Install the browser
+        working-directory: draft
+        run: npx playwright-core install --with-deps --no-shell chromium
+      - name: Plant one fault after the other
+        env:
+          NUMBER: ${{ matrix.number }}
+        run: node docs/control/plant-faults.mjs draft "$NUMBER"
+
+  measure-shards:
+    name: Measure Shards (${{ matrix.shard }}/17)
+    if: ${{ vars.WORKFLOWS_DISABLED != 'true' }}
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_BUILD || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+    steps:
+      - name: Check out all drafts together
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ea5b55dfd94779d537283fcf7fc52bb7d912c997
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+          cache: npm
+      - name: Install packages
+        run: npm ci --ignore-scripts
+      - name: Install the browser
+        run: npx playwright-core install --no-shell chromium
+      - name: Measure the tests
+        working-directory: tools/screen-feedback
+        env:
+          SHARD: ${{ matrix.shard }}/17
+        run: time node --test --test-concurrency=4 --test-shard="$SHARD" --test-reporter=junit --test-reporter-destination=stdout

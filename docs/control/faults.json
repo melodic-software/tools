@@ -1,0 +1,208 @@
+[
+  {
+    "number": 354,
+    "fault": "one-question",
+    "edits": [
+      [
+        "core/request-now.ts",
+        "JSON.stringify([pageOf(thread), thread.request.creator.name])",
+        "JSON.stringify([pageOf(thread)])"
+      ]
+    ],
+    "tests": ["node/storages.test.ts", "node/several-agents.browser.test.ts"]
+  },
+  {
+    "number": 354,
+    "fault": "everybody-hears",
+    "edits": [
+      [
+        "core/for-agents.ts",
+        "agents.size === 0 || agents.has(agent)",
+        "agents.size >= 0 || agents.has(agent)"
+      ]
+    ],
+    "tests": ["node/storages.test.ts"]
+  },
+  {
+    "number": 359,
+    "fault": "shape-stays",
+    "edits": [
+      [
+        "browser/surface/resolve.ts",
+        "points: movedWith(shape.points, [first, ...others])",
+        "points: others.length < 0 ? movedWith(shape.points, [first]) : shape.points"
+      ]
+    ],
+    "tests": ["node/drawings-on-a-model.browser.test.ts"]
+  },
+  {
+    "number": 359,
+    "fault": "without-anchor",
+    "edits": [
+      [
+        "browser/surface/resolve.ts",
+        "things.getByName({ name, anchor });",
+        "things.getByName({ name, anchor: anchor && undefined });"
+      ]
+    ],
+    "tests": ["node/marks-on-a-model.browser.test.ts"]
+  },
+  {
+    "number": 366,
+    "fault": "reply-twice",
+    "edits": [
+      [
+        "core/session.ts",
+        "const reply = { ...newAgentReply({ comment, ...said }, created), id };",
+        "const reply = { ...newAgentReply({ comment, ...said }, created), id: id && `urn:uuid:${crypto.randomUUID()}` };"
+      ]
+    ],
+    "tests": ["core/delivered-reply.test.ts", "node/hosted-replies.browser.test.ts"]
+  },
+  {
+    "number": 366,
+    "fault": "reply-to-stranger",
+    "edits": [
+      [
+        "core/session.ts",
+        "state.batches.get(inReplyTo)?.threads ?? []",
+        "state.batches.get(inReplyTo)?.threads ?? [...state.batches.values()].flatMap((one) => [...one.threads])"
+      ],
+      [
+        "core/session.ts",
+        "await record({ type: \"replied\", batch: inReplyTo, reply });",
+        "await record({ type: \"replied\", batch: state.batches.has(inReplyTo) ? inReplyTo : ([...state.batches.keys()][0] ?? inReplyTo), reply });"
+      ]
+    ],
+    "tests": ["core/delivered-reply.test.ts", "node/hosted-replies.browser.test.ts"]
+  },
+  {
+    "number": 399,
+    "fault": "panel-stays-down",
+    "edits": [["browser/dock/dock.css", "\n    bottom: var(--rise, 0px);\n", "\n"]],
+    "tests": ["node/keep-clear.browser.test.ts"]
+  },
+  {
+    "number": 399,
+    "fault": "no-rise",
+    "edits": [
+      ["core/free-corner.ts", "return rise + height > room.height ? 0 : rise;", "return rise * 0;"]
+    ],
+    "tests": ["core/free-corner.test.ts"]
+  },
+  {
+    "number": 399,
+    "fault": "frame-without-name",
+    "edits": [
+      [
+        "browser/surface/describe.ts",
+        "const hasName = nameOf(element, text) !== undefined;",
+        "const hasName = nameOf(element, text) === text;"
+      ]
+    ],
+    "tests": ["node/documents.browser.test.ts"]
+  },
+  {
+    "number": 399,
+    "fault": "focus-stays",
+    "edits": [
+      [
+        "browser/desk/panel.ts",
+        "clicks > 0 && dock.isCollapsed()",
+        "clicks < 0 && dock.isCollapsed()"
+      ]
+    ],
+    "tests": [
+      "node/keep-clear.browser.test.ts",
+      "node/documents.browser.test.ts",
+      "node/pictures.browser.test.ts"
+    ]
+  },
+  {
+    "number": 399,
+    "fault": "no-frame-awaited",
+    "edits": [["browser/picture/page-picture.ts", "await nextFrame();", "nextFrame();"]],
+    "tests": ["node/pictures.browser.test.ts"]
+  },
+  {
+    "number": 399,
+    "fault": "emptied-says-nothing",
+    "edits": [
+      [
+        "browser/picture/page-picture.ts",
+        ".filter(isEmptied)",
+        ".filter((one) => isEmptied(one) && one.width < 0)"
+      ]
+    ],
+    "tests": ["node/pictures.browser.test.ts"]
+  },
+  {
+    "number": 399,
+    "fault": "twenty-steps",
+    "edits": [["schemas/feedback-request.schema.json", "\"maxItems\": 60,", "\"maxItems\": 20,"]],
+    "tests": ["core/read-request.test.ts"]
+  },
+  {
+    "number": 400,
+    "fault": "no-panel-in-frame",
+    "edits": [
+      [
+        "browser/tool-around.ts",
+        "    open();\n    return;\n  }\n  const over",
+        "    open();\n  }\n  if (around.length >= 0) {\n    return;\n  }\n  const over"
+      ]
+    ],
+    "tests": ["node/embedded-page.browser.test.ts"]
+  },
+  {
+    "number": 400,
+    "fault": "two-tools",
+    "edits": [
+      ["browser/tool-around.ts", "if (around.length === 0) {", "if (around.length >= 0) {"]
+    ],
+    "tests": ["node/embedded-page.browser.test.ts"]
+  },
+  {
+    "number": 400,
+    "fault": "copy-by-permission-only",
+    "edits": [
+      [
+        "browser/slices/copy/copy.ts",
+        "isCopied = copyBySelection(text, told);",
+        "isCopied = text === \"\" && copyBySelection(text, told);"
+      ]
+    ],
+    "tests": ["node/embedded-page.browser.test.ts"]
+  },
+  {
+    "number": 400,
+    "fault": "export-says-nothing",
+    "edits": [
+      [
+        "browser/slices/copy/copy.ts",
+        "...(window === top ? [] : [word(\"copy.mayBeRefused\")]),",
+        ""
+      ]
+    ],
+    "tests": ["node/embedded-page.browser.test.ts"]
+  },
+  {
+    "number": 400,
+    "fault": "camera-inside",
+    "edits": [
+      [
+        "browser/in-page.ts",
+        "openWithDelivery(destination, {",
+        "openWithDelivery({ ...destination, loadCamera: () => import(\"./picture/page-picture.ts\") }, {"
+      ]
+    ],
+    "tests": ["node/embedded-page.browser.test.ts"]
+  },
+  {
+    "number": 400,
+    "fault": "text-without-place",
+    "edits": [],
+    "tests": ["node/embedded-page.browser.test.ts", "node/copy.browser.test.ts"],
+    "older": "browser/slices/copy/as-text.ts"
+  }
+]
