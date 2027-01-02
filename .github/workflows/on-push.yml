@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: measure-dock
+  group: measure-pictures
   cancel-in-progress: true
 jobs:
   test:
@@ -35,10 +35,10 @@ jobs:
       - name: Take the source from before the repair
         if: matrix.turn == 'before'
         run: |
-          git fetch --depth 1 origin 92f5a53c44b6128f3ffce23fe93fa276ab2fd862
-          git checkout 92f5a53c44b6128f3ffce23fe93fa276ab2fd862 -- tools/screen-feedback/browser tools/screen-feedback/core
+          git fetch --depth 1 origin 04a0754cb36b2caf6e396502086e5507c41228e4
+          git checkout 04a0754cb36b2caf6e396502086e5507c41228e4 -- tools/screen-feedback/browser tools/screen-feedback/core
       - name: Test the pages
         working-directory: tools/screen-feedback
         env:
           NEEDS_ALL_BROWSERS: "true"
-        run: node --test --test-concurrency=2 node/docking.browser.test.ts node/conversation.browser.test.ts node/theme.browser.test.ts node/own-windows.browser.test.ts $(ls node/themes*.browser.test.ts node/callout*.browser.test.ts)
+        run: node --test --test-concurrency=2 node/picture-after-reload.browser.test.ts node/files.browser.test.ts node/file-view.browser.test.ts node/second-press.browser.test.ts node/writing.browser.test.ts node/conversation.browser.test.ts node/own-windows.browser.test.ts ../../libraries/message-composer/browser/message-composer.browser.test.ts
