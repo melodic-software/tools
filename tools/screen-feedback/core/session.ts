@@ -392,6 +392,7 @@ export async function openSession(
           const by = name !== undefined && { agent: name };
           await record({ type: "acknowledged", batch, at: timeAfter(state.latest), ...by });
           wasHere();
+          return waiting !== undefined;
         }),
       tellProgress: (words) => inOrder(async () => wasHere({ text: words, at: timeNow() })),
       reply: ([first, ...rest]) =>

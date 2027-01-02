@@ -35,7 +35,6 @@ export async function standGameWithoutValues(page: Page): Promise<void> {
 export const removeGame = (page: Page): Promise<boolean> =>
   page.evaluate(() => Reflect.set(globalThis, "screenFeedback", undefined));
 
-/** A part with one list, one object at the left edge, and a note of each call. */
 export const standPart = (page: Page, name: string, top: number): Promise<void> =>
   page.evaluate(
     ({ id, y }) => {

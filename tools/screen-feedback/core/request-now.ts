@@ -66,7 +66,6 @@ const pagesOf = ({ request, page }: RequestNow): string[] => [
 const requestsOn = (state: Pick<State, "threads">, page: string): RequestNow[] =>
   requestsNow(state).filter((one) => pagesOf(one).includes(pageAt(page)));
 const isOver = ({ isReplaced, isWithdrawn }: RequestNow): boolean => isReplaced || isWithdrawn;
-/** One of each agent, the oldest first. */
 export function requestsOpenOn(state: Pick<State, "threads">, page: string): RequestNow[] {
   const open = requestsOn(state, page).filter((one) => !isOver(one));
   const newest = new Map(open.map((one) => [one.agent, one]));

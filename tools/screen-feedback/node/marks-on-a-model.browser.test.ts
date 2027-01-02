@@ -3,6 +3,7 @@ import { suite, test } from "node:test";
 
 import type { Page } from "playwright-core";
 
+import type { Adapter } from "../browser/adapter.ts";
 import type { Target } from "../core/generated/feedback-log.ts";
 import { coveredBy } from "../core/selectors.ts";
 import type { Point } from "../core/shapes.ts";
@@ -22,6 +23,9 @@ import {
 } from "./fixtures/turning-model.ts";
 import { valueAtLast } from "./fixtures/value-at-last.ts";
 
+interface World {
+  readonly screenFeedback: Adapter;
+}
 interface Comment {
   readonly text: string;
   readonly about: string;
@@ -100,6 +104,39 @@ test("an agent's own window passes the anchor on a model as text", inBrowser, as
   await markFollows(page, person);
   await showsFarSide(page, person);
 });
+
+test(
+  "A model that was slow to turn led back to a comment that the person had left.",
+  inBrowser,
+  async () => {
+    await using cleanUp = new AsyncDisposableStack();
+    const { open, ask } = await openLoop(cleanUp);
+    const { page, person } = await commentOnDoor(await open("/page"), ask);
+    await showModel(page, { degrees: firstView.degrees + 180 });
+    const { x, y } = await onScreen(page, [0, 0, -1]);
+    await person.press("Point");
+    await person.mark(x, y);
+    await person.write("Too light");
+    await page.keyboard.press("Control+Enter");
+    await person.seesKey("Show the place of comment 2");
+    await page.evaluate(() => {
+      const { objects } = (globalThis as unknown as World).screenFeedback;
+      const turning = Promise.withResolvers<void>();
+      Object.assign(objects ?? {}, { show: () => turning.promise });
+      addEventListener("turned", () => turning.resolve());
+    });
+    const flashing = (): Promise<boolean[]> =>
+      person.look((root) =>
+        [...root.querySelectorAll(".marks .line")].map((one) => one.getAnimations().length > 0),
+      );
+    await person.press("Show the place of comment 1");
+    await person.press("Show the place of comment 2");
+    assert.deepEqual(await valueAtLast(flashing, [false, true]), [false, true]);
+    await page.evaluate(() => dispatchEvent(new Event("turned")));
+    await page.waitForTimeout(400);
+    assert.deepEqual(await flashing(), [false, true]);
+  },
+);
 
 for (const kind of kinds) {
   const here = { skip: whyNot(kind), timeout: 60_000 };

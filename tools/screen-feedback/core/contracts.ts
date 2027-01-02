@@ -138,7 +138,6 @@ export interface HostCalls {
 }
 export interface PersonSession extends PageCalls, WriteCalls, ViewCalls, RecordCalls, HostCalls {}
 
-/** "events" are all there are, "event" is one more, and "agents" are all that were here. */
 export interface Seen {
   readonly events?: readonly LogEvent[];
   readonly event?: LogEvent;
@@ -160,7 +159,7 @@ export interface AgentSession {
   >;
   listen(signal: AbortSignal): Promise<Heard>;
   waiting(): readonly WaitingBatch[];
-  acknowledge(batch: string): Promise<void>;
+  acknowledge(batch: string): Promise<boolean>;
   tellProgress(text: string): Promise<void>;
   reply(replies: Some<NewAgentReply>): Promise<void>;
   takeReply(reply: DeliveredReply): Promise<void>;

@@ -67,7 +67,6 @@ function onThings<Place extends Pick<Target, "selector" | "sf:covers">>(
   ).values();
   return first ? { ...place, "sf:covers": [first, ...others] } : place;
 }
-/** What is drawn on a canvas keeps which objects are under its points, and moves along with them. */
 export const withThings = ({ target, about, ...mark }: Mark, things: ObjectsHere): Mark => ({
   ...mark,
   target: onThings(target, things),
