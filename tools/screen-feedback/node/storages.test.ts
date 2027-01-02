@@ -363,3 +363,19 @@ test("a database in the browser that a newer tool wrote is refused, and stays as
   const known = await indexedDB.databases();
   assert.equal(known.find((one) => one.name === name)?.version, 2);
 });
+
+test("over plain HTTP a window missed what another one stored between its look and its own write", async () => {
+  const open = inBrowser();
+  using mine = await open();
+  using other = await open();
+  await mine.load();
+  await mine.sharing?.turn(async () => {
+    await other.keep(comment(1, "From there"));
+    await mine.keep(comment(2, "From here"));
+  });
+  const news = await mine.sharing?.turn(async (given) => given);
+  assert.deepEqual(
+    news?.drafts.map((item) => item.id),
+    [id(1), id(2)],
+  );
+});

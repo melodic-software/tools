@@ -85,7 +85,9 @@ export async function indexedDbStorage(
       return writes;
     };
     const [writes] = await Promise.all([count(), act(writing), writing.done]);
-    knownWrites = writes;
+    if (writes === knownWrites + 1) {
+      knownWrites = writes;
+    }
     channel.postMessage(writes);
   }
 
