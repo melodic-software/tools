@@ -5,14 +5,18 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: measure-pictures-408
+  group: measure-themes-408
   cancel-in-progress: true
 jobs:
   test:
-    name: Take Pictures
+    name: Test ${{ matrix.turn }}
     if: ${{ vars.WORKFLOWS_DISABLED != 'true' }}
     runs-on: ${{ vars.RUNNER_ROLE_HOSTED_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        turn: [repaired, before]
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -28,19 +32,13 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Install the browser
         run: npx playwright-core install --with-deps --no-shell chromium firefox webkit
-      - name: Take the picture tests from the measure branch
+      - name: Take the source from before the repair
+        if: matrix.turn == 'before'
         run: |
-          git fetch --depth 1 origin measure/ring-gap
-          git checkout FETCH_HEAD -- tools/screen-feedback/node/look.browser.test.ts tools/screen-feedback/node/look-hosted.browser.test.ts tools/screen-feedback/node/fixtures/accepted
-      - name: Use the tool
+          git fetch --depth 1 origin 952e3d49df545a1fba1e2c5421dd5cfdfa339a36
+          git checkout 952e3d49df545a1fba1e2c5421dd5cfdfa339a36 -- tools/screen-feedback/browser/slices/themes/themes.ts
+      - name: Test
         working-directory: tools/screen-feedback
         env:
-          LOOK_PICTURES: ${{ runner.temp }}/pictures
-        run: node --test node/look.browser.test.ts node/look-hosted.browser.test.ts
-      - name: Keep the pictures
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: pictures
-          path: ${{ runner.temp }}/pictures
-          retention-days: 3
+          NEEDS_ALL_BROWSERS: "true"
+        run: node --test node/refused-settings.browser.test.ts
