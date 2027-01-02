@@ -100,7 +100,7 @@ const outOfReach = (person: Person): Promise<string[]> =>
   person.look((root) =>
     [".desk > header button", ".editor textarea", ".editor button", ".desk > footer button"]
       .flatMap((one) => [...root.querySelectorAll<HTMLElement>(one)])
-      .filter((one) => one.checkVisibility() && !one.closest(".talk"))
+      .filter((one) => one.checkVisibility() && !one.matches(":disabled, .talk *"))
       .filter((one) => {
         const { x, top, bottom, width } = one.getBoundingClientRect();
         return [top + 3, bottom - 3].some((y) => {
