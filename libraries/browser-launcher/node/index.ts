@@ -4,5 +4,6 @@ export {
   type HeadedBrowser,
   joinHeadedBrowser,
   startHeadedBrowser,
+  type WishesForWindow,
 } from "./headed-browser.ts";
 export { findNewestChromium } from "./newest-chromium.ts";

@@ -1,6 +1,6 @@
 # `@melodic-software/host-inspect-mcp`
 
-Vendor-agnostic, pull-on-demand, strictly read-only MCP server for inspecting local, SSH-reachable, and WSL-interop host health, redacted active processes, Git workspaces, and host hygiene with zero idle overhead on remote machines.
+Vendor-agnostic, pull-on-demand, strictly read-only MCP server for inspecting local, SSH-reachable, and WSL host health, redacted active processes, Git workspaces, and host hygiene with zero idle overhead on remote machines.
 
 ## Configuration
 

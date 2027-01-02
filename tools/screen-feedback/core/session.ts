@@ -24,6 +24,7 @@ import type { Callout, Comment, LogEvent } from "./generated/feedback-log.ts";
 import { limits } from "./limits.ts";
 import {
   batchToReplyTo,
+  commentsFirst,
   commentThreads,
   emptyState,
   isSent,
@@ -201,7 +202,7 @@ export async function openSession(
 
   async function send(ids: readonly string[]): Promise<void> {
     const items = [...new Set(ids)].flatMap((id) => drafts.get(id) ?? []);
-    const [first, ...rest] = items.filter((item) => !isSent(state, item));
+    const [first, ...rest] = commentsFirst(items.filter((item) => !isSent(state, item)));
     if (first) {
       for (const item of [first, ...rest]) {
         const reason = whyNotSent(item, state, [first, ...rest]);
