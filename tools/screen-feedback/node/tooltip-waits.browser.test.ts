@@ -150,5 +150,31 @@ for (const kind of kinds) {
       const says = "Show marks: Shows or hides all marks on the page";
       assert.equal(await valueAtLast(() => seenTooltip(person), says), says);
     });
+
+    for (const [part, selector] of [
+      ["the state in the head", ".desk .presence"],
+      ["the free part of the head", ".desk .grip"],
+    ] as const) {
+      test(`after a drag of ${part} none comes until the mouse has left`, async () => {
+        await using cleanUp = new AsyncDisposableStack();
+        const { page, person } = await openPanel(cleanUp);
+        const from = await person.look((root, wanted) => {
+          const { right, top, height } =
+            root.querySelector(wanted)?.getBoundingClientRect() ?? new DOMRect();
+          return { x: right - 10, y: top + height / 2 };
+        }, selector);
+        const to = { x: from.x - 300, y: from.y - 150 };
+        await page.mouse.move(from.x, from.y);
+        await page.mouse.down();
+        await page.mouse.move(to.x, to.y, { steps: 8 });
+        await page.mouse.up();
+        await page.waitForTimeout(longerThanAnyWait);
+        assert.equal(await seenTooltip(person), "");
+        await page.mouse.move(away.x, away.y);
+        await page.mouse.move(to.x, to.y);
+        const isSeen = async (): Promise<boolean> => (await seenTooltip(person)) !== "";
+        assert.equal(await valueAtLast(isSeen, true), true);
+      });
+    }
   });
 }
