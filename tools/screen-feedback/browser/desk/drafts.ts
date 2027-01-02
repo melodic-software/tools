@@ -1,12 +1,14 @@
 import { asNew, newReply } from "../../core/annotation.ts";
 import {
   hasMark,
+  isUnmarked,
   isWorthKeeping,
   isWorthSending,
   joinedBy,
   type Mark,
   markIn,
   saysSomething,
+  targetsOf,
   withMark,
   withMarkChanged,
   withoutMark,
@@ -25,7 +27,7 @@ import {
   withMissing,
   withoutFiles,
 } from "../../core/files.ts";
-import type { Comment, Reply, Snapshot, Target } from "../../core/generated/feedback-log.ts";
+import type { Comment, Reply, Snapshot } from "../../core/generated/feedback-log.ts";
 import { threadIdOf } from "../../core/log.ts";
 import { Refused } from "../../core/refused.ts";
 import { textOf, withText } from "../../core/text.ts";
@@ -34,6 +36,7 @@ import type { Connection, Draft, Drafts } from "../slice.ts";
 import { word } from "../strings.ts";
 import type { Pictures } from "./pictures.ts";
 import { redoOf, type Step, type Turn, turned, undoOf } from "./undo-step.ts";
+import { isRefused, readable, reasonIn } from "./unreadable-file.ts";
 
 interface Given {
   readonly session: Pick<DocumentSession, keyof WriteCalls>;
@@ -56,12 +59,6 @@ interface OwnDrafts extends Drafts {
   bringBack(): void;
   leftBehind(): LeftBehind;
 }
-
-const targetsOf = (item: Comment | Reply): readonly Target[] =>
-  item.motivation === "commenting" ? item.target : [];
-
-const isUnmarked = (item: Comment | Reply): boolean =>
-  item.motivation === "commenting" && !hasMark(item);
 
 type Drawn = Mark["target"] & { readonly state: Snapshot };
 type Wish = () => readonly string[];
@@ -996,26 +993,4 @@ export function openDrafts(given: Given): OwnDrafts {
     bringBack,
     leftBehind: handOver,
   };
-}
-
-async function readable(content: UnstoredFile["content"]): Promise<Blob> {
-  const file = await content;
-  await file.slice(0, 1).arrayBuffer();
-  return file;
-}
-const reasonsOfCamera: readonly NoScreenshot[] = [
-  "private",
-  "late-waiting",
-  "late-finding",
-  "late-hiding",
-  "late-capturing",
-  "late-showing",
-];
-const reasonIn = (why: unknown): NoScreenshot =>
-  reasonsOfCamera.find((one) => why instanceof Refused && why.about === one) ?? "failed";
-function isRefused(error: unknown): false {
-  if (error instanceof Refused) {
-    return false;
-  }
-  throw error;
 }
