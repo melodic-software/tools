@@ -6,9 +6,11 @@ import { word } from "../../strings.ts";
 
 const styles = new URL("./version.css", import.meta.url).href;
 
-const offerVersion: PanelSlice = ({ screen, drafts }) => {
+const offerVersion: PanelSlice = ({ screen, drafts, areWordsAtRisk }) => {
   screen.wear(styles);
   let isLoading = false;
+  let isMarking = false;
+  const isBusy = (): boolean => isMarking || drafts.now() !== undefined || areWordsAtRisk();
   const key = button(
     { words: word("version.load"), help: word("version.loadHelp") },
     () => void load(),
@@ -17,9 +19,9 @@ const offerVersion: PanelSlice = ({ screen, drafts }) => {
   const notice = make("p", { role: "status" });
   const node = make("div", { class: "version" }, notice, key);
 
-  async function load(): Promise<void> {
+  async function load(mayLoad = (): boolean => true): Promise<void> {
     isLoading = true;
-    if (await drafts.areKept()) {
+    if ((await drafts.areKept()) && mayLoad()) {
       location.reload();
     } else {
       isLoading = false;
@@ -31,9 +33,9 @@ const offerVersion: PanelSlice = ({ screen, drafts }) => {
     show({ isOutdated, connection, settings, tool }) {
       node.hidden = !isOutdated || connection !== "connected";
       say(notice, node.hidden ? "" : word("version.ready"));
-      const isBusy = drafts.now() !== undefined || tool !== undefined;
-      if (!node.hidden && settings.now.reload === "auto" && !isBusy && !isLoading) {
-        void load();
+      isMarking = tool !== undefined;
+      if (!node.hidden && settings.now.reload === "auto" && !isBusy() && !isLoading) {
+        void load(() => !isBusy());
       }
     },
   };

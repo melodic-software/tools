@@ -22,10 +22,13 @@ function shownSize({ width, height }: Size, room: Size, fit: string): Size {
   return scale === undefined ? room : { width: width * scale, height: height * scale };
 }
 
+const placesIn = (position: string): readonly string[] => position.match(/calc\(.*?\)|\S+/g) ?? [];
 const placed = (position: string, left: number): number =>
-  position.endsWith("%")
-    ? (left * Number.parseFloat(position)) / 100
-    : Number.parseFloat(position) || 0;
+  [...position.matchAll(/([+-]?)\s*([\d.]+(?:e[+-]?\d+)?)(%|px)/g)].reduce(
+    (sum, [, sign, size, unit]) =>
+      sum + ((sign === "-" ? -1 : 1) * Number(size) * (unit === "%" ? left : 100)) / 100,
+    0,
+  );
 
 export function pictureBox(element: Element): DOMRect {
   const box = element.getBoundingClientRect();
@@ -44,7 +47,7 @@ export function pictureBox(element: Element): DOMRect {
     height: element.clientHeight - pixels("padding-top") - pixels("padding-bottom"),
   };
   const shown = shownSize(size, room, style.objectFit);
-  const [across = "50%", down = "50%"] = style.objectPosition.split(" ");
+  const [across = "50%", down = "50%"] = placesIn(style.objectPosition);
   const scale = box.width / element.offsetWidth;
   return new DOMRect(
     box.x + scale * (left + placed(across, room.width - shown.width)),

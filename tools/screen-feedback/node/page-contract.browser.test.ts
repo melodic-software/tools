@@ -127,6 +127,27 @@ test("an agent's own window passes all that a page hands over as text", inBrowse
   assert.deepEqual(await useAll(seat), afterAll);
 });
 
+test("Suggested values joined the open comment of another page.", inBrowser, async () => {
+  await using cleanUp = new AsyncDisposableStack();
+  const { open } = await openLoop(cleanUp);
+  const page = await open("/page");
+  const person = await personAt(page);
+  await startGame(page);
+  await person.press("Whole page");
+  await person.write("Too low");
+  await page.evaluate(() => history.pushState(undefined, "", "/page/second"));
+  await person.press("Page values");
+  await person.sees("Speed");
+  await person.look((root) =>
+    root.querySelector<HTMLElement>(".row-number [tabindex='0']")?.focus(),
+  );
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await valueAtLast(async () => (await gameNow(page)).speed, 4), 4);
+  await person.press("Suggest these values");
+  await person.sees("Speed: 3 → 4");
+  assert.equal(await person.words("Comment"), "");
+});
+
 for (const way of ["pressSlowly", "pressByKeyboard"] as const) {
   test(`who takes suggested values away by ${way} writes on and sends`, inBrowser, async () => {
     await using cleanUp = new AsyncDisposableStack();

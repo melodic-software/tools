@@ -35,3 +35,19 @@ test("a page that says the same everywhere is not quoted as a whole", () => {
   const { suffix = "" } = quoteOf(same, partOf(same, "saved", 6000));
   assert.equal(suffix.trim().split(" ").length, limits.wordsAroundQuote);
 });
+
+test("a text without spaces is not quoted as a whole around a few letters", () => {
+  const same = "東京都".repeat(5000);
+  const { prefix = "", suffix = "" } = quoteOf(same, { start: 6000, end: 6002 });
+  const most = limits.wordsAroundQuote * limits.lettersOfWordAroundQuote;
+  assert.deepEqual([prefix.length, suffix.length], [most, most]);
+});
+
+test("the words around a quote do not begin or end in half of an emoji", () => {
+  const same = "😀".repeat(5000);
+  const { prefix = "", suffix = "" } = quoteOf(`a${same}b`, { start: 6001, end: 6003 });
+  const odd = quoteOf(`a${same}b`, { start: 0, end: 1 });
+  assert.ok(prefix.isWellFormed() && suffix.isWellFormed() && odd.exact === "a");
+  const { suffix: around = "" } = quoteOf(`${same}a ${same}a `, { start: 10_000, end: 10_001 });
+  assert.ok(around.isWellFormed());
+});

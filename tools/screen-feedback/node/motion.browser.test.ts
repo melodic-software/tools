@@ -92,6 +92,30 @@ test("what moves stands still while somebody points, and then goes on", inBrowse
   assert.deepEqual(await valueAtLast(() => whatMoves(page), withLater), withLater);
 });
 
+test("an endless animation before or after words stands still too", inBrowser, async () => {
+  await using cleanUp = new AsyncDisposableStack();
+  const { open } = await openLoop(cleanUp);
+  const page = await open("/next");
+  const person = await personAt(page);
+  await person.press("Point");
+  await person.mayMark();
+  await page.evaluate(() => {
+    document.body.innerHTML = `<style>@keyframes go { to { translate: 9000px } }
+      p::before { content: "Ship"; display: block; animation: go 60s linear infinite }</style><p>Harbor</p>`;
+  });
+  const rates = (): Promise<string> =>
+    page.evaluate(() => {
+      const motions = document.getAnimations().filter(({ effect }) => {
+        const { pseudoElement } = effect as KeyframeEffect;
+        return pseudoElement === "::before";
+      });
+      return motions.map(({ playbackRate }) => playbackRate).join();
+    });
+  assert.equal(await valueAtLast(rates, "0"), "0");
+  await person.press("Point");
+  assert.equal(await valueAtLast(rates, "1"), "1");
+});
+
 test("a page that loads while somebody points still comes into view", inBrowser, async () => {
   await using cleanUp = new AsyncDisposableStack();
   const { open } = await openLoop(cleanUp);

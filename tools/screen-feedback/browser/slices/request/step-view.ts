@@ -4,10 +4,11 @@ import type { Answers, Change, Missing, Settings } from "#core/answering.ts";
 import { saidTo } from "#core/answering.ts";
 import type { FeedbackRequest, Question, Step } from "#core/generated/feedback-request.ts";
 import type { Setting } from "#core/page-value.ts";
-import { pageAt } from "#core/url.ts";
+import { pageOfStep } from "#core/request-now.ts";
 
 import type { Desk } from "../../slice.ts";
 import { word } from "../../strings.ts";
+import { isHere } from "../../surface/describe.ts";
 import { viewOf } from "./kinds.ts";
 import { tunesOf } from "./tunes.ts";
 
@@ -22,6 +23,7 @@ export interface StepActs {
 interface Given {
   readonly screen: Desk["screen"];
   readonly request: FeedbackRequest;
+  readonly page: string;
   readonly step: Step;
   readonly isFirst: boolean;
   readonly acts: StepActs;
@@ -51,13 +53,17 @@ function compareRadioGroup(compare: StepActs["compare"]) {
     look: "small",
   });
 }
-function linkTo(page: string | undefined): HTMLElement[] {
-  const url = page === undefined ? undefined : new URL(page, location.href).href;
-  if (url === undefined || pageAt(url) === pageAt(location.href)) {
-    return [];
-  }
-  const face = { class: "button small", href: url, title: word("request.openPageHelp") };
-  return [make("a", face, make("span", {}, word("request.openPage")))];
+function linkTo(step: Step, page: string) {
+  const face = { class: "button small", title: word("request.openPageHelp") };
+  const link = make("a", face, make("span", {}, word("request.openPage")));
+  return {
+    nodes: step.page === undefined ? [] : [link],
+    show(): void {
+      const url = pageOfStep(step, page);
+      link.hidden = url === undefined || isHere(url);
+      link.href = pageOfStep(step, isHere(page) ? location.href : page) ?? "";
+    },
+  };
 }
 const paragraphs = (...all: readonly (string | false | undefined)[]): HTMLElement[] =>
   all.flatMap((words) => (words ? [make("p", { class: "lines" }, words)] : []));
@@ -74,7 +80,7 @@ function headOf(
   return { title: head, about: about || "" };
 }
 
-export function stepView({ screen, request, step, isFirst, acts }: Given): StepView {
+export function stepView({ screen, request, page, step, isFirst, acts }: Given): StepView {
   const questions: readonly Question[] = step.questions ?? [];
   const { title, about } = headOf(request, step, questions);
   const views = questions.map((question) => {
@@ -84,6 +90,7 @@ export function stepView({ screen, request, step, isFirst, acts }: Given): StepV
     return { question, view, node };
   });
   const tunes = tunesOf({ screen, values: request.values ?? {}, step, tune: acts.tune });
+  const link = linkTo(step, page);
   const compare = step.before && compareRadioGroup(acts.compare);
   compare?.node.classList.add("compare");
   const isElsewhere = (words: string | undefined): string | undefined =>
@@ -95,7 +102,7 @@ export function stepView({ screen, request, step, isFirst, acts }: Given): StepV
       ...(compare ? [compare.node] : []),
       ...views.map(({ node }) => node),
       ...tunes.nodes,
-      ...linkTo(step.page),
+      ...link.nodes,
     ],
     more: [
       ...(isFirst && request.purpose
@@ -114,6 +121,7 @@ export function stepView({ screen, request, step, isFirst, acts }: Given): StepV
         view.show(saidTo(answers, question.id), onPage);
       }
       tunes.show(answers, onPage);
+      link.show();
     },
     pick(index) {
       const pick = views.find(({ view }) => view.pick)?.view.pick;

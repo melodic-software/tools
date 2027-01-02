@@ -4,6 +4,7 @@ import { decodePicture } from "@melodic-software/message-composer";
 import type { Attachment } from "../../core/files.ts";
 import { previewOf } from "../../core/preview-of-file.ts";
 import type { Files } from "../desk/files.ts";
+import { holdFocus } from "../desk/hold-focus.ts";
 import { quietButton } from "../keys.ts";
 import { sizeInWords } from "../size-in-words.ts";
 import { word } from "../strings.ts";
@@ -39,27 +40,24 @@ export function openFileView({ whole }: Pick<Files, "whole">) {
   let files: readonly Attachment[] = [];
   let at = 0;
   let address = "";
+  let draws = 0;
   const turnKeys = [
     quietButton({ words: "", icon: "back", name: word("file.previous") }, () => turn(-1)),
     quietButton({ words: "", icon: "back", name: word("file.next"), class: "forward" }, () =>
       turn(1),
     ),
   ];
+  const closeKey = quietButton({ words: "", icon: "close", name: word("file.close") }, () =>
+    node.close(),
+  );
   const node = make(
     "dialog",
     { class: "file-view panel takes-hands", "aria-label": word("file.title") },
-    make(
-      "header",
-      {},
-      name,
-      about,
-      ...zoom.keys,
-      ...turnKeys,
-      save,
-      quietButton({ words: "", icon: "close", name: word("file.close") }, () => node.close()),
-    ),
+    make("header", {}, name, about, ...zoom.keys, ...turnKeys, save, closeKey),
     make("div", { class: "file-body" }, zoom.node, text, video.node, none),
   );
+
+  const focus = holdFocus(node, closeKey);
 
   function showOnly(shown: HTMLElement | undefined): void {
     for (const one of [zoom.node, text, video.node, none]) {
@@ -94,6 +92,7 @@ export function openFileView({ whole }: Pick<Files, "whole">) {
     }
   }
   function letGo(): void {
+    draws += 1;
     video.stop();
     URL.revokeObjectURL(address);
     address = "";
@@ -103,8 +102,9 @@ export function openFileView({ whole }: Pick<Files, "whole">) {
     if (!attachment) {
       return;
     }
-    const isStill = (): boolean => node.open && files[at] === attachment;
     letGo();
+    const mine = draws;
+    const isStill = (): boolean => node.open && mine === draws;
     showOnly(undefined);
     say(name, attachment.label ?? "");
     say(about, "");
@@ -136,9 +136,14 @@ export function openFileView({ whole }: Pick<Files, "whole">) {
     at = (at + by + files.length) % files.length;
     void draw();
   }
-  node.addEventListener("close", letGo);
+  node.addEventListener("close", () => {
+    focus.end();
+    letGo();
+  });
   node.addEventListener("keydown", (event) => {
-    const by = event.target instanceof HTMLInputElement ? undefined : steps[event.key];
+    const isScrolled = event.target === text && text.scrollWidth > text.clientWidth;
+    const isTurned = !(isScrolled || event.target instanceof HTMLInputElement);
+    const by = isTurned ? steps[event.key] : undefined;
     event.stopPropagation();
     if (event.key === "Escape") {
       node.close();
@@ -151,6 +156,7 @@ export function openFileView({ whole }: Pick<Files, "whole">) {
     open(shown: readonly Attachment[], first: number): void {
       files = shown;
       at = first;
+      focus.begin();
       node.showModal();
       void draw();
     },

@@ -66,12 +66,13 @@ export const history: PanelSlice<"clear" | "drop"> = ({
     ask.focus();
   }
   async function clear(): Promise<void> {
+    const named = inTheWay;
     try {
       if (!(await drafts.close())) {
         say(failed, drafts.trouble());
         return;
       }
-      for (const item of inTheWay) {
+      for (const item of named) {
         await (hasBody(item)
           ? drafts.discard(item.id)
           : session.drop({ item, basedOn: contentOf(item) }));

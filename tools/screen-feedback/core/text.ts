@@ -18,3 +18,8 @@ export function withText<Item extends Comment | Reply>(item: Item, value: string
   const others = (item.body as readonly Part[]).filter((part) => !isText(part));
   return { ...item, body: [{ type: "TextualBody", purpose, value }, ...others] };
 }
+
+export const isInLetter = (text: string, at: number): boolean =>
+  at > 0 && (text.codePointAt(at - 1) ?? 0) > 0xffff;
+export const cut = (text: string, most: number): string =>
+  text.slice(0, isInLetter(text, most) ? most - 1 : most);

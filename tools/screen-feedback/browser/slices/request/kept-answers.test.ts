@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 
+import { newResponse } from "#core/annotation.ts";
 import { contentOf, type Edit } from "#core/edit.ts";
 import { id } from "#core/fixtures/conversation.ts";
 import type { Response } from "#core/generated/feedback-log.ts";
@@ -15,6 +16,7 @@ test("A window ignored an answer that another window had changed back.", async (
     session: {
       keep: async ({ item }: Edit<Response>) => void stored.push(item),
       drop: async () => undefined,
+      withdraw: async () => undefined,
     } as Parameters<typeof keepAnswers>[0]["session"],
     responses: { hold: () => undefined, release: () => undefined } as unknown as Parameters<
       typeof keepAnswers
@@ -56,6 +58,7 @@ test("After a save that was refused, a later one replaced the answer of another 
         }
       },
       drop: async () => undefined,
+      withdraw: async () => undefined,
     } as Parameters<typeof keepAnswers>[0]["session"],
     responses: {
       hold(edit: Edit<Response>) {
@@ -80,5 +83,38 @@ test("After a save that was refused, a later one replaced the answer of another 
   t.mock.timers.tick(2000);
   await setImmediate();
   assert.deepEqual(basedOn, [undefined, stored, stored, stored]);
+  kept.stop();
+});
+
+test("Answers that were taken back were lost when a later one could not be taken back.", async () => {
+  const counted = [
+    newResponse(id(1), { isFinished: false, answers: [{ question: "layout", answer: "cards" }] }),
+    newResponse(id(1), { isFinished: true, answers: [{ question: "why", text: "Dense" }] }),
+  ];
+  const answersIn = (responses: readonly Response[]) =>
+    responses.flatMap((one) => one["sf:response"].answers);
+  const stored: Response[] = [];
+  const kept = keepAnswers({
+    session: {
+      keep: async ({ item }: Edit<Response>) => void stored.push(item),
+      drop: async () => undefined,
+      async withdraw(response: string) {
+        if (response !== counted[0]?.id) {
+          throw new Refused("changed-elsewhere", "");
+        }
+        kept.follow(answersIn(counted.slice(1)), undefined);
+      },
+    } as unknown as Parameters<typeof keepAnswers>[0]["session"],
+    responses: { hold: () => undefined, release: () => undefined } as unknown as Parameters<
+      typeof keepAnswers
+    >[0]["responses"],
+    request: id(1),
+    failed: () => undefined,
+  });
+  kept.follow(answersIn(counted), undefined);
+  await assert.rejects(kept.withdraw(counted), Refused);
+  await setImmediate();
+  assert.deepEqual(answersIn(stored), [{ question: "layout", answer: "cards" }]);
+  assert.equal(kept.now().length, 2);
   kept.stop();
 });

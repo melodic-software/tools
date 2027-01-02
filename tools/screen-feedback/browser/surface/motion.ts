@@ -57,7 +57,10 @@ export function openMotion(host: HTMLElement, signal: AbortSignal) {
   function holdStarted(event: Event): void {
     const [element] = event.composedPath();
     if (element instanceof Element && element !== host) {
-      for (const motion of element.getAnimations().filter(movesByItself).filter(isEndless)) {
+      const own = element
+        .getAnimations({ subtree: true })
+        .filter(({ effect }) => effect instanceof KeyframeEffect && effect.target === element);
+      for (const motion of own.filter(movesByItself).filter(isEndless)) {
         hold(motion, holdAnimation);
       }
     }

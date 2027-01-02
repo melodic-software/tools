@@ -11,7 +11,7 @@ import { word } from "../../strings.ts";
 
 const marksKey: PanelSlice<never> = ({ keepSetting }) => {
   let areShown = true;
-  let known: { readonly marked: number; readonly callouts: string } | undefined;
+  let known: { readonly marked: number; readonly callouts: ReadonlySet<string> } | undefined;
   const node = quietButton(
     {
       words: "",
@@ -31,15 +31,17 @@ const marksKey: PanelSlice<never> = ({ keepSetting }) => {
       const { comments, settings } = view;
       areShown = settings.now.marks;
       const pointed = calloutsHere(view);
-      const callouts = pointed.map(({ id }) => id).join();
       const marked = [...comments.values()].filter(
         ({ thread, comment }) => !thread && hasMark(comment),
       ).length;
-      const isNews = known && (marked > known.marked || (callouts && callouts !== known.callouts));
+      const before = known;
+      const isNews =
+        before && (marked > before.marked || pointed.some(({ id }) => !before.callouts.has(id)));
       if (!areShown && isNews) {
         keepSetting("marks", true);
       }
-      known = { marked, callouts };
+      const everywhere = [...view.state.calloutsByPage.values()].flatMap((one) => one.callouts);
+      known = { marked, callouts: new Set(everywhere.map(({ id }) => id)) };
       node.disabled = comments.size + pointed.length === 0;
       setLatched(node, areShown);
     },
