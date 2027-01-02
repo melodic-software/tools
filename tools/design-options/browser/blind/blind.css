@@ -54,12 +54,12 @@
   justify-content: space-between;
   gap: calc(0.25 * var(--u)) calc(1.5 * var(--u));
   padding: calc(0.75 * var(--u)) calc(0.25 * var(--u));
-  border-top: 1px solid var(--ground-line);
+  border-top: 1px solid var(--table-lit);
   font-size: calc(1.0625 * var(--u));
   line-height: 1.3;
 }
 .blind-row:last-child {
-  border-bottom: 1px solid var(--ground-line);
+  border-bottom: 1px solid var(--table-lit);
 }
 .blind-row:hover b {
   text-decoration: underline;
@@ -149,7 +149,7 @@
 .blind-look .small-picture {
   height: auto;
   aspect-ratio: 16 / 9;
-  background: var(--key);
+  background: var(--slot);
   object-fit: contain;
 }
 .blind-look:hover {
@@ -221,10 +221,10 @@
   display: grid;
   gap: calc(0.75 * var(--u));
   padding: calc(1.25 * var(--u)) 0 calc(1.75 * var(--u));
-  border-top: 1px solid var(--ground-line);
+  border-top: 1px solid var(--table-lit);
 }
 .blind-revealed h2 {
-  color: var(--on-ground-soft);
+  color: var(--on-glass-soft);
   font-size: calc(1.0625 * var(--u));
   line-height: 1.3;
 }
@@ -250,7 +250,7 @@
   aspect-ratio: 16 / 9;
   height: auto;
   border-radius: var(--round);
-  background: var(--key);
+  background: var(--slot);
   object-fit: contain;
 }
 .blind-tile[data-chosen] :is(.blind-look, .player),
@@ -318,15 +318,5 @@
   .blind-answer .blind-told {
     grid-column: 1 / -1;
     min-width: 0;
-  }
-}
-@media (prefers-color-scheme: light) {
-  .round.is-blind {
-    --ground: var(--table);
-    --ground-lit: var(--table-lit);
-    --on-ground: var(--on-paint);
-    --on-ground-soft: var(--on-paint-soft);
-    --ground-line: var(--groove-dark);
-    --key: var(--slot);
   }
 }

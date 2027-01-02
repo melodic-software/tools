@@ -1,7 +1,7 @@
 .field {
-  --field-fill: var(--cap-lit);
+  --field-fill: var(--sheet);
   --field-words: var(--on-sheet);
-  --field-hint: var(--on-cap-soft);
+  --field-hint: var(--on-sheet-soft);
   --field-edge: var(--paint-edge);
   --field-groove: var(--groove-lit);
   --field-depth: var(--shade);

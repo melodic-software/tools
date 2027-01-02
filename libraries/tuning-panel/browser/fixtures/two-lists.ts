@@ -1,4 +1,4 @@
-import { colorRule, openScreen } from "@melodic-software/design-system";
+import { openScreen } from "@melodic-software/design-system";
 import {
   openValuePanel,
   savedPresets,
@@ -23,11 +23,6 @@ const listOf = (subject: string, names: readonly string[]): Values => ({
   ),
 });
 const screen = openScreen({ name: "test" });
-if (asked.get("set") === "light") {
-  const colors = new CSSStyleSheet();
-  colors.replaceSync(colorRule(":host", "light"));
-  screen.root.adoptedStyleSheets.push(colors);
-}
 const happened: string[] = [];
 const lists = [listOf("Stapler", labels), listOf("Toaster", [...labels, "Crumbs"])];
 const changed = ({ subject }: Values): void => void happened.push(subject);

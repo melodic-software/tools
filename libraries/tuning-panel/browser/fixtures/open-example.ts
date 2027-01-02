@@ -28,8 +28,9 @@ export async function openPanel(
     width,
     height,
     scale,
-    page: `fixtures/two-lists.html?count=${count}&set=${set}`,
+    page: `fixtures/two-lists.html?count=${count}`,
   });
+  await page.emulateMedia({ colorScheme: set });
   await page.locator(".value-panel").waitFor();
   return page;
 }

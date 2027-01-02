@@ -1,4 +1,11 @@
-import { clamp, isStill, make, tokenOf, unitOf } from "@melodic-software/design-system";
+import {
+  clamp,
+  isStill,
+  make,
+  onNewColorScheme,
+  tokenOf,
+  unitOf,
+} from "@melodic-software/design-system";
 
 import { arrange, type Place, type Room } from "./arrange.ts";
 import type { Looking } from "./pan-zoom.ts";
@@ -69,7 +76,12 @@ export class PictureTable {
     });
     const seen = new ResizeObserver(() => this.#lay(false));
     seen.observe(this.node);
-    this.#stops.push(stopLooking, () => seen.disconnect());
+    const stopColors = onNewColorScheme(() => {
+      for (const pane of [...this.#known.values()].flat()) {
+        pane.repaint();
+      }
+    });
+    this.#stops.push(stopLooking, stopColors, () => seen.disconnect());
   }
 
   dispose(): void {

@@ -121,6 +121,15 @@ function halfAnswered(question: Question, given: Given): Missing | undefined {
   }
   return { is: "options", question: question.id, minItems };
 }
+const isSkippedWhole = (step: Step, answers: Answers): boolean => {
+  const skippedOnes = answers.filter((one) => "isSkipped" in one);
+  return (
+    questionsIn(step).every(({ id }) =>
+      skippedOnes.some((one) => "question" in one && one.question === id),
+    ) &&
+    tunesIn(step).every((value) => skippedOnes.some((one) => "value" in one && one.value === value))
+  );
+};
 export function missingIn(step: Step, answers: Answers, textIn: TextIn): Missing | undefined {
   for (const question of questionsIn(step)) {
     const half = isAnswered(answers, question, textIn)
@@ -131,7 +140,8 @@ export function missingIn(step: Step, answers: Answers, textIn: TextIn): Missing
     }
   }
   const { answered, all } = progressIn(step, answers, textIn);
-  return all > 0 && answered === 0 ? { is: "everything" } : undefined;
+  const isOpen = all > 0 && answered === 0 && !isSkippedWhole(step, answers);
+  return isOpen ? { is: "everything" } : undefined;
 }
 
 export interface Gap {
