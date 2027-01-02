@@ -20,8 +20,8 @@ export type { Destination, ReadFile } from "./with-delivery.ts";
  * also after a reload. "request" asks the person something, and "callouts" explain the page. Both
  * stay until a later call gives others or none. "isResponse" says that an item answers the request:
  * it has "sf:response" instead of a text, and "request" beside it is the id of your request. What
- * the person withdraws comes once more with "sf:status": "withdrawn". "loadCamera" is
- * () => import("@melodic-software/screen-feedback/page-picture.ts"). Without it the page is smaller,
+ * the person withdraws comes once more with "sf:status": "withdrawn". "loadScreenshotModule" is
+ * () => import("@melodic-software/screen-feedback/screenshot.ts"). Without it the page is smaller,
  * and the only screenshots are those of its own "screenshot" in browser/adapter.ts.
  */
 export const openInPage = ({

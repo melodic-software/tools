@@ -9,7 +9,7 @@ import { hearAdapter } from "./adapters/hear-adapter.ts";
 import { pictureLimits } from "./deliveries/attach.ts";
 import { type FromPage, showFromPage } from "./from-page.ts";
 import { openFeedback, type Ways } from "./open-feedback.ts";
-import { type LoadCamera, pictureFrom } from "./picture/load-picture.ts";
+import { type LoadScreenshotModule, pictureFrom } from "./picture/load-picture.ts";
 import { sessionInPage } from "./sessions/in-page.ts";
 import { delivery, destinationOf } from "./slices/delivery/delivery.ts";
 import { slicesWith } from "./slices.ts";
@@ -28,7 +28,7 @@ export interface Destination {
   readonly notice?: string;
   readonly version?: string;
   readonly settings?: Given;
-  readonly loadCamera?: LoadCamera;
+  readonly loadScreenshotModule?: LoadScreenshotModule;
   delivery(readFile: ReadFile): Delivery;
 }
 interface Around extends Pick<Ways, "shown" | "opening" | "isExpanded"> {
@@ -45,7 +45,7 @@ const untilThePageEnds = new AbortController().signal;
 export function openWithDelivery(given: Destination, around: Around): void {
   const { storageName, wasPassword, isPointing, isAsked, shown, opening } = around;
   const { isExpanded = false } = around;
-  const { destination, notice = word("delivery.ready"), version, loadCamera } = given;
+  const { destination, notice = word("delivery.ready"), version, loadScreenshotModule } = given;
   const settings = openSettings(localSettings({ screenshots: "on-request", ...given.settings }));
   onSettingsElsewhere(settings.readAgain);
 
@@ -101,7 +101,7 @@ export function openWithDelivery(given: Destination, around: Around): void {
       inOneTab("page", sharing, () => showFromPage(agent, urlHere(), given)),
     )
     .catch(reportError);
-  const takePicture = loadCamera && pictureFrom(loadCamera, { wasPassword });
+  const takePicture = loadScreenshotModule && pictureFrom(loadScreenshotModule, { wasPassword });
   const tab = opened.then(({ openTab }) => openTab(untilThePageEnds));
   if (isPointing) {
     void tab.then(({ useTool }) => useTool(toolsIn(slices)[0].name));

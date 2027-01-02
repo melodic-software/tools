@@ -9,7 +9,7 @@ import { servePages } from "./fixtures/pages.ts";
 import { personAt } from "./fixtures/person.ts";
 import { inBrowser } from "./fixtures/stage.ts";
 
-const building = bundle("../node/fixtures/page-without-camera.ts", { isModule: true });
+const building = bundle("../node/fixtures/page-without-screenshots.ts", { isModule: true });
 const longerThanTheSearchForATool = 2000;
 const river = `<!doctype html><title>Pictures</title><body style="margin: 0">
 <img id="river" alt="River at night" style="display: block"
@@ -93,14 +93,14 @@ suite("a page shown inside another site", () => {
   });
 });
 
-suite("a page that leaves out the camera", () => {
-  test("its file is smaller by the camera", inBrowser, async () => {
-    const [without, whole, camera] = await Promise.all([
+suite("a page that leaves out the module for screenshots", () => {
+  test("its file is smaller by that module", inBrowser, async () => {
+    const [without, whole, module] = await Promise.all([
       building,
       bundle("../node/fixtures/page-that-sends.ts", { isModule: true }),
-      bundle("picture/page-picture.ts", { isModule: true }),
+      bundle("picture/screenshot.ts", { isModule: true }),
     ]);
-    assert.ok(whole.length - without.length > 0.9 * camera.length);
+    assert.ok(whole.length - without.length > 0.9 * module.length);
   });
 
   test("it offers pictures only when the page takes them", inBrowser, async () => {

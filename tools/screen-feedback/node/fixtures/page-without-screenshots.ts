@@ -1,7 +1,7 @@
 import { openInPage } from "../../browser/in-page.ts";
 
 openInPage({
-  storageName: "without a camera",
+  storageName: "without screenshots",
   destination: "nobody",
   delivery: () => ({
     outlivesPage: () => false,
