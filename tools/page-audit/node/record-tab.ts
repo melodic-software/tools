@@ -1,8 +1,8 @@
 import { appendFile } from "node:fs/promises";
 
-import type { Page } from "playwright-core";
+import type { JSHandle, Page } from "playwright-core";
 
-import { waitForFullPicture } from "./wait-for-full-picture.ts";
+import { type PictureSize, readPictureSize } from "./read-picture-size.ts";
 
 declare global {
   interface Window {
@@ -15,14 +15,12 @@ const framesPerSecond = 60;
 const bitsPerSecondAt1080p = 12_000_000;
 const dotsOf1080p = 1920 * 1080;
 const chunkMilliseconds = 1000;
-const fullPictureLimitMilliseconds = 10_000;
+const calmMilliseconds = 1000;
 
 interface Recording {
   stop(): Promise<void>;
 }
-interface Picture {
-  readonly width: number;
-  readonly height: number;
+interface Picture extends PictureSize {
   readonly frameRate: number;
 }
 interface Wanted {
@@ -84,6 +82,34 @@ function startRecorder({
   };
 }
 
+async function makeRoomForSharingBar(
+  page: Page,
+  stream: JSHandle<MediaStream>,
+  { width, height }: PictureSize,
+): Promise<void> {
+  const readSize = () => page.evaluate(readPictureSize, { stream, calmMilliseconds });
+  const first = await readSize();
+  if (first.width === width && first.height === height) {
+    return;
+  }
+  const session = await page.context().newCDPSession(page);
+  const { windowId, bounds } = await session.send("Browser.getWindowForTarget");
+  await session.send("Browser.setWindowBounds", {
+    windowId,
+    bounds: {
+      width: (bounds.width ?? width) + width - first.width,
+      height: (bounds.height ?? height) + height - first.height,
+    },
+  });
+  await session.detach();
+  const filled = await readSize();
+  if (filled.width !== width || filled.height !== height) {
+    throw new Error(
+      `The browser shows the tab at ${filled.width}x${filled.height}, not ${width}x${height}.`,
+    );
+  }
+}
+
 /** Saves what the tab shows and plays from now on. The file must not exist yet. */
 export async function recordTab(page: Page, file: string, milliseconds: number): Promise<void> {
   const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
@@ -95,13 +121,7 @@ export async function recordTab(page: Page, file: string, milliseconds: number):
     height,
     frameRate: framesPerSecond,
   });
-  const { isFull, sizes } = await page.evaluate(waitForFullPicture, {
-    ...{ stream, width, height, limitMilliseconds: fullPictureLimitMilliseconds },
-  });
-  if (!isFull) {
-    const seen = sizes.join(", ") || "no picture";
-    throw new Error(`The browser does not show the tab at ${width}x${height}, but ${seen}.`);
-  }
+  await makeRoomForSharingBar(page, stream, { width, height });
   const recording = await page.evaluateHandle(startRecorder, {
     stream,
     videoBitsPerSecond: Math.round((bitsPerSecondAt1080p * width * height) / dotsOf1080p),
