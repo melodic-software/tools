@@ -1,27 +1,37 @@
 import type { Attachment } from "../../core/files.ts";
 import type { DocumentSession } from "../../core/wire.ts";
 
+const mostReads = 3;
+
 export function openFiles({ readFile }: Pick<DocumentSession, "readFile">) {
   const known = new Map<string, File>();
+  const placeholders = new Map<string, File>();
+  const timesRead = new Map<string, number>();
   const waitingFor = new Map<string, Set<() => void>>();
 
   const fileOf = ({ format, label = "" }: Attachment, content: readonly BlobPart[]): File =>
     new File([...content], label, { type: format });
   async function whole(attachment: Attachment): Promise<File | undefined> {
-    const now = known.get(attachment.id);
-    if (now && now.size > 0) {
+    const { id, type } = attachment;
+    const now = known.get(id);
+    if (now) {
       return now;
     }
-    const content = await readFile(attachment.id);
-    return content && fileOf(attachment, [content]);
+    const content = await readFile(id);
+    const file = content && fileOf(attachment, [content]);
+    if (file && type === "Image") {
+      known.set(id, file);
+    }
+    return file;
   }
   async function load(attachment: Attachment): Promise<void> {
     const { id } = attachment;
+    timesRead.set(id, (timesRead.get(id) ?? 0) + 1);
     const file = await whole(attachment).catch(() => undefined);
     const waiting = waitingFor.get(id) ?? [];
     waitingFor.delete(id);
     if (file) {
-      known.set(id, file);
+      placeholders.delete(id);
       for (const arrived of waiting) {
         arrived();
       }
@@ -32,16 +42,19 @@ export function openFiles({ readFile }: Pick<DocumentSession, "readFile">) {
     remember: (id: string, file: File): void => void known.set(id, file),
     get(attachment: Attachment, arrived: () => void): File {
       const { id, type } = attachment;
-      const file = known.get(id) ?? fileOf(attachment, []);
-      if (!known.has(id)) {
-        known.set(id, file);
-        if (type === "Image") {
-          waitingFor.set(id, new Set());
-          void load(attachment);
-        }
+      const file = known.get(id);
+      if (file) {
+        return file;
+      }
+      const mayRead = type === "Image" && (timesRead.get(id) ?? 0) < mostReads;
+      if (mayRead && !waitingFor.has(id)) {
+        waitingFor.set(id, new Set());
+        void load(attachment);
       }
       waitingFor.get(id)?.add(arrived);
-      return file;
+      const placeholder = placeholders.get(id) ?? fileOf(attachment, []);
+      placeholders.set(id, placeholder);
+      return placeholder;
     },
   };
 }
