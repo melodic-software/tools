@@ -48,9 +48,10 @@ async function connect(): Promise<WebSocket> {
   });
 }
 
-function giveUp(exitCode: number | null): never {
+function giveUp({ exitCode, signalCode }: ChildProcess): never {
   process.stderr.write(readFileSync(log, "utf8"));
-  process.exit(exitCode === PROFILE_IN_USE ? 1 : 0);
+  const hasLostToAnother = exitCode === PROFILE_IN_USE || signalCode === "SIGKILL";
+  process.exit(hasLostToAnother ? 1 : 0);
 }
 
 async function reachBrowser(): Promise<WebSocket> {
@@ -65,7 +66,7 @@ async function reachBrowser(): Promise<WebSocket> {
     } else if (hasHandedOver) {
       started = startBrowser();
     } else if (started.exitCode !== null || started.signalCode !== null) {
-      giveUp(started.exitCode);
+      giveUp(started);
     }
   }
 }
