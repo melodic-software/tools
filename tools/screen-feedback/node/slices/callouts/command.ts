@@ -8,7 +8,7 @@ import {
   type WrittenCallout,
 } from "#core/read-callouts.ts";
 import { selectorsIn } from "#core/selectors.ts";
-import { withoutSecrets } from "#core/url.ts";
+import { pageAt, withoutSecrets } from "#core/url.ts";
 
 import { hints, nextOf } from "../../for-agent/hints.ts";
 import { readFrom, required, urlOf } from "../../from-caller.ts";
@@ -27,6 +27,8 @@ const notes = {
     "The page is not open now, so nobody has looked for the places. The person sees the callouts when it is opened.",
   hidden:
     'The callouts are hidden by the setting "controls.callouts", so the person sees none of them.',
+  pageHasChanged:
+    "The window showed another page before all places were found. Nothing was stored. Give the list again, with --page for the page that it is about.",
   notFound:
     "Nothing on the page fits, or several things do. Name one thing with selector, quote or both, and give the whole list again.",
 } as const;
@@ -60,6 +62,9 @@ async function show(
     );
   }
   const found = canLookIn ? await thingsOf(written, session) : [];
+  if (canLookIn && pageAt(session.window.url() ?? "") !== pageAt(url)) {
+    return refusal(notes.pageHasChanged);
+  }
   const given = written.map((one, index): NewCallout => {
     const { selector: _path, quote: _quote, frame: _frame, ...said } = one;
     const within = framed.frames[index];

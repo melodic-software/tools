@@ -15,7 +15,8 @@ export const textOfLog = (events: readonly LogEvent[]): string => {
   const log: FeedbackLog = { ...formatOfLog, events: [...events] };
   return `${JSON.stringify(log, undefined, 2)}\n`;
 };
-export const folderOfFile = (id: string): string => id.replace("urn:uuid:", "");
+export const folderOfFile = (id: string): string =>
+  id.replace("urn:uuid:", "").replaceAll(/[^\w-]/g, "_") || "_";
 const mostLettersOfName = 80;
 export const portableName = (name: string): string =>
   name

@@ -23,8 +23,13 @@ export const rootsIn = (root: Root = document): Root[] => [
   }),
 ];
 
+function slotOf(node: Element | Text): Element | null {
+  const closed = node.parentElement && closedRoots.get(node.parentElement);
+  const slots = closed ? [...closed.querySelectorAll("slot")] : [];
+  return node.assignedSlot ?? slots.find((one) => one.assignedNodes().includes(node)) ?? null;
+}
 const drawnIn = (element: Element): Element | null =>
-  element.assignedSlot ??
+  slotOf(element) ??
   element.parentElement ??
   (element.getRootNode() as Partial<ShadowRoot>).host ??
   null;
@@ -38,6 +43,14 @@ function isIn(element: Element, isIt: (one: Element) => boolean): boolean {
 }
 export const isMarkedPrivate = (element: Element): boolean =>
   isIn(element, (one) => one.matches(markedPrivate));
+export function isTitlePrivate(): boolean {
+  const title = document.querySelector("title");
+  return title !== null && isMarkedPrivate(title);
+}
+export function isShownInPrivatePart(node: Element | Text): boolean {
+  const slot = slotOf(node);
+  return slot !== null && isMarkedPrivate(slot);
+}
 export const isPrivate = (element: Element): boolean => isIn(element, (one) => one.matches(secret));
 
 export const columns = ["table-column", "table-column-group"];

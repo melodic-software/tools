@@ -1,5 +1,6 @@
 import { aboutPlace } from "../../core/about.ts";
 import { type Details, namesOfRecorded, type PageState } from "../../core/details.ts";
+import { quoted, quotedName } from "../../core/quoted.ts";
 import type { Breadcrumb } from "../../core/recent.ts";
 
 function breadcrumbInText(breadcrumb: Breadcrumb): string {
@@ -11,13 +12,13 @@ function breadcrumbInText(breadcrumb: Breadcrumb): string {
     case "type":
       return `typed in ${aboutPlace(breadcrumb.on)}`;
     case "choose": {
-      const what = breadcrumb.option === undefined ? "a value" : `"${breadcrumb.option}"`;
+      const what = breadcrumb.option === undefined ? "a value" : quoted(breadcrumb.option);
       return `chose ${what} in ${aboutPlace(breadcrumb.on)}`;
     }
     case "drag":
       return `dragged ${aboutPlace(breadcrumb.on)} to ${aboutPlace(breadcrumb.to)}`;
     case "key":
-      return `pressed ${breadcrumb.key}`;
+      return `pressed ${quotedName(breadcrumb.key)}`;
   }
 }
 

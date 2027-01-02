@@ -6,6 +6,7 @@ import { settingsInUse } from "../browser/settings-in-use.ts";
 import { slicesWithAgent } from "../browser/slices.ts";
 import { WrongRequest } from "../core/mistake.ts";
 import { openSettings } from "../core/open-settings.ts";
+import { jsonInOneLine } from "../core/quoted.ts";
 import { answerSettings } from "../node/answer-settings.ts";
 import { callProcess, startProcess } from "../node/call-process.ts";
 import { callerFolder } from "../node/caller-folder.ts";
@@ -23,7 +24,7 @@ import type { Request } from "../node/requests.ts";
 import { exitCodes, type Response, refusal } from "../node/responses.ts";
 import { settingsFiles } from "../node/settings-files.ts";
 
-const print = (told: object): void => void process.stdout.write(`${JSON.stringify(told)}\n`);
+const print = (told: object): void => void process.stdout.write(`${jsonInOneLine(told)}\n`);
 
 async function run(store: Store, request: Request): Promise<Response> {
   const response = await callProcess(store, request, print);

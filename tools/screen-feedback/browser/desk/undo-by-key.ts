@@ -1,3 +1,4 @@
+import { isTextField } from "../is-text-field.ts";
 import type { Desk } from "../slice.ts";
 import { writtenOn } from "../surface/typed-now.ts";
 
@@ -70,7 +71,7 @@ export function undoByKey(root: ShadowRoot, drafts: Desk["drafts"]) {
     if (!(event instanceof KeyboardEvent)) {
       return;
     }
-    if (takesBackDeletion(event) || !(event.target instanceof HTMLTextAreaElement)) {
+    if (takesBackDeletion(event) || !isTextField(event.target)) {
       takes(event);
     }
   });

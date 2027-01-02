@@ -163,6 +163,21 @@ suite("the positions of the panel", () => {
     assert.deepEqual(await windowNow(person), before);
   });
 
+  test("Escape closed the field for words and not the hand on the panel.", inBrowser, async () => {
+    await using cleanUp = new AsyncDisposableStack();
+    const { page, person } = await openAt(cleanUp);
+    await comment(page, person, "#save");
+    await person.press("1");
+    await person.write("Words");
+    const before = await windowNow(person);
+    await pull(page, await gripOf(person), { x: 4, y: 400 });
+    await page.keyboard.press("Escape");
+    await page.mouse.move(300, 300);
+    await page.mouse.up();
+    assert.equal(await positionAtLast(person, before.position), before.position);
+    await person.seesKey("Send now");
+  });
+
   test("the edges that are free change the size, and the docked ones stay", inBrowser, async () => {
     await using cleanUp = new AsyncDisposableStack();
     const { loop, page, person } = await openAt(cleanUp);

@@ -2,6 +2,7 @@ import { isMenuKey } from "@melodic-software/design-system";
 
 import type { Values } from "../../core/settings.ts";
 import type { DocumentSession } from "../../core/wire.ts";
+import { givesUpHeldWindow } from "../dock/held-window.ts";
 import { isShortcut } from "../shortcut.ts";
 import type { Tool, View } from "../slice.ts";
 import type { openHandles } from "../surface/handles.ts";
@@ -48,7 +49,7 @@ export function openKeys(given: Given) {
   return {
     takesFirst(event: KeyboardEvent): boolean {
       pointing.noteKey(event);
-      return handles.noteKey(event);
+      return givesUpHeldWindow(event) || handles.noteKey(event);
     },
     takesShortcut(event: KeyboardEvent): boolean {
       if (!isShortcut(event, settings())) {

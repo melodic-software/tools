@@ -26,6 +26,7 @@ import {
 } from "./core/preflight.ts";
 import { loadHostInspectConfig } from "./node/config-loader.ts";
 import { type ExecPort, nodeExecPort } from "./node/exec.ts";
+import { probeHostTools } from "./node/probe-host-tools.ts";
 import { probeGitWorkspaces } from "./node/probe-workspaces.ts";
 
 export type {
@@ -85,6 +86,34 @@ async function probeTargetSafely(
   }
 }
 
+function selectTargetsFromFlags(
+  config: ResolvedHostInspectConfig,
+  flags: ParsedFlags,
+): readonly TargetConfig[] {
+  const timeoutMs = parseBoundedInt(
+    flags.singles.get("timeout-ms"),
+    "timeout-ms",
+    MIN_TIMEOUT_MS,
+    MAX_TIMEOUT_MS,
+  );
+  return selectCliTargets(config, flags.singles.get("target"), timeoutMs);
+}
+
+function formatProbeResults(results: readonly unknown[]): string {
+  return `${JSON.stringify({ probedAt: new Date().toISOString(), results }, null, 2)}\n`;
+}
+
+async function runHostToolsCommand(
+  config: ResolvedHostInspectConfig,
+  flags: ParsedFlags,
+  exec: ExecPort,
+): Promise<string> {
+  const targets = selectTargetsFromFlags(config, flags);
+  return formatProbeResults(
+    await Promise.all(targets.map((target) => probeHostTools(target, { exec }))),
+  );
+}
+
 async function runWorkspacesCommand(
   config: ResolvedHostInspectConfig,
   flags: ParsedFlags,
@@ -95,17 +124,10 @@ async function runWorkspacesCommand(
     throw new CliUsageError(`Invalid --format "${format}": expected "preflight-v1" or "json".`);
   }
   const maxRepos = parseBoundedInt(flags.singles.get("max-repos"), "max-repos", 1, MAX_REPOS_LIMIT);
-  const timeoutMs = parseBoundedInt(
-    flags.singles.get("timeout-ms"),
-    "timeout-ms",
-    MIN_TIMEOUT_MS,
-    MAX_TIMEOUT_MS,
-  );
-  const targetName = flags.singles.get("target");
   const repoSlug = parseRepoSlugFlag(flags.singles.get("repo-slug"));
   const includeClean = flags.booleans.has("include-clean");
 
-  const targets = selectCliTargets(config, targetName, timeoutMs);
+  const targets = selectTargetsFromFlags(config, flags);
   const targetMetaByName = buildTargetMetaByName(targets);
   const rawResults = await Promise.all(
     targets.map((target) => probeTargetSafely(target, { exec, includeClean, maxRepos })),
@@ -117,7 +139,7 @@ async function runWorkspacesCommand(
       ...result,
       ...(omittedUnderivableCount > 0 ? { omittedUnderivableCount } : {}),
     }));
-    return `${JSON.stringify({ probedAt: new Date().toISOString(), results }, null, 2)}\n`;
+    return formatProbeResults(results);
   }
   const payload = toPreflightWorkspaceProbeV1(rawResults, {
     repoSlugFilter: repoSlug,
@@ -125,6 +147,20 @@ async function runWorkspacesCommand(
     maxRepos,
   });
   return `${JSON.stringify(payload, null, 2)}\n`;
+}
+
+async function runCommand(
+  command: string,
+  config: ResolvedHostInspectConfig,
+  flags: ParsedFlags,
+  exec: ExecPort,
+): Promise<string> {
+  if (command === "targets") {
+    return formatTargetsOutput(config);
+  }
+  return command === "host-tools"
+    ? await runHostToolsCommand(config, flags, exec)
+    : await runWorkspacesCommand(config, flags, exec);
 }
 
 export async function runCli(
@@ -162,12 +198,7 @@ export async function runCli(
         env: options.env,
       }));
 
-    if (first === "targets") {
-      io.stdout(formatTargetsOutput(config));
-      return 0;
-    }
-    const output = await runWorkspacesCommand(config, flags, options.exec ?? nodeExecPort);
-    io.stdout(output);
+    io.stdout(await runCommand(first, config, flags, options.exec ?? nodeExecPort));
     return 0;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

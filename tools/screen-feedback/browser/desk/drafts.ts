@@ -5,7 +5,6 @@ import {
   isWorthKeeping,
   isWorthSending,
   joinedBy,
-  type Mark,
   markIn,
   saysSomething,
   targetsOf,
@@ -35,7 +34,7 @@ import type { DocumentSession, LeftBehind, UnstoredFile } from "../../core/wire.
 import type { Connection, Draft, Drafts } from "../slice.ts";
 import { word } from "../strings.ts";
 import type { Pictures } from "./pictures.ts";
-import { redoOf, type Step, type Turn, turned, undoOf } from "./undo-step.ts";
+import { redoOf, type Step, sinceSent, type Turn, turned, undoOf } from "./undo-step.ts";
 import { isRefused, readable, reasonIn } from "./unreadable-file.ts";
 
 interface Given {
@@ -60,7 +59,6 @@ interface OwnDrafts extends Drafts {
   leftBehind(): LeftBehind;
 }
 
-type Drawn = Mark["target"] & { readonly state: Snapshot };
 type Wish = () => readonly string[];
 const patienceWhenSent = 4000;
 
@@ -399,10 +397,10 @@ export function openDrafts(given: Given): OwnDrafts {
     const stored = own ?? sent(item);
     const wasSent = !own && contentOf(sent(item)) !== sentBefore;
     if (!stored || wasSent || stored["sf:status"] === "withdrawn") {
-      if (wasSent) {
-        goOnAfter(draft);
-      } else {
+      if (stored?.["sf:status"] === "withdrawn") {
         set(undefined);
+      } else {
+        goOnAfter(draft);
       }
       bringBack();
     } else if (isChanged(stored)) {
@@ -507,11 +505,9 @@ export function openDrafts(given: Given): OwnDrafts {
   }
   const current = (id: string): Comment | Reply | undefined =>
     draft?.item.id === id ? draft.item : (unsaved.get(id) ?? kept(id));
-  const sinceSent = (all: readonly Step[]): readonly Step[] =>
-    all.filter(({ item, sentThen }) => contentOf(sent(item)) === sentThen);
   const isFreeForOthers = (): boolean => !draft || isUnmarked(draft.item);
   function lastStep(): Step | undefined {
-    steps = sinceSent(steps);
+    steps = sinceSent(steps, sent);
     const open = steps.filter(({ item: { id } }) => deleted.has(id) || current(id) !== undefined);
     const last = open.at(-1);
     const own = open.findLast(({ item }) => item.id === draft?.item.id);
@@ -519,7 +515,7 @@ export function openDrafts(given: Given): OwnDrafts {
     return isFirst ? last : (own ?? (isFreeForOthers() ? last : undefined));
   }
   function lastUndone(): Step | undefined {
-    undone = sinceSent(undone);
+    undone = sinceSent(undone, sent);
     const last = undone.at(-1);
     const isThere = last && (current(last.item.id) ?? (last.after && deleted.has(last.item.id)));
     const isMeant =
@@ -569,7 +565,7 @@ export function openDrafts(given: Given): OwnDrafts {
     change(shownAt(item, target));
   }
   const whereOf = ({ box, arrow }: Where): Where => ({ box, ...(arrow && { arrow }) });
-  function drawnNow(joined: Comment | undefined, made: Omit<FrameMark, "gesture">): Drawn {
+  function drawnNow(joined: Comment | undefined, made: Omit<FrameMark, "gesture">) {
     const { box: _box, arrow: _arrow, ...drawn } = made;
     return { ...made.mark.target, state: beginSnapshot(joined, drawn) };
   }
@@ -956,7 +952,12 @@ export function openDrafts(given: Given): OwnDrafts {
           for (const one of closed) {
             sentFromHere.set(one, contentOf(kept(one)));
           }
-          await session.send(closed);
+          await session.send(closed).catch((error: unknown) => {
+            for (const one of closed) {
+              sentFromHere.delete(one);
+            }
+            throw error;
+          });
         }
       } finally {
         wishesToSend.delete(all);

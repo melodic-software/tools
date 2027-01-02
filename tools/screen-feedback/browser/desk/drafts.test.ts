@@ -65,7 +65,12 @@ test("words are safe while a file is still on its way", async () => {
 
 test("What was opened again on its way out closed as soon as it had arrived.", async () => {
   const stored = new Map<string, Comment | Reply>();
-  for (const isOpenedAgain of [true, false]) {
+  const cases = [
+    { isOpenedAgain: true, isHeardLater: false },
+    { isOpenedAgain: true, isHeardLater: true },
+    { isOpenedAgain: false, isHeardLater: true },
+  ];
+  for (const { isOpenedAgain, isHeardLater } of cases) {
     const arrives = Promise.withResolvers<void>();
     const drafts = draftsOver(
       {
@@ -86,12 +91,46 @@ test("What was opened again on its way out closed as soon as it had arrived.", a
     if (isOpenedAgain && onItsWay) {
       drafts.begin({ item: onItsWay });
     }
+    if (isHeardLater) {
+      stored.clear();
+      drafts.follow();
+    }
     arrives.resolve();
     await done;
     const { item } = drafts.now() ?? {};
     const now = item && [item.motivation, threadIdOf(item), textOf(item), item.id === id(2)];
     assert.deepEqual(now, isOpenedAgain ? ["replying", id(1), "", false] : undefined);
   }
+});
+
+test("Unsent words that came back by themselves left an empty reply open once they were sent.", async () => {
+  const stored = new Map<string, Comment | Reply>();
+  const isBack = Promise.withResolvers<void>();
+  let isAway = false;
+  const drafts = draftsOver(
+    {
+      async keep({ item }) {
+        await isBack.promise;
+        stored.set(item.id, item);
+      },
+      keepFile: async () => undefined,
+      send: async () => stored.clear(),
+    },
+    (one) => stored.get(one),
+    noPictures,
+    () => isAway,
+  );
+  drafts.begin({ item: reply(2, 1) });
+  drafts.write("Two beds wide");
+  const done = drafts.send();
+  await settled();
+  isAway = true;
+  drafts.bringBack();
+  assert.equal(drafts.now()?.item.id, id(2));
+  isAway = false;
+  isBack.resolve();
+  await done;
+  assert.equal(drafts.now(), undefined);
 });
 
 test("words that are deleted while they are saved do not come back", async () => {

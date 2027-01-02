@@ -11,6 +11,7 @@ import {
   MAX_REPOS_LIMIT,
 } from "../core/porcelain.ts";
 import {
+  HOST_TOOLS_RESULTS_OUTPUT_SCHEMA,
   LIST_TARGETS_OUTPUT_SCHEMA,
   PROBE_RESULTS_OUTPUT_SCHEMA,
   READ_ONLY_ANNOTATIONS,
@@ -19,6 +20,7 @@ import {
 } from "../core/server-schemas.ts";
 import { type ExecPort, execFailed, formatExecError } from "./exec.ts";
 import { probeHostHealth } from "./probe-health.ts";
+import { probeHostTools } from "./probe-host-tools.ts";
 import { probeHostHygiene } from "./probe-hygiene.ts";
 import { probeActiveProcesses } from "./probe-processes.ts";
 import { probeGitWorkspaces } from "./probe-workspaces.ts";
@@ -246,5 +248,22 @@ export function registerHostInspectTools(
       probeTargets(target, (item) =>
         probeHostHygiene(item, { exec, systemdUnitTypes, taskAuthor, includeHealthyTasks }),
       ),
+  );
+
+  server.registerTool(
+    "host_inspect_get_host_tools",
+    {
+      description:
+        "Returns the CLI tools that each host declares for agents in its host tool manifest (agents/host-tools.json in the user's config directory): command, purpose, and when to use it. A host without a manifest reports present=false and no tools.",
+      inputSchema: {
+        target: z
+          .string()
+          .optional()
+          .describe("Optional target name from host_inspect_list_targets."),
+      },
+      outputSchema: HOST_TOOLS_RESULTS_OUTPUT_SCHEMA,
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    ({ target }) => probeTargets(target, (item) => probeHostTools(item, { exec })),
   );
 }

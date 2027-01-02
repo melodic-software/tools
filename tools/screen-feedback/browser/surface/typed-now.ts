@@ -34,8 +34,8 @@ export function watchTyped(
   signal: AbortSignal,
   tell?: (words: readonly string[]) => void,
 ): () => string[] {
-  const kept = new Set<string>();
-  const lastIn = new WeakMap<Element, string[]>();
+  let kept: readonly { readonly field: Element; readonly text: string }[] = [];
+  const textsKept = (): string[] => [...new Set(kept.map(({ text }) => text))];
   addEventListener(
     "input",
     (event) => {
@@ -43,24 +43,16 @@ export function watchTyped(
       if (!field) {
         return;
       }
-      for (const before of lastIn.get(field) ?? []) {
-        kept.delete(before);
-      }
-      const words = wordsIn(field);
-      lastIn.set(field, words);
-      for (const one of words) {
-        kept.delete(one);
-        kept.add(one);
-      }
-      for (const oldest of [...kept].slice(0, -mostKept)) {
-        kept.delete(oldest);
-      }
-      tell?.([...kept].filter(({ length }) => length <= mostLettersTold));
+      kept = [
+        ...kept.filter((one) => one.field !== field),
+        ...wordsIn(field).map((text) => ({ field, text })),
+      ].slice(-mostKept);
+      tell?.(textsKept().filter(({ length }) => length <= mostLettersTold));
     },
     { capture: true, passive: true, signal },
   );
   return () => {
     const fields = rootsIn().flatMap((root) => [...root.querySelectorAll(written)]);
-    return [...fields.flatMap(wordsIn), ...kept];
+    return [...fields.flatMap(wordsIn), ...textsKept()];
   };
 }
