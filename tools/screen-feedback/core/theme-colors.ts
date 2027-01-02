@@ -64,7 +64,8 @@ export const tokenOf = (name: ColorName): string => tokens[name];
 export const settingOf: ReadonlyMap<string, ColorName> = new Map(
   colorNames.map((name) => [tokenOf(name), name]),
 );
-const colorsByHand = (look: Look): Partial<Colors> =>
+type ColorsByHand = { readonly [Token in (typeof tokens)[ColorName]]?: string };
+const colorsByHand = (look: Look): ColorsByHand =>
   Object.fromEntries(
     [...settingOf].flatMap(([token, name]) =>
       look[name] === "auto" ? [] : [[token, String(look[name])]],
@@ -239,7 +240,7 @@ function withLineAroundGo(colors: Colors): Colors {
     : { ...colors, "go-line": seenOn(line === invisible ? soft : line, panel, shapes) };
 }
 
-function baseFor({ wanted, ready }: Palette, byHand: Partial<Colors>, scheme: Scheme): Colors {
+function baseFor({ wanted, ready }: Palette, byHand: ColorsByHand, scheme: Scheme): Colors {
   const { paint, "on-paint": text, go } = byHand;
   if (ready && !paint && !text && !go) {
     return ready;
@@ -255,13 +256,13 @@ function baseFor({ wanted, ready }: Palette, byHand: Partial<Colors>, scheme: Sc
   );
 }
 
-function followingFrom(byHand: Partial<Colors>): Partial<Colors> {
-  const { paint, button, sheet, "on-sheet": onSheet, count } = byHand;
+function followingFrom(byHand: ColorsByHand): Partial<Colors> {
+  const { paint, cap, sheet, "on-sheet": onSheet, count } = byHand;
   return {
     ...(paint && { "paint-lit": nextTo(paint, "paint", "lit") }),
-    ...(button && {
-      "cap-lit": nextTo(button, "cap", "capLit"),
-      "cap-down": nextTo(button, "cap", "capDown"),
+    ...(cap && {
+      "cap-lit": nextTo(cap, "cap", "capLit"),
+      "cap-down": nextTo(cap, "cap", "capDown"),
     }),
     ...(sheet && { "sheet-lit": nextTo(sheet, "field", "deep") }),
     ...(onSheet && { "on-cap": onSheet }),

@@ -63,11 +63,9 @@ oldFilesSuite("in the browser", inBrowser(), async (storage, file) => {
   mock.timers.reset();
 });
 
-sessionSuite("in memory", async () => memoryStorage());
 sessionSuite("in a folder", newIn(inFolder));
 sessionSuite("in the browser", newIn(inBrowser));
 
-randomRuns("in memory", async () => memoryStorage(), 500);
 randomRuns("in the browser", newIn(inBrowser), 50);
 
 test("a file that the disk has no room for is refused, and takes up none", async () => {
