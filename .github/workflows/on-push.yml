@@ -55,8 +55,8 @@ jobs:
           name: gap-${{ matrix.state }}
           path: ${{ runner.temp }}/out
           retention-days: 7
-  repeat:
-    name: Repeat (${{ matrix.turn }})
+  test:
+    name: Test Again (${{ matrix.turn }})
     if: ${{ vars.WORKFLOWS_DISABLED != 'true' }}
     runs-on: ${{ vars.RUNNER_ROLE_HOSTED_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: 20
