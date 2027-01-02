@@ -93,6 +93,7 @@ export interface Drafts {
   revise(item: Comment | Reply): void;
   attach(id: string, file: UnstoredFile & { readonly type: string }): void;
   detach(id: string): void;
+  awaitPictures(areIn: Promise<boolean>): void;
   close(): Promise<boolean>;
   dismiss(): void;
   add(): Promise<boolean>;

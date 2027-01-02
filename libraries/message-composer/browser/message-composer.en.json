@@ -4,6 +4,7 @@
   "pictures.open": "Open {$name}",
   "pictures.leaveOut": "Leave this picture out",
   "pictures.kinds": "Only pictures can go with it.",
+  "pictures.late": "Not added: {$name}. It was not ready in time. Add it again.",
   "pictures.unreadable": "Not added: {$name}. This browser cannot remove location data from it. Add it as a JPEG.",
   "pictures.still": "Only the first frame of {$name} is added.",
   "pictures.most": "At most {$most} pictures fit here.",

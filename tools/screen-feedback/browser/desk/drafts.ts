@@ -34,6 +34,8 @@ import type { DocumentSession, LeftBehind, UnstoredFile } from "../../core/wire.
 import type { Connection, Draft, Drafts } from "../slice.ts";
 import { word } from "../strings.ts";
 import type { Pictures } from "./pictures.ts";
+import { picturesOnTheWay } from "./pictures-on-the-way.ts";
+import { storedContents } from "./stored-contents.ts";
 import { asLeftNow, redoOf, type Step, sinceSent, type Turn, turned, undoOf } from "./undo-step.ts";
 import { isRefused, readable, reasonIn } from "./unreadable-file.ts";
 
@@ -69,8 +71,8 @@ export function openDrafts(given: Given): OwnDrafts {
   const unstored = new Map<string, UnstoredFile>();
   const unnamed = new Set<string>();
   const filesWhenSaved = new WeakMap<Comment | Reply, number>();
-  const storedAs = new Map<string, string>();
-  const unanswered = new Map<string, readonly string[]>();
+  const contents = storedContents();
+  const { isChanged, basedOnStored, learnFrom } = contents;
   const copies = new Set<string>();
   let draft: Draft | undefined;
   let lastClosed: Draft | undefined;
@@ -100,6 +102,7 @@ export function openDrafts(given: Given): OwnDrafts {
   let lastTurned: string | undefined;
   let timesBegun = 0;
   let openedByItself: string | undefined;
+  const coming = picturesOnTheWay();
 
   const isWanted = (item: Comment | Reply): boolean =>
     !deleted.has(item.id) && (isWorthKeeping(item) || (added.has(item.id) && isWorthSending(item)));
@@ -109,23 +112,9 @@ export function openDrafts(given: Given): OwnDrafts {
   }
   const isBeingSent = (id: string): boolean =>
     !isDisconnected() && [...wishesToSend].some((wish) => wish().includes(id));
-  const isChanged = (item: Comment | Reply): boolean => contentOf(item) !== storedAs.get(item.id);
   const asStoredNow = <One extends Comment | Reply>(item: One): One =>
     withMissing(item, unstored, "unfinished");
   const editOf = (item: Comment | Reply): Edit => basedOnStored(asStoredNow(item));
-  function basedOnStored(item: Comment | Reply): Edit {
-    const basedOn = storedAs.get(item.id);
-    const asked = unanswered.get(item.id);
-    return { item, ...(basedOn !== undefined && { basedOn }), ...(asked && { unanswered: asked }) };
-  }
-  function learnFrom({ item, basedOn, unanswered: asked }: Edit): void {
-    if (basedOn !== undefined) {
-      storedAs.set(item.id, basedOn);
-    }
-    if (asked) {
-      unanswered.set(item.id, asked);
-    }
-  }
   function learnIfAdded(stored: Comment | Reply | undefined): void {
     if (stored && !isWorthKeeping(stored)) {
       added.add(stored.id);
@@ -176,19 +165,19 @@ export function openDrafts(given: Given): OwnDrafts {
   async function saveWords(item: Comment | Reply): Promise<boolean> {
     const edit = editOf(item);
     onItsWay = edit.item;
-    unanswered.set(item.id, [...(edit.unanswered ?? []), contentOf(edit.item)]);
+    contents.ask(edit);
     try {
       await session.keep(edit);
     } catch (error) {
       if (error instanceof Refused && error.reason === "changed-elsewhere") {
-        unanswered.delete(item.id);
+        contents.noteAnswer(item.id);
         keepBoth(unsaved.get(item.id));
         return true;
       }
       return false;
     }
-    storedAs.set(item.id, contentOf(edit.item));
-    unanswered.delete(item.id);
+    contents.set(item.id, contentOf(edit.item));
+    contents.noteAnswer(item.id);
     const named = filesOf(edit.item);
     for (const id of named) {
       unnamed.delete(id);
@@ -405,7 +394,7 @@ export function openDrafts(given: Given): OwnDrafts {
       bringBack();
     } else if (isChanged(stored)) {
       learnIfAdded(own);
-      storedAs.set(item.id, contentOf(stored));
+      contents.set(item.id, contentOf(stored));
       set({ ...draft, item: stored });
     }
   }
@@ -430,7 +419,7 @@ export function openDrafts(given: Given): OwnDrafts {
       if (!dropsToCome.delete(item.id)) {
         return;
       }
-      const isOwnStored = own !== undefined && storedAs.get(item.id) === own;
+      const isOwnStored = own !== undefined && contents.get(item.id) === own;
       await session.drop(isOwnStored ? editOf(item) : known);
     } finally {
       mayReturn.delete(item);
@@ -459,7 +448,17 @@ export function openDrafts(given: Given): OwnDrafts {
     bringBack();
     return !unsaved.has(item.id);
   }
+  async function hasPictures(): Promise<boolean> {
+    const id = draft?.item.id;
+    return (await coming.areIn()) && draft?.item.id === id;
+  }
   async function close(): Promise<boolean> {
+    return coming.isAny() && !(await hasPictures()) ? false : closeNow();
+  }
+  async function send(): Promise<string | undefined> {
+    return coming.isAny() && !(await hasPictures()) ? undefined : sendDraft();
+  }
+  async function closeNow(): Promise<boolean> {
     const last = draft;
     if (!last) {
       await saving;
@@ -477,10 +476,10 @@ export function openDrafts(given: Given): OwnDrafts {
     const stored = kept(next.item.id);
     const item = latest ?? unsaved.get(next.item.id) ?? stored ?? next.item;
     if (draft?.item.id !== item.id) {
-      void close();
+      void closeNow();
       learnIfAdded(stored);
       if ([stored, sent(item)].some((one) => contentOf(one) === contentOf(item))) {
-        storedAs.set(item.id, contentOf(item));
+        contents.set(item.id, contentOf(item));
       }
       set({ ...next, item });
       if (isWanted(item) && isChanged(item)) {
@@ -609,12 +608,7 @@ export function openDrafts(given: Given): OwnDrafts {
     const isStillStored = dropsToCome.delete(id);
     if (!isStillStored) {
       await deletions.get(id)?.catch(() => undefined);
-      const stored = contentOf(sent(item));
-      if (stored === undefined) {
-        storedAs.delete(id);
-      } else {
-        storedAs.set(id, stored);
-      }
+      contents.set(id, contentOf(sent(item)));
     }
     if (isToOpen) {
       begin(shownAt(item), isStillStored ? item : undefined);
@@ -626,7 +620,7 @@ export function openDrafts(given: Given): OwnDrafts {
   }
   function keepClosed(next: Comment): void {
     if (!unsaved.has(next.id)) {
-      storedAs.set(next.id, contentOf(kept(next.id) ?? next));
+      contents.set(next.id, contentOf(kept(next.id) ?? next));
     }
     keep(next);
     changed();
@@ -695,7 +689,7 @@ export function openDrafts(given: Given): OwnDrafts {
   async function sendDraft(): Promise<string | undefined> {
     const last = draft;
     if (!last || contentOf(last.item) === contentOf(sent(last.item))) {
-      await close();
+      await closeNow();
       return undefined;
     }
     const { item } = last;
@@ -908,7 +902,7 @@ export function openDrafts(given: Given): OwnDrafts {
     },
     close,
     dismiss() {
-      if (draft && isOnlyMarked(draft.item)) {
+      if (draft && !coming.isAny() && isOnlyMarked(draft.item)) {
         deleteOne(undefined, { isDeletion: false });
       } else {
         void close();
@@ -936,8 +930,12 @@ export function openDrafts(given: Given): OwnDrafts {
       bringBack();
     },
     send: (id = draft?.item.id) =>
-      id === undefined || id === draft?.item.id ? sendDraft() : sendClosed(id),
+      id === undefined || id === draft?.item.id ? send() : sendClosed(id),
+    awaitPictures: coming.add,
     async sendAll(sendable, others) {
+      if (coming.isAny()) {
+        await hasPictures();
+      }
       const closing = draft && close();
       const isOpen = draft !== undefined;
       const named = (): readonly string[] =>
