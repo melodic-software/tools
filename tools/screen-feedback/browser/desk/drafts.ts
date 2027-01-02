@@ -358,6 +358,7 @@ export function openDrafts(given: Given): OwnDrafts {
     const next = toShow ?? (item && { ...(lastClosed?.item.id === item.id && lastClosed), item });
     toShow = undefined;
     if (next) {
+      sentFromHere.delete(next.item.id);
       set(next);
     } else {
       changed();
