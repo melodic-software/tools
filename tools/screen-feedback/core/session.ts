@@ -34,6 +34,7 @@ import {
   sentWithId,
   threadIdOf,
 } from "./log.ts";
+import { keyOfPage } from "./names.ts";
 import type { OpenSettings } from "./open-settings.ts";
 import { waitingBatches } from "./query.ts";
 import type { Happened } from "./recent.ts";
@@ -175,7 +176,7 @@ export async function openSession(
     if (numberedComments.some(({ comment }) => comment === item.id)) {
       return undefined;
     }
-    const numbered = { comment: item.id, page: pageOf(item) };
+    const numbered = { comment: item.id, pageKey: keyOfPage(pageOf(item)) };
     await storage.giveNumber(numbered);
     numberedComments = [...numberedComments, numbered];
     return numbered;

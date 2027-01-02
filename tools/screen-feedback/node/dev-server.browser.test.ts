@@ -124,6 +124,34 @@ for (const kind of kinds) {
       assert.equal(all.length, 1);
     });
 
+    test(
+      "A conversation that was opened while a reply went out closed once it had arrived.",
+      here,
+      async () => {
+        await using cleanUp = new AsyncDisposableStack();
+        const page = await (await newProfile(kind, cleanUp)).newPage();
+        const { url, signal } = await serveWithTool(cleanUp);
+        await page.goto(`${url}page`);
+        const person = await personAt(page);
+        await pointAt(page, person, "#save");
+        await person.write("Too small");
+        await page.keyboard.press("Control+Enter");
+        await person.seesAllSent();
+        await person.press("1");
+        await person.write("Two beds wide");
+        await valueAtLast(() => asksBeforeItCloses(page), false);
+        signal("SIGSTOP");
+        cleanUp.defer(() => signal("SIGCONT"));
+        await page.keyboard.press("Control+Enter");
+        await person.seesNoLonger("Send now");
+        await person.press("1");
+        await person.seesKey("Send now");
+        signal("SIGCONT");
+        await person.seesAllSent();
+        assert.equal(await person.words("Reply"), "");
+      },
+    );
+
     test("words from while the dev server was away are stored once it is back", here, async () => {
       await using cleanUp = new AsyncDisposableStack();
       const page = await (await newProfile(kind, cleanUp)).newPage();

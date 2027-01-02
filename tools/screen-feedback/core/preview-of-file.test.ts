@@ -8,6 +8,7 @@ test("what a file is shows in its type, or else in its name", () => {
     ["image/png", "page.png", "picture"],
     ["video/webm", "click.webm", "video"],
     ["audio/wav", "sound.wav", "video"],
+    ["video/mp2t", "session.ts", "text"],
     ["text/csv", "measures", "text"],
     ["application/json", "data", "text"],
     ["application/ld+json", "data", "text"],

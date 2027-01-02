@@ -2,8 +2,12 @@ import { decoded, masked, withoutKeys, withoutTyped } from "./mask.ts";
 
 const secret =
   /token|secret|passw|pwd|auth|session|signature|credential|jwt|saml|assertion|(?:^|[_-])(?:key|sig|code|otp|sid)$|(?:api|access)key/i;
+const secretAsLastWord = /[a-z\d](?:Key|Sig|Code|Otp|Sid)$/;
 const veil = "hidden";
-export const anyUrl = /[a-z][a-z\d+.-]*:\/\/[^\s"]+/gi;
+const mostLayers = 5;
+export const anyUrl = /[a-z][a-z\d+.-]{0,30}:\/\/[^\s"]+/gi;
+export const isSecretName = (name: string): boolean =>
+  secret.test(name) || secretAsLastWord.test(name);
 
 export function pageAt(url: string): string {
   if (!URL.canParse(url)) {
@@ -16,21 +20,25 @@ export function pageAt(url: string): string {
   return parsed.href;
 }
 
-function withoutSecretIn(name: string, value: string): string {
-  if (secret.test(name)) {
+const withoutLogin = (text: string): string => text.replaceAll(/\/\/[^/?#\s]+@/g, "//");
+function withoutSecretIn(value: string, layers: number): string {
+  if (layers === 0) {
     return veil;
   }
   const plain = decoded(value);
-  const safe = withoutKeys(withoutSecretFields(plain), veil);
+  if (plain === value) {
+    return withoutKeys(withoutSecretFields(withoutLogin(value), layers - 1), veil);
+  }
+  const safe = withoutSecretIn(plain, layers - 1);
   return safe === plain ? value : encodeURIComponent(safe);
 }
-function withoutSecretFields(text: string): string {
+function withoutSecretFields(text: string, layers = mostLayers): string {
   return text.replaceAll(
     /([^?&#=]+)(?:=([^&#]*))?/g,
     (part, name: string, value: string | undefined) =>
       value === undefined
         ? inEachPart(part, withoutKeysOf)
-        : `${name}=${withoutSecretIn(name, value)}`,
+        : `${name}=${isSecretName(name) ? veil : withoutSecretIn(value, layers)}`,
   );
 }
 const withoutKeysOf = (text: string): string => withoutKeys(text, veil);
@@ -47,12 +55,16 @@ const asInPath = (words: string): string[] => [words, words.replaceAll("\\", "/"
 const withoutSecretParts = (path: string, typed: readonly string[]): string =>
   inEachPart(withoutTyped(path, typed.flatMap(asInPath), veil), (read) => masked(read, veil));
 
+const sayNothingPrivate = ["about:", "urn:"];
+const isOpaque = ({ protocol, pathname }: URL): boolean =>
+  !sayNothingPrivate.includes(protocol) && !pathname.startsWith("/");
+
 export function withoutQuery(url: string): string {
   if (!URL.canParse(url)) {
     return "";
   }
   const parsed = new URL(url);
-  if (parsed.protocol === "data:") {
+  if (isOpaque(parsed)) {
     return parsed.protocol;
   }
   parsed.username = "";
@@ -78,26 +90,33 @@ const withoutValuesIn = (text: string): string =>
 
 export function withoutValues(url: string): string {
   const parsed = new URL(url);
+  parsed.username = "";
+  parsed.password = "";
   parsed.search = withoutValuesIn(parsed.search);
   parsed.hash = withoutValuesIn(parsed.hash);
   return parsed.href;
 }
 
 export const hasHiddenParts = (url: string): boolean =>
-  decoded(url)
+  Array.from({ length: mostLayers })
+    .reduce<string>((text) => decoded(text), url)
     .split(/[/?&#]/)
     .some((part) => part === veil || part.endsWith(`=${veil}`));
 
 export function withoutSecrets(url: string): string {
   if (!URL.canParse(url)) {
-    return url;
+    return withoutSecretFields(withoutLogin(url));
   }
   const parsed = new URL(url);
+  const [search, hash] = [withoutSecretFields(parsed.search), withoutSecretFields(parsed.hash)];
+  if (isOpaque(parsed)) {
+    return parsed.protocol + masked(parsed.pathname, veil) + search + hash;
+  }
   parsed.username = "";
   parsed.password = "";
   parsed.pathname = inEachPart(parsed.pathname, withoutKeysOf);
-  parsed.search = withoutSecretFields(parsed.search);
-  parsed.hash = withoutSecretFields(parsed.hash);
+  parsed.search = search;
+  parsed.hash = hash;
   return parsed.href;
 }
 

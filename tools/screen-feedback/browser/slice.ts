@@ -50,6 +50,7 @@ export interface Tool {
   begin?(): Mark | undefined;
 }
 
+/** Disconnected: the tool itself has stopped. Until it runs again, the agent hears nothing. */
 export type Connection = "connected" | "reconnecting" | "disconnected";
 export interface View extends Omit<SessionState, "drafts"> {
   readonly drafts: readonly (Comment | Reply)[];

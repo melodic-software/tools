@@ -3,7 +3,7 @@ import type { LogEvent } from "./generated/feedback-log.ts";
 
 export interface NumberedComment {
   readonly comment: string;
-  readonly page: string;
+  readonly pageKey: string;
 }
 export type LastRead = Readonly<Record<string, string>>;
 export interface Stored {
