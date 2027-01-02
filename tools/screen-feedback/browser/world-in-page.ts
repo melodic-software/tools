@@ -34,9 +34,11 @@ function tell(told: ToldByWorld): void {
   const event = new CustomEvent(answerOf(NAMES.world), { detail: stringify(told) });
   apply(dispatchEvent, globalThis, [event]);
 }
+const isPromise = (said: unknown): said is Promise<unknown> =>
+  typeof (said as Partial<Promise<unknown>> | undefined | null)?.then === "function";
 function answer({ id, call, given }: AskedOfWorld): void {
   const said: unknown = apply(calls[call], undefined, given);
-  if (said instanceof Promise) {
+  if (isPromise(said)) {
     said.then(
       (value: unknown) => tell({ id, value }),
       (error: unknown) =>

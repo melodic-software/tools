@@ -358,6 +358,7 @@ export function openDrafts(given: Given): OwnDrafts {
     const next = toShow ?? (item && { ...(lastClosed?.item.id === item.id && lastClosed), item });
     toShow = undefined;
     if (next) {
+      sentFromHere.delete(next.item.id);
       set(next);
     } else {
       changed();
@@ -405,10 +406,10 @@ export function openDrafts(given: Given): OwnDrafts {
     const stored = own ?? sent(item);
     const wasSent = !own && contentOf(sent(item)) !== sentBefore;
     if (!stored || wasSent || stored["sf:status"] === "withdrawn") {
-      if (wasSent) {
-        goOnAfter(draft);
-      } else {
+      if (stored?.["sf:status"] === "withdrawn") {
         set(undefined);
+      } else {
+        goOnAfter(draft);
       }
       bringBack();
     } else if (isChanged(stored)) {
@@ -879,7 +880,12 @@ export function openDrafts(given: Given): OwnDrafts {
           for (const one of closed) {
             sentFromHere.set(one, contentOf(kept(one)));
           }
-          await session.send(closed);
+          await session.send(closed).catch((error: unknown) => {
+            for (const one of closed) {
+              sentFromHere.delete(one);
+            }
+            throw error;
+          });
         }
       } finally {
         wishesToSend.delete(all);

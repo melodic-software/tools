@@ -137,3 +137,10 @@ test("a question leaves nothing behind", () => {
   run(["comments"]);
   assert.equal(existsSync(join(folder, "state")), false);
 });
+test("Letters that steer a terminal or that nobody sees were printed as they came.", () => {
+  const word = "\u{9b}31m \u{202e}deific \u{2028} \u{e0041} \u{7f}";
+  const { stdout, status } = run([word]);
+  assert.equal(status, 2);
+  assert.match(stdout, /^[\x20-\x7e]+\n$/);
+  assert.equal(JSON.parse(stdout).refused, `There is no "${word}". Run: screen-feedback --help`);
+});

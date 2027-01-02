@@ -60,6 +60,7 @@ const wrong: readonly {
   { words: ["open"], says: /http:\/\/localhost/ },
   { words: ["open", "localhost:5173"], says: /http:\/\/localhost/ },
   { words: ["listen"], options: { timeout: "soon" }, says: /--timeout is a whole number/ },
+  { words: ["listen"], options: { timeout: "3000000" }, says: /--timeout is a whole number/ },
   { words: ["find"], says: /key, such as c1, not "undefined"/ },
   { words: ["find", "c1"], options: { screenshot: "." }, says: /is there already/ },
   { words: ["set"], says: /set textSize 120/ },

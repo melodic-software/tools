@@ -215,6 +215,30 @@ suite("technical details", { concurrency: 4 }, () => {
     assert.deepEqual(withoutTimes(await sent(there)), ["opened http://site/lost/hidden"]);
   });
 
+  test("Private text was told when a slot or the whole page was private.", inBrowser, async () => {
+    for (const isWholePage of [false, true]) {
+      await using cleanUp = new AsyncDisposableStack();
+      const stage = await stageAt(cleanUp, "/next");
+      const { page, person } = stage;
+      await fill(
+        page,
+        '<h1>Ship</h1><div id="card"><p id="in-slot">Marzipan</p>Marzipan</div><p id="after">Kestrel</p>',
+      );
+      await page.evaluate((isPrivate) => {
+        document.documentElement.toggleAttribute("data-private", isPrivate);
+        document.title = "Marzipan page";
+        const root = document.querySelector("#card")?.attachShadow({ mode: "open" });
+        root?.setHTMLUnsafe("<section data-private><slot></slot></section>");
+      }, isWholePage);
+      await page.click("#in-slot");
+      await page.click("#after");
+      await markThing(page, person, "#after");
+      const told = JSON.stringify(await sent(stage));
+      assert.doesNotMatch(told, isWholePage ? /Marzipan/ : /Marzipan(?! page)/);
+      assert.equal(/Kestrel/.test(told), !isWholePage);
+    }
+  });
+
   test("nothing private and no written text is in the names of things", inBrowser, async () => {
     await using cleanUp = new AsyncDisposableStack();
     const stage = await stageAt(cleanUp, "/next");

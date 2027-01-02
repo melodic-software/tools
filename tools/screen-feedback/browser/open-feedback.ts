@@ -53,6 +53,7 @@ import { hearOtherPage } from "./surface/other-page.ts";
 import { openPageTrial } from "./surface/page-trial.ts";
 import { passMark } from "./surface/pass-mark.ts";
 import { openPointer } from "./surface/pointer.ts";
+import { isTitlePrivate } from "./surface/private.ts";
 import { openFinder } from "./surface/resolve.ts";
 import { watchTyped } from "./surface/typed-now.ts";
 import { untilAll } from "./surface/until-all.ts";
@@ -156,6 +157,9 @@ function stand(ways: Ways, before: LeftBehind | undefined, over: AbortController
         : session.takePicture(wanted);
     },
     isAutomatic: () => settingsNow().screenshots === "auto",
+    titleOfPage() {
+      return isTitlePrivate() ? undefined : (desk?.titleOfPage() ?? document.title);
+    },
     host: host.host,
     details: detailsNow,
     signal,

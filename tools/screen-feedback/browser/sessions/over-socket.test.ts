@@ -4,10 +4,12 @@ import { test } from "node:test";
 import { sessionOverSocket } from "./over-socket.ts";
 
 const tries: EventTarget[] = [];
+const addresses: string[] = [];
 class ClosedSocket extends EventTarget {
   onclose: (() => void) | null = null;
-  constructor() {
+  constructor(address: URL) {
     super();
+    addresses.push(decodeURIComponent(address.href));
     tries.push(this);
     setTimeout(() => this.onclose?.());
   }
@@ -29,7 +31,7 @@ test("without a connection the tries become rarer, and a look at the page tries 
     top: globalThis,
     document,
     sessionStorage,
-    location: { href: "http://localhost/" },
+    location: { href: "http://localhost/?token=abc#access_token=def" },
     addEventListener: () => undefined,
     WebSocket: ClosedSocket,
   });
@@ -49,6 +51,8 @@ test("without a connection the tries become rarer, and a look at the page tries 
   document.dispatchEvent(new Event("visibilitychange"));
   t.mock.timers.tick(0);
   assert.equal(tries.length, before + 1);
+  assert.match(addresses[0] ?? "", /page=http:\/\/localhost\/\?token=hidden#access_token=hidden/);
+  assert.doesNotMatch(addresses.join(), /abc|def/);
   over.abort();
   pass(60);
   assert.equal(tries.length, before + 1);

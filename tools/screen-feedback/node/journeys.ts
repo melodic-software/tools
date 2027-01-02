@@ -40,7 +40,6 @@ const journeys = [
 ];
 const inBrowser = { skip: whyNoChromium(), timeout: 30_000 };
 
-/** Each place has a test file of its own, so that CI can spread them over its machines. */
 export function goAllJourneys(place: Place): void {
   const here = journeys.filter(({ isSameEverywhere }) => place === places[0] || !isSameEverywhere);
   suite(place.name, { concurrency: 2 }, () => {

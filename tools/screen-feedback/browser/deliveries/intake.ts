@@ -10,6 +10,7 @@ import type {
   Response as SentResponse,
 } from "../../core/generated/feedback-log.ts";
 import { threadIdOf } from "../../core/log.ts";
+import { quoted } from "../../core/quoted.ts";
 import { suggestedEditsOf } from "../../core/suggested-edit.ts";
 import { textOf } from "../../core/text.ts";
 import { withoutValues } from "../../core/url.ts";
@@ -201,10 +202,13 @@ function tellResponse(item: SentResponse, request: string, notes: readonly strin
 }
 function tellWords(item: Comment | Reply, about: string, notes: readonly string[]) {
   const suggestedEdits = suggestedEditsOf(item).map(({ from, to }) =>
-    to === "" ? `Suggested edit: remove "${from}"` : `Suggested edit: "${from}" to "${to}"`,
+    to === ""
+      ? `Suggested edit: remove ${quoted(from)}`
+      : `Suggested edit: ${quoted(from)} to ${quoted(to)}`,
   );
   const values = valueChangesOf(item).map(
-    ({ label, from, to }) => `Change "${label}" from ${from} to ${to}`,
+    ({ label, from, to }) =>
+      `Change ${quoted(label)} from ${settingInText(from)} to ${settingInText(to)}`,
   );
   const text = [textOf(item).trim(), ...suggestedEdits, ...values].filter(Boolean).join("\n");
   const context = [...contextOf(item, about), ...notes].join("\n");
@@ -219,6 +223,8 @@ function tellWords(item: Comment | Reply, about: string, notes: readonly string[
     ...(size && { viewport: `${size.width}x${size.height}` }),
   };
 }
+const settingInText = (setting: string | number | boolean): string =>
+  typeof setting === "string" ? quoted(setting) : String(setting);
 const noCallouts: ReadonlyMap<string, string> = new Map();
 const shortId = (id: string): string => id.slice(-12);
 
@@ -253,7 +259,7 @@ function contextOf(item: Comment | Reply, name: string): string[] {
     `About: ${aboutOf(item, noCallouts)}`,
     ...(version === undefined ? [] : [`Version: ${version}`]),
     ...(scroll && (scroll.x || scroll.y) ? [`Scrolled: ${scroll.x}, ${scroll.y}`] : []),
-    ...(pageState ? [`State: ${pageState.description}`] : []),
+    ...(pageState ? [`State: ${quoted(pageState.description)}`] : []),
     ...(browser ? [`Browser: ${browserInText(browser)}`] : []),
   ];
 }

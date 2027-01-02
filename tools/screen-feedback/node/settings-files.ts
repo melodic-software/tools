@@ -33,11 +33,12 @@ export function settingsFiles(workingCopy: string): SettingsFiles {
   const themes = { repository: themesIn(ofRepository), user: themesIn(ofUser) };
   const lastGood = new Map<string, Given>();
 
-  function read(path: string): { given: Given; mistakes: string[] } {
+  function read(path: string): { given: Given; mistakes: string[]; why?: string } {
     const before = lastGood.get(path);
     const holds = before ? "what it said before still holds" : "nothing in it holds";
     const without = (why: string) => ({
       given: before ?? {},
+      why,
       mistakes: [`${path} ${why}, so ${holds}.`],
     });
     let found: Given | undefined;
@@ -70,9 +71,9 @@ export function settingsFiles(workingCopy: string): SettingsFiles {
     keep(layer, changes) {
       const path = paths[layer];
       writeAside(path, () => {
-        const { given, mistakes } = read(path);
-        if (mistakes.length > 0) {
-          throw new NotSet(`${path} is not an object in JSON. Correct it first.`);
+        const { given, why } = read(path);
+        if (why !== undefined) {
+          throw new NotSet(`${path} ${why}. Correct it first.`);
         }
         return `${JSON.stringify(withChanges(given, changes), undefined, 2)}\n`;
       });

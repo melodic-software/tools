@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
@@ -9,6 +10,7 @@ import { WebSocket } from "ws";
 import type { FileToKeep, PersonSession } from "../core/contracts.ts";
 import { ordinaryTabs } from "./ordinary-tabs.ts";
 
+const limit = { timeout: 5000 };
 const pieceBytes = 1_000_000;
 const pieces = 20;
 
@@ -74,4 +76,83 @@ test("After a page had changed its address, the agent still heard the first one.
   page.send(JSON.stringify({ type: "page-shown", url: customers, request: "1" }));
   await new Promise((resolve) => void page.once("message", resolve));
   assert.deepEqual([tabs.url(), tabs.isAt(customers), tabs.isAt(orders)], [customers, true, false]);
+  const cleared = `${orders}?token=hidden`;
+  page.send(JSON.stringify({ type: "page-shown", url: cleared, request: "2" }));
+  await new Promise((resolve) => void page.once("message", resolve));
+  assert.equal(tabs.isAt(`${orders}?token=abc`), true);
+});
+
+test(
+  "Two frames of a tab stored a file at the same time, and each broke off the other.",
+  limit,
+  async () => {
+    await using cleanUp = new AsyncDisposableStack();
+    const kept = new Map<string, string>();
+    const ended: string[] = [];
+    const person: Partial<PersonSession> = {
+      open: () => undefined,
+      async keepFile({ id, content }: FileToKeep) {
+        try {
+          kept.set(id, (await Array.fromAsync(content)).join(""));
+        } finally {
+          ended.push(id);
+        }
+      },
+    };
+    const tabs = ordinaryTabs({ openTab: () => person as PersonSession, changed: () => undefined });
+    const server = createServer().on("upgrade", tabs.join);
+    await new Promise<void>((resolve) => void server.listen(0, "127.0.0.1", resolve));
+    cleanUp.defer(() => void server.close());
+    cleanUp.defer(() => tabs.close());
+    const { port } = server.address() as AddressInfo;
+    const openFrame = async () => {
+      const page = new WebSocket(`ws://127.0.0.1:${port}/?tab=one`);
+      await once(page, "open");
+      return {
+        leave: () => page.terminate(),
+        async send(id: string, from: number): Promise<boolean> {
+          const content = Buffer.from(id).toString("base64");
+          const piece = { type: "file-piece", id, name: "a.txt", from, bytes: 2, content };
+          page.send(JSON.stringify({ ...piece, request: "1" }));
+          const [text] = await once(page, "message");
+          return JSON.parse(String(text)).outcome.isDone;
+        },
+      };
+    };
+    const [one, two, gone] = [await openFrame(), await openFrame(), await openFrame()];
+    for (const from of [0, 1]) {
+      assert.ok(await one.send("1", from));
+      assert.ok(await two.send("2", from));
+      assert.ok(await two.send("4", from));
+      assert.ok(from === 1 || (await gone.send("3", from)));
+    }
+    assert.deepEqual(Object.fromEntries(kept), { 1: "11", 2: "22", 4: "44" });
+    gone.leave();
+    while (!ended.includes("3")) {
+      await setTimeout(5);
+    }
+    assert.equal(kept.has("3"), false);
+  },
+);
+
+test("Words that a page sent in a broken message landed in the notes of the session.", async (t) => {
+  await using cleanUp = new AsyncDisposableStack();
+  const noted = Promise.withResolvers<string>();
+  t.mock.method(process.stderr, "write", (note: string) => {
+    noted.resolve(note);
+    return true;
+  });
+  const person: Partial<PersonSession> = { open: () => undefined };
+  const tabs = ordinaryTabs({ openTab: () => person as PersonSession, changed: () => undefined });
+  const server = createServer().on("upgrade", tabs.join);
+  await new Promise<void>((resolve) => void server.listen(0, "127.0.0.1", resolve));
+  cleanUp.defer(() => void server.close());
+  cleanUp.defer(() => tabs.close());
+  const { port } = server.address() as AddressInfo;
+  const page = new WebSocket(`ws://127.0.0.1:${port}/?tab=one`);
+  await new Promise((resolve) => void page.once("open", resolve));
+  page.send("my private words");
+  const note = await noted.promise;
+  assert.match(note, /no JSON/);
+  assert.doesNotMatch(note, /private/);
 });

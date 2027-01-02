@@ -62,6 +62,7 @@ export function keepAnswers({ session, responses, request, failed }: Given) {
     const said = { isFinished, answers: [...onlyNew(sent, answers)] };
     own = own ? { ...own, "sf:response": said } : newResponse(request, said);
     written.add(contentOf(own));
+    hasFailed = false;
     queue.give(own);
     responses.hold({ ...editOf(own), unanswered: [...written] });
     return own;

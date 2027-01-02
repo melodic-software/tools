@@ -1,9 +1,11 @@
 import {
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -26,6 +28,9 @@ import responseSchema from "../schemas/feedback-response.schema.json" with { typ
 
 export class NotUsable extends Error {}
 
+const onlyOwner = 0o600;
+const onlyOwnerFolder = 0o700;
+
 type PathOf = (file: string) => string | undefined;
 
 export function writeLog(
@@ -36,21 +41,44 @@ export function writeLog(
   if (existsSync(folder) && !(statSync(folder).isDirectory() && readdirSync(folder).length === 0)) {
     throw new NotUsable(`"${folder}" is there already. Name a new folder.`);
   }
-  mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, nameOfLog), textOfLog(events));
-  for (const id of filesIn(events)) {
-    const path = pathOf(id);
-    if (path !== undefined) {
-      cpSync(path, join(folder, nameOfFiles, folderOfFile(id), basename(path)));
+  mkdirSync(folder, { recursive: true, mode: onlyOwnerFolder });
+  try {
+    writeFileSync(join(folder, nameOfLog), textOfLog(events), { mode: onlyOwner });
+    for (const id of filesIn(events)) {
+      const path = pathOf(id);
+      if (path !== undefined) {
+        cpSync(path, join(folder, nameOfFiles, folderOfFile(id), basename(path)));
+      }
     }
+  } catch (error) {
+    for (const name of [nameOfLog, nameOfFiles]) {
+      rmSync(join(folder, name), { recursive: true, force: true });
+    }
+    throw error;
+  }
+}
+
+function refuseLink(path: string): void {
+  if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) {
+    throw new NotUsable(
+      `"${path}" is a link. The files of a log lie in its own folder. Nothing was read in.`,
+    );
   }
 }
 
 export function filesOfLog(folder: string, events: readonly LogEvent[]) {
+  const files = join(folder, nameOfFiles);
+  refuseLink(files);
   return [...filesIn(events)].flatMap((id) => {
-    const own = join(folder, nameOfFiles, basename(folderOfFile(id)));
+    const own = join(files, basename(folderOfFile(id)));
+    refuseLink(own);
     const [name] = existsSync(own) ? readdirSync(own) : [];
-    return name === undefined ? [] : [{ id, name, path: join(own, name) }];
+    if (name === undefined) {
+      return [];
+    }
+    const path = join(own, name);
+    refuseLink(path);
+    return [{ id, name, path }];
   });
 }
 

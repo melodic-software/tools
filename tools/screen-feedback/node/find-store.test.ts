@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 
-import { environmentForGit, findStore, makeStore } from "./find-store.ts";
+import { environmentForGit, findStore, makeStore, workingCopyOf } from "./find-store.ts";
 
 function makeFolders(t: TestContext): string {
   const folder = mkdtempSync(join(tmpdir(), "store-"));
@@ -49,4 +49,13 @@ test("only the owner can look into a store", (t) => {
   const store = findStore(caller);
   makeStore(store, caller);
   assert.equal(statSync(store.folder).mode & 0o077, 0);
+});
+
+test("a store whose making was cut short still learns which working copy it is for", (t) => {
+  const caller = join(makeFolders(t), "first");
+  const store = findStore(caller);
+  makeStore(store, caller);
+  writeFileSync(join(store.folder, "about.txt"), "");
+  makeStore(store, caller);
+  assert.equal(workingCopyOf(store, store.folder), realpathSync(caller));
 });

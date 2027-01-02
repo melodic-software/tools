@@ -1,10 +1,12 @@
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readFileSync,
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { dirname } from "node:path";
@@ -43,6 +45,7 @@ function begin(written: string): void {
   }
 }
 
+const onlyOwner = 0o600;
 export function writeAside(path: string, textNow: () => string | undefined): boolean {
   const written = `${path}.new`;
   mkdirSync(dirname(path), { recursive: true });
@@ -53,7 +56,14 @@ export function writeAside(path: string, textNow: () => string | undefined): boo
       rmSync(written, { force: true });
       return false;
     }
+    const before = statSync(path, { throwIfNoEntry: false });
+    if (before) {
+      chmodSync(written, onlyOwner);
+    }
     writeFileSync(written, text);
+    if (before) {
+      chmodSync(written, before.mode);
+    }
     renameSync(written, path);
     return true;
   } catch (error) {

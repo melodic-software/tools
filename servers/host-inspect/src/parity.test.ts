@@ -211,4 +211,47 @@ describe("host-inspect CLI and MCP parity", () => {
       await Promise.all([client.close(), server.close()]);
     }
   });
+
+  it("produces identical host tool results between CLI host-tools and MCP host_inspect_get_host_tools", async () => {
+    const manifest = {
+      schema_version: "1.0",
+      tools: [{ command: "host-gate", purpose: "Limits heavy jobs.", useWhen: ["Before a build"] }],
+    };
+    const config = parityConfig();
+    for (const report of [
+      `present\n${btoa(JSON.stringify(manifest))}`,
+      "present\ne30=",
+      "missing",
+    ]) {
+      const exec: ExecPort = {
+        async execFile() {
+          const stdout = `===HOST_TOOLS=== ${report}\n`;
+          return { stdout, stderr: "", exitCode: 0, timedOut: false };
+        },
+      };
+      let cliStdout = "";
+      const io = {
+        stdout: (text: string) => {
+          cliStdout += text;
+        },
+        stderr: () => {},
+      };
+      assert.equal(await runCli(["host-tools"], { config, exec, io }), 0);
+
+      const server = createHostInspectServer({ config, exec });
+      const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+      const client = new Client({ name: "parity-test", version: "1.0.0" });
+      await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+      try {
+        const mcp = await client.callTool({ name: "host_inspect_get_host_tools", arguments: {} });
+        const normalize = (payload: unknown) =>
+          (payload as { results: object[] }).results.map((row) => ({ ...row, durationMs: 0 }));
+        const cliRows = normalize(JSON.parse(cliStdout));
+        assert.equal(cliRows.length, 1);
+        assert.deepEqual(cliRows, normalize(mcp.structuredContent));
+      } finally {
+        await Promise.all([client.close(), server.close()]);
+      }
+    }
+  });
 });
