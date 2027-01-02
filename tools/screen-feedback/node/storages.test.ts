@@ -261,14 +261,15 @@ test("A history that was deleted for good stayed in a store that was full.", asy
   const { person } = await openWithOneTab(storage);
   await person.keep(comment(1, "Too small"));
   await person.send([id(1)]);
+  await person.keep(comment(3, "Kept while there was room"));
   fails = () => true;
-  await person.keep(comment(2, "Slow"));
-  await person.drop(id(2));
+  await person.send([id(3)]);
   await assert.rejects(person.clear(), { name: "QuotaExceededError" });
-  fails = (name) => name !== "clearLog";
+  fails = (name) => !["clearLog", "drop"].includes(name);
   await person.clear();
   using again = await open();
-  assert.deepEqual((await again.load()).events, []);
+  const { events, drafts } = await again.load();
+  assert.deepEqual([events, drafts], [[], []]);
 });
 
 test("over plain HTTP, where a browser has no locks, two windows lose and repeat nothing", async () => {

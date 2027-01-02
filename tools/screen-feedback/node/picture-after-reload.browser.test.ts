@@ -109,7 +109,8 @@ for (const kind of kinds) {
       };
     });
     await dropRedPicture(person);
-    await person.press("1");
+    const other = await person.pinAt("1");
+    await page.mouse.click(other.x, other.y);
     await person.sees("It was not ready in time.");
     assert.equal(await isRedShown(person), false, "it was meant for another comment");
 

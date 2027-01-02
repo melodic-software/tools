@@ -3,6 +3,14 @@ import type { PageStyle, Scheme } from "./page-colors.ts";
 import { colorsOn, type PageSeen } from "./theme-colors.ts";
 
 export type Lines = Readonly<Record<string, string>>;
+interface Styled {
+  setProperty(name: string, value: string, priority: string): void;
+}
+export function setLines(style: Styled, lines: Lines): void {
+  for (const [name, value] of Object.entries(lines)) {
+    style.setProperty(name, value, name === "color-scheme" ? "important" : "");
+  }
+}
 
 const percent = 100;
 const ownLetters = '"Screen Words", sans-serif';

@@ -84,6 +84,7 @@ export function openDrafts(given: Given): OwnDrafts {
   const storedAs = new Map<string, string>();
   const unanswered = new Map<string, readonly string[]>();
   const copies = new Set<string>();
+  const copied: string[] = [];
   let draft: Draft | undefined;
   let lastClosed: Draft | undefined;
   let toShow: Draft | undefined;
@@ -331,6 +332,7 @@ export function openDrafts(given: Given): OwnDrafts {
     }
     const copy = asNew(mine);
     copies.add(copy.id);
+    copied.push(mine.id);
     unsaved.set(copy.id, copy);
     if (added.has(mine.id)) {
       added.add(copy.id);
@@ -633,10 +635,11 @@ export function openDrafts(given: Given): OwnDrafts {
     wish = (): readonly string[] => ids,
   ): Promise<Result | undefined> {
     wishesToSend.add(wish);
-    const copiesBefore = copies.size;
+    const copiedBefore = copied.length;
     try {
       await untilMaySend(ids);
-      const isWanted = wishesToSend.has(wish) && copies.size === copiesBefore;
+      const isCopied = copied.slice(copiedBefore).some((id) => ids.includes(id));
+      const isWanted = wishesToSend.has(wish) && !isCopied;
       const saved = ids.filter((id) => !(unsaved.has(id) || deleted.has(id)));
       return isWanted && saved.length > 0 ? await act(saved) : undefined;
     } finally {

@@ -38,7 +38,8 @@ test("The spaces and corrections of a password in a closed shadow root were told
   const plain = new Element("div");
   Object.assign(plain, { tabIndex: -1 });
   told.length = 0;
-  for (const host of [new Element("sign-in"), plain]) {
+  const inOrder = Object.assign(new Element("section"), { tabIndex: 0 });
+  for (const host of [new Element("sign-in"), plain, inOrder]) {
     for (const key of ["a", " ", "Backspace"]) {
       press([host], key);
     }
