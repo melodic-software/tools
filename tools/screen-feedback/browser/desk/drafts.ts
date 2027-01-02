@@ -33,9 +33,9 @@ import { textOf, withText } from "../../core/text.ts";
 import type { LeftBehind, UnstoredFile } from "../../core/wire.ts";
 import type { Draft } from "../slice.ts";
 import { word } from "../strings.ts";
+import { awaitedPictures } from "./awaited-pictures.ts";
 import type { DraftsGiven, OwnDrafts } from "./own-drafts.ts";
 import type { Pictures } from "./pictures.ts";
-import { picturesOnTheWay } from "./pictures-on-the-way.ts";
 import { storedContents } from "./stored-contents.ts";
 import { asLeftNow, redoOf, type Step, sinceSent, type Turn, turned, undoOf } from "./undo-step.ts";
 import { isRefused, readable, reasonIn } from "./unreadable-file.ts";
@@ -82,7 +82,7 @@ export function openDrafts(given: DraftsGiven): OwnDrafts {
   let lastTurned: string | undefined;
   let timesBegun = 0;
   let openedByItself: string | undefined;
-  const coming = picturesOnTheWay(() => draft?.item.id);
+  const awaited = awaitedPictures(() => draft?.item.id);
 
   const isWanted = (item: Comment | Reply): boolean =>
     !deleted.has(item.id) && (isWorthKeeping(item) || (added.has(item.id) && isWorthSending(item)));
@@ -291,6 +291,7 @@ export function openDrafts(given: DraftsGiven): OwnDrafts {
     copies.add(copy.id);
     copied.push(mine.id);
     unsaved.set(copy.id, copy);
+    awaited.alsoFor(copy.id, mine.id);
     if (added.has(mine.id)) {
       added.add(copy.id);
     }
@@ -429,11 +430,11 @@ export function openDrafts(given: DraftsGiven): OwnDrafts {
     return !unsaved.has(item.id);
   }
   async function close(): Promise<boolean> {
-    const areIn = coming.areIn();
+    const areIn = awaited.ofOpen();
     return areIn && !(await areIn) ? false : closeNow();
   }
   async function send(): Promise<string | undefined> {
-    const areIn = coming.areIn();
+    const areIn = awaited.ofOpen();
     return areIn && !(await areIn) ? undefined : sendDraft();
   }
   async function closeNow(): Promise<boolean> {
@@ -886,7 +887,7 @@ export function openDrafts(given: DraftsGiven): OwnDrafts {
     },
     close,
     dismiss() {
-      if (draft && !coming.areIn() && isOnlyMarked(draft.item)) {
+      if (draft && !awaited.ofOpen() && isOnlyMarked(draft.item)) {
         deleteOne(undefined, { isDeletion: false });
       } else {
         void close();
@@ -915,10 +916,10 @@ export function openDrafts(given: DraftsGiven): OwnDrafts {
     },
     send: (id = draft?.item.id) =>
       id === undefined || id === draft?.item.id ? send() : sendClosed(id),
-    awaitPictures: coming.add,
-    picturesIn: coming.areIn,
+    awaitPictures: awaited.add,
+    picturesIn: awaited.ofOpen,
     async sendAll(sendable, others) {
-      const areIn = coming.areIn();
+      const areIn = awaited.ofOpen();
       if (areIn !== undefined) {
         await areIn;
       }

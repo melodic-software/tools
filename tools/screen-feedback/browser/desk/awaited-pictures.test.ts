@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { filesOf } from "../../core/files.ts";
 import { comment, id } from "../../core/fixtures/conversation.ts";
 import type { Comment, Reply } from "../../core/generated/feedback-log.ts";
+import { Refused } from "../../core/refused.ts";
 import { aFile, draftsOver, settled } from "./fixtures/drafts-over.ts";
 
 test("A comment went without the picture that was still being read.", async () => {
@@ -92,4 +93,35 @@ test("A comment that was deleted while its picture was being read came back.", a
     await settled();
     assert.deepEqual([drafts.now(), [...kept.keys()]], [undefined, []]);
   }
+});
+
+test("A comment that another window had changed went without the picture that was being read.", async () => {
+  const sent: string[] = [];
+  const answer = Promise.withResolvers<void>();
+  const drafts = draftsOver({
+    async keep({ item }) {
+      if (item.id === id(1)) {
+        await answer.promise;
+        throw new Refused("changed-elsewhere", item.id);
+      }
+    },
+    keepFile: async () => undefined,
+    send: async (ids) => void sent.push(...ids),
+  });
+  drafts.begin({ item: comment(1, "") });
+  drafts.write("One");
+  const reading = Promise.withResolvers<boolean>();
+  void drafts.awaitPictures(reading.promise);
+  answer.resolve();
+  await settled();
+  const copy = drafts.now()?.item.id;
+  assert.notEqual(copy, id(1));
+  const refused = drafts.send();
+  await settled();
+  assert.deepEqual(sent, []);
+  reading.resolve(false);
+  await refused;
+  assert.deepEqual([sent, drafts.now()?.item.id], [[], copy]);
+  await drafts.send();
+  assert.deepEqual(sent, [copy]);
 });
