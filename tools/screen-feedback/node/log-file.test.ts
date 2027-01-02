@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 
 import { newCallout } from "../core/callout.ts";
@@ -44,6 +53,45 @@ test("the files come along, under the name that they had", (t) => {
   const [file, ...others] = filesOfLog(exported, readLog(exported));
   assert.deepEqual([file?.id, file?.name, others], [id(7), "a list.txt", []]);
   assert.equal(readFileSync(file?.path ?? "", "utf8"), "one");
+});
+
+test("only the person can read what was exported", (t) => {
+  const folder = join(folderFor(t), "exported");
+  writeLog(folder, example.events as LogEvent[]);
+  for (const path of [folder, join(folder, "feedback-log.json")]) {
+    assert.equal(statSync(path).mode & 0o077, 0, path);
+  }
+});
+
+test("an export that failed leaves nothing in the way of the next one", (t) => {
+  const folder = folderFor(t);
+  const attachment = newAttachment(id(7), { name: "a.txt", type: "text/plain" });
+  const events = [sent(1, withAttachment(comment(1, "See this"), attachment))];
+  const exported = join(folder, "exported");
+  assert.throws(() => writeLog(exported, events, () => join(folder, "gone.txt")), /ENOENT/);
+  writeLog(exported, events);
+  assert.deepEqual(readLog(exported), events);
+});
+
+test("An exported folder with a link brought in a file from elsewhere on the computer.", (t) => {
+  const folder = folderFor(t);
+  const elsewhere = join(folder, "elsewhere");
+  mkdirSync(elsewhere);
+  writeFileSync(join(elsewhere, "private.txt"), "private");
+  const attachment = newAttachment(id(7), { name: "a.txt", type: "text/plain" });
+  const events = [sent(1, withAttachment(comment(1, "See this"), attachment))];
+  const own = id(7).replace("urn:uuid:", "");
+  for (const [at, link, to] of [
+    [1, join("files", own, "a.txt"), join(elsewhere, "private.txt")],
+    [2, join("files", own), elsewhere],
+    [3, "files", elsewhere],
+  ] as const) {
+    const exported = join(folder, `exported ${at}`);
+    writeLog(exported, events);
+    mkdirSync(dirname(join(exported, link)), { recursive: true });
+    symlinkSync(to, join(exported, link));
+    assert.throws(() => filesOfLog(exported, events), NotUsable);
+  }
 });
 
 test("a history that is read in elsewhere gives the same requests and answers", async (t) => {
