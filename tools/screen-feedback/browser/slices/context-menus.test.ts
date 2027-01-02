@@ -510,6 +510,21 @@ for (const [state, steps, rows] of pageStates) {
   });
 }
 
+test("a reply that is copied before it is saved was left out", async () => {
+  const stage = await openStage();
+  for (const step of [commentWithMarks(5), send, openFirst]) {
+    await step(stage);
+  }
+  stage.drafts.write("Too");
+  const mark = stage.things().find(({ about }) => about === "mark") ?? assert.fail("No mark");
+  stage
+    .rowsOn(mark)
+    .find(({ words }) => words === copy)
+    ?.choose();
+  await settled();
+  assert.match(copied.at(-1) ?? "", /: Too$/);
+});
+
 const atOnePoint: readonly (readonly [
   other: string,
   steps: readonly Step[],
@@ -781,8 +796,10 @@ const heldIn = ({ drafts, view }: Stage): unknown =>
       .filter(([, item]) => item.motivation === "commenting" || textOf(item) !== "")
       .map(([one, item]) => [
         one,
-        textOf(item),
-        item.target.map((mark) => (typeof mark === "string" ? mark : mark.id)),
+        {
+          text: textOf(item),
+          targets: item.target.map((mark) => (typeof mark === "string" ? mark : mark.id)),
+        },
       ]),
   );
 test("whatever happened before, each row changes something, and Undo takes a deletion back", async () => {
