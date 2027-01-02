@@ -73,14 +73,21 @@ function hideSecrets(copy: Document): void {
     style.setProperty("animation", "none", "important");
     style.setProperty("opacity", "0", "important");
   }
-  const outsideEverySlot = "";
-  const isSeen = (one: Element): boolean => {
-    const opacity = copy.defaultView?.getComputedStyle(one).opacity;
-    return opacity !== "0" && opacity !== outsideEverySlot;
-  };
+  const isSeen = (one: Element): boolean =>
+    copy.defaultView?.getComputedStyle(one).opacity !== "0" && !isOutsideEverySlot(one);
   if (hidden.some(isSeen)) {
     throw new StillSeen();
   }
+}
+
+function isOutsideEverySlot(one: Element): boolean {
+  const { parentElement: parent } = one;
+  if (parent?.shadowRoot && one.assignedSlot === null) {
+    return true;
+  }
+  const root = one.getRootNode();
+  const around = parent ?? (root instanceof ShadowRoot ? root.host : undefined);
+  return around !== undefined && isOutsideEverySlot(around);
 }
 
 function whileCopied<Result>(wasPassword: WasPassword, copyPage: () => Result): Result {
