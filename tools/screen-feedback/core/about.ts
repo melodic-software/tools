@@ -1,5 +1,5 @@
 import { isAround } from "./around.ts";
-import { originOf } from "./compose.ts";
+import { originOf, pageAround } from "./compose.ts";
 import type { Comment, Target } from "./generated/feedback-log.ts";
 import { ownKindOf } from "./own-targets.ts";
 import { quoted, quotedName, selectorInText } from "./quoted.ts";
@@ -40,13 +40,14 @@ function markedOn(target: Place, isEndOfArrow = false): string {
   const shape = isEndOfArrow ? undefined : read.shape;
   const time = seconds === undefined ? "" : ` at ${seconds} s`;
   const drawn = shape ? `${articles[shape.kind]} ${shape.kind}` : "";
-  const things = thingsOf(target);
-  const { parts, objects } = coveredBy(target);
+  const { parts, objects, things } = coveredBy(target);
   const inside = [...parts.map(selectorInText), ...objects.map(quoted)];
   const on = inside.length > 0 ? ` on ${inside.join(" and ")}` : "";
-  if (shape && (things.length > 1 || isAround(shape))) {
-    const container = things.length > 1 ? `, in ${selectorInText(path)}` : "";
-    const all = things.map((one) => thingOf(one)).join(" and ");
+  if (shape && (things.length > 0 || isAround(shape))) {
+    const container = things.length > 0 ? `, in ${selectorInText(path)}` : "";
+    const all = thingsOf(target)
+      .map((one) => thingOf(one))
+      .join(" and ");
     return `${drawn} around ${all}${container}${on}${time}`;
   }
   return `${drawn && `${drawn} in `}${thingOf(selector, inside.length === 0)}${on}${time}`;
@@ -73,7 +74,4 @@ export const aboutPlace = (place: Place): string => withFrames(markedOn(place), 
 export const aboutOf = (comment: Comment, claims: ClaimsById): string =>
   comment.target.map((target) => aboutTarget(comment, target, claims)).join("; ");
 
-export function pageOf({ target: [{ source, scope }] }: Comment): string {
-  const around = typeof scope === "object" ? scope.at(-1)?.source : scope;
-  return pageAt(around ?? source);
-}
+export const pageOf = ({ target: [first] }: Comment): string => pageAt(pageAround(first));

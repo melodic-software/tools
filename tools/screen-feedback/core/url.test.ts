@@ -3,12 +3,30 @@ import { test } from "node:test";
 
 import {
   hasHiddenParts,
+  haveSameOrigin,
   pageAt,
   withoutQuery,
   withoutSecrets,
   withoutSecretsIn,
   withoutValues,
 } from "./url.ts";
+
+test("The state of a page was offered to a page of another origin.", () => {
+  const page = "http://localhost:4000/a";
+  assert.equal(haveSameOrigin(page, "http://localhost:4000/b?c=1"), true);
+  const others = ["https://localhost:4000/a", "http://localhost:4001/a", "http://example.org/", ""];
+  assert.deepEqual(
+    others.filter((one) => haveSameOrigin(page, one)),
+    [],
+  );
+  const local = "file:///home/a/orders.html";
+  const strangers = ["file:///home/b/other.html", "data:text/html,a", "about:srcdoc"];
+  assert.deepEqual(
+    strangers.filter((one) => haveSameOrigin(local, one) || haveSameOrigin("about:srcdoc", one)),
+    [],
+  );
+  assert.equal(haveSameOrigin(local, `${local}?tab=2`), true);
+});
 
 test("a URL keeps what names the page, and loses what opens it", () => {
   const cases = {
@@ -28,6 +46,29 @@ test("a URL keeps what names the page, and loses what opens it", () => {
       "http://localhost/a?next=https%3A%2F%2Fhost%2F&x=1",
     "http://localhost/a?oobCode=abc&postSid=1&barcode=2":
       "http://localhost/a?oobCode=hidden&postSid=hidden&barcode=2",
+    "http://localhost/a?next=%2Fcb%3Ftoken%3Dabc%26name%3DJos%E9":
+      "http://localhost/a?next=%2Fcb%3Ftoken%3Dhidden%26name%3DJos%25E9",
+    "http://localhost/a?next=https%3A%2F%2Fanna%3Ap%252Fw%40h%2F":
+      "http://localhost/a?next=https%3A%2F%2Fh%2F",
+    "http://localhost/a?next=/cb?token=a%26quince": "http://localhost/a?next=/cb?token=hidden",
+    "http://localhost/a?next=%2Fcb%3Fto%256Ben%3Da%2526quince":
+      "http://localhost/a?next=%2Fcb%3Fto%256Ben%3Dhidden",
+    "http://localhost/app;token=a%26quince/list": "http://localhost/app;token=hidden/list",
+    "http://localhost/app;sid=abc/list": "http://localhost/app;sid=hidden/list",
+    "http://localhost/a?a=1;code=abc": "http://localhost/a?a=1;code=hidden",
+    "http://localhost/a?a=1;token=ab;cd&tab=2": "http://localhost/a?a=1;token=hidden&tab=2",
+    "http://localhost/app;jsessionid=1A2B3C/list": "http://localhost/app;jsessionid=hidden/list",
+    "http://localhost/go/https%3A%2F%2Fanna%3Apw%40h%2Fcb%3Ftoken%3Dabc":
+      "http://localhost/go/https:%2F%2Fh%2Fcb%3Ftoken=hidden",
+    "http://localhost/go/https://anna:pw@h/cb": "http://localhost/go/https://h/cb",
+    "http://localhost/go/https:/anna:pw@h/cb": "http://localhost/go/https:/h/cb",
+    "http://localhost/#/go/https://anna:pw@h/cb": "http://localhost/#/go/https://h/cb",
+    "http://localhost/go/https%253A%252F%252Fanna%253Apw%2540h%252Fcb%253Ftoken%253Dabc":
+      "http://localhost/go/https:%252F%252Fh%252Fcb%253Ftoken=hidden",
+    "http://localhost/#/go/https%253A%252F%252Fanna%253Apw%2540h%252Fcb%253Ftoken%253Dabc":
+      "http://localhost/#/go/https:%252F%252Fh%252Fcb%253Ftoken=hidden",
+    "http://localhost/a?passphrase=x&compass=y&passcode=1&pass=z":
+      "http://localhost/a?passphrase=hidden&compass=y&passcode=hidden&pass=hidden",
     "http://localhost/a?q=%2525252525252561": "http://localhost/a?q=hidden",
     "http://<host>/cb?token=abc&tab=2": "http://<host>/cb?token=hidden&tab=2",
     "http://anna:pw@<host>/cb": "http://<host>/cb",

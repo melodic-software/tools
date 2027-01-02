@@ -30,6 +30,8 @@ interface Given {
   readonly beside?: readonly Node[];
   readonly staysAfterSending?: boolean;
   readonly changed?: () => void;
+  readonly about?: () => unknown;
+  readonly reading?: (areIn: Promise<boolean>) => void;
 }
 export interface WritingBox {
   readonly node: HTMLElement;
@@ -86,6 +88,8 @@ export function openWritingBox(given: Given): WritingBox {
       open: given.openPicture,
       tell,
       changed: () => changed?.(),
+      about: given.about,
+      reading: given.reading,
     });
   const sending = attempts();
   let isBusy = false;

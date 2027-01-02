@@ -14,7 +14,7 @@ import type {
   Response,
 } from "./generated/feedback-log.ts";
 import { Refused } from "./refused.ts";
-import { pageAt } from "./url.ts";
+import { sameForEachSystem } from "./url.ts";
 
 interface Said<One extends Item = Comment | Reply> {
   readonly by: "user";
@@ -264,7 +264,7 @@ function addReceipt(draft: Draft, { batch, at }: Acknowledged): boolean {
 }
 
 function addCallouts({ calloutsByPage }: Draft, event: CalloutsReplaced): boolean {
-  const page = pageAt(event.page);
+  const page = sameForEachSystem(event.page);
   const isNewer = event.at > (calloutsByPage.get(page)?.at ?? "");
   if (isNewer) {
     calloutsByPage.set(page, event);

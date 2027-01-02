@@ -127,17 +127,34 @@ export interface Edge {
   readonly across: -1 | 0 | 1;
   readonly down: -1 | 0 | 1;
 }
-export const pulled = (box: Box, { across, down }: Edge, by: Point): Box => ({
-  x: across < 0 ? box.x + by.x : box.x,
-  y: down < 0 ? box.y + by.y : box.y,
-  width: box.width + across * by.x,
-  height: box.height + down * by.y,
-});
+export interface Limits {
+  readonly least: Pick<Box, "height" | "width">;
+  readonly room: Box;
+}
+export function pulled(box: Box, { across, down }: Edge, by: Point, limits?: Limits): Box {
+  let [width, height] = [box.width + across * by.x, box.height + down * by.y];
+  const [right, bottom] = [box.x + box.width, box.y + box.height];
+  if (limits) {
+    const { least, room } = limits;
+    const roomAcross = across < 0 ? right - room.x : room.x + room.width - box.x;
+    const roomDown = down < 0 ? bottom - room.y : room.y + room.height - box.y;
+    width = across === 0 ? width : Math.max(least.width, Math.min(width, roomAcross - gap));
+    height = down === 0 ? height : Math.max(least.height, Math.min(height, roomDown - gap));
+  }
+  return {
+    x: across < 0 ? right - width : box.x,
+    y: down < 0 ? bottom - height : box.y,
+    width,
+    height,
+  };
+}
 export type Form = Position | "sheet";
 const heightNames: Partial<Record<Form, "bottomHeight" | "sheetHeight">> = {
   bottom: "bottomHeight",
   sheet: "sheetHeight",
 };
+export const isAsWideAsWindow = (form: Form): boolean => form === "bottom" || form === "sheet";
+export const isAsHighAsWindow = (form: Form): boolean => form === "left" || form === "right";
 export function sizeToKeep(
   form: Form,
   { x, y, width, height }: Box,
@@ -145,10 +162,11 @@ export function sizeToKeep(
   unit: number,
 ): WindowPlacement {
   const inUnits = (pixels: number): number => Math.round((10 * pixels) / unit) / 10;
-  const isAtSide = form === "left" || form === "right";
+  const hasOwnWidth = across !== 0 && !isAsWideAsWindow(form);
+  const hasOwnHeight = down !== 0 && !isAsHighAsWindow(form);
   return {
-    ...(across !== 0 && { [isAtSide ? "sideWidth" : "width"]: inUnits(width) }),
-    ...(down !== 0 && { [heightNames[form] ?? "height"]: inUnits(height) }),
+    ...(hasOwnWidth && { [isAsHighAsWindow(form) ? "sideWidth" : "width"]: inUnits(width) }),
+    ...(hasOwnHeight && { [heightNames[form] ?? "height"]: inUnits(height) }),
     ...(form === "floating" && { x: Math.round(x), y: Math.round(y) }),
   };
 }
