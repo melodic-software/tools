@@ -1,5 +1,6 @@
 import type { NewCallout } from "../core/callout.ts";
 import type { Offered } from "../core/check-request.ts";
+import { WrongRequest } from "../core/mistake.ts";
 import { readCallouts } from "../core/read-callouts.ts";
 import { readRequest } from "../core/read-request.ts";
 import { selectorsIn } from "../core/selectors.ts";
@@ -17,10 +18,10 @@ async function textAt(path: string): Promise<string> {
   }
   return answer.text();
 }
-const calloutsIn = (json: string): NewCallout[] =>
+export const calloutsIn = (json: string): NewCallout[] =>
   readCallouts(json).map(({ selector, quote, frame, ...said }) => {
     if (frame !== undefined) {
-      throw new Error(`A callout in the frame "${frame}" needs the window of an agent.`);
+      throw new WrongRequest(`A callout in the frame "${frame}" needs the window of an agent.`);
     }
     const place = {
       ...(selector !== undefined && { selector }),

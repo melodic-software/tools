@@ -2,7 +2,7 @@ import { make, say } from "@melodic-software/design-system";
 
 import { contentOf } from "#core/edit.ts";
 import type { Response } from "#core/generated/feedback-log.ts";
-import { type RequestNow, requestOn, requestsOverOn } from "#core/request-now.ts";
+import { type RequestNow, requestsOverOn } from "#core/request-now.ts";
 import { whyNotSent } from "#core/sendable.ts";
 
 import { decision } from "../../decision.ts";
@@ -74,7 +74,7 @@ export function endedRequests({
       say(failed, explain(error));
     }
   }
-  function sendAnswers({ id, "sf:response": response }: Response): Promise<void> {
+  async function sendAnswers({ id, "sf:response": response }: Response): Promise<void> {
     const named = new Set(
       response.answers.flatMap((one) => ("comments" in one && one.comments) || []),
     );
@@ -86,7 +86,7 @@ export function endedRequests({
         .filter((one) => named.has(one.id) && isReady(one))
         .map((one) => one.id),
     ];
-    return drafts.sendAll(ready, "stay");
+    await drafts.sendAll(ready, "stay");
   }
 
   function wordsAbout({ now }: Ended): string {
@@ -143,9 +143,9 @@ export function endedRequests({
       const now = endedIn(next);
       return now?.draft ? word("request.keptInDetails", { what: wordsAbout(now) }) : "";
     },
-    show(next: View, isOtherAsked: boolean): void {
+    show(next: View, isOtherAsked: boolean, open: string | undefined): void {
       view = next;
-      lastOpen = requestOn(next.state, urlHere())?.request.id ?? lastOpen;
+      lastOpen = open ?? lastOpen;
       if (isAside !== isOtherAsked) {
         isAside = isOtherAsked;
         seats[isAside ? "aside" : "front"].append(node);

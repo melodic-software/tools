@@ -33,8 +33,11 @@ function holdDrawing(drawing: SVGSVGElement): GoOn {
   return () => drawing.unpauseAnimations();
 }
 
+const mostPausesOfVideo = 5;
+
 export function openMotion(host: HTMLElement, signal: AbortSignal) {
   const held = new Map<Animation | Element, GoOn>();
+  let pausesAgain = new WeakMap<HTMLVideoElement, number>();
   let hearing: AbortController | undefined;
 
   const animationsIn = (root: Document | ShadowRoot): Animation[] =>
@@ -65,6 +68,18 @@ export function openMotion(host: HTMLElement, signal: AbortSignal) {
       }
     }
   }
+  function holdPlayed({ target }: Event): void {
+    if (!(target instanceof HTMLVideoElement)) {
+      return;
+    }
+    const times = pausesAgain.get(target) ?? 0;
+    if (!held.has(target)) {
+      hold(target, holdVideo);
+    } else if (times < mostPausesOfVideo) {
+      pausesAgain.set(target, times + 1);
+      target.pause();
+    }
+  }
   function holdAll(isPageStarting: boolean): void {
     holdAnimations(isPageStarting ? isEndless : () => true);
     for (const video of everywhere<HTMLVideoElement>("video").filter(({ paused }) => !paused)) {
@@ -76,11 +91,7 @@ export function openMotion(host: HTMLElement, signal: AbortSignal) {
     hearing = new AbortController();
     const whole = { capture: true, signal: hearing.signal };
     addEventListener("animationstart", holdStarted, whole);
-    addEventListener(
-      "play",
-      ({ target }) => target instanceof HTMLVideoElement && hold(target, holdVideo),
-      whole,
-    );
+    addEventListener("play", holdPlayed, whole);
   }
   function goOn(): void {
     hearing?.abort();
@@ -89,6 +100,7 @@ export function openMotion(host: HTMLElement, signal: AbortSignal) {
       act();
     }
     held.clear();
+    pausesAgain = new WeakMap();
   }
   signal.addEventListener("abort", goOn);
 
