@@ -10,6 +10,7 @@ import type { Desk } from "../../slice.ts";
 import { word } from "../../strings.ts";
 import { isHere } from "../../surface/describe.ts";
 import { viewOf } from "./kinds.ts";
+import { listToPickIn } from "./list-to-pick-in.ts";
 import { tunesOf } from "./tunes.ts";
 
 export interface StepActs {
@@ -124,9 +125,10 @@ export function stepView({ screen, request, page, step, isFirst, acts }: Given):
       link.show();
     },
     pick(index) {
-      const pick = views.find(({ view }) => view.pick)?.view.pick;
-      pick?.(index);
-      return pick !== undefined;
+      const root = views[0]?.node.getRootNode() as ShadowRoot | undefined;
+      const list = listToPickIn(views, root?.activeElement ?? null);
+      list?.view.pick?.(index);
+      return list !== undefined;
     },
     asksForWords: () => views.some(({ view }) => view.asksForWords?.()),
     fieldFor(missing) {

@@ -159,3 +159,23 @@ test("a color that is set is written as the schema wants it for the start", () =
     assert.equal(whyUnfit({ kind: "color" }, text) === undefined, pattern.test(text), text);
   }
 });
+
+test("A page that gave a request itself could link to a script, or write any attribute.", () => {
+  const { step, css } = schema.$defs;
+  const addresses = [
+    "/orders",
+    "?tab=2",
+    "#top",
+    "//one.example/",
+    "/\\one.example",
+    "javascript:alert(1)",
+  ];
+  for (const page of [...addresses, "https://one.example/", ""]) {
+    const isAllowed = new RegExp(step.properties.page.pattern).test(page);
+    finds("guide", { "steps[0].page": page }, isAllowed ? {} : { "steps[0].page": undefined });
+  }
+  for (const name of ["--gap", "data-control-gap", "onclick", "style", "--Gap", "--gap;color"]) {
+    const isAllowed = new RegExp(css.pattern).test(name);
+    finds("choose", { "values.gap.css": name }, isAllowed ? {} : { "values.gap.css": undefined });
+  }
+});

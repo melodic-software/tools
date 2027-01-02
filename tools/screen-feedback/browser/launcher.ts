@@ -180,6 +180,6 @@ if (script) {
   const tag = { ...script.tag };
   unlessToolAround(() => {
     tellFrames();
-    launch(readTag(tag), new URL(TOOL, script.src).href, wasPassword);
+    launch(readTag(tag, location.href), new URL(TOOL, script.src).href, wasPassword);
   });
 }

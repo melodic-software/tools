@@ -21,25 +21,38 @@ export function checkedDrawing(given: Drawing | undefined): DrawnThing | undefin
   if (!given) {
     return undefined;
   }
-  const { x, y, width, height } = given.box;
-  if (!(areTexts(given.name) && [x, y, width, height].every(Number.isFinite))) {
-    throw new TypeError("An object of screenFeedback.objects needs a name and a box in pixels.");
+  return checkedThing({
+    name: given.name,
+    box: given.box,
+    ...(given.anchor !== undefined && { anchor: JSON.stringify(given.anchor) }),
+    ...(given.isHidden === true && { isHidden: true }),
+  });
+}
+export function checkedThing({ name, box, anchor, isHidden }: DrawnThing): DrawnThing {
+  if (!areTexts(name, anchor ?? "")) {
+    throw new TypeError("An object of screenFeedback.objects needs a name.");
   }
-  const anchor = given.anchor === undefined ? undefined : JSON.stringify(given.anchor);
   if (anchor !== undefined && anchor.length > limits.letters) {
     throw new RangeError(
       `"anchor" of screenFeedback.objects has more than ${limits.letters} letters.`,
     );
   }
   return {
-    name: given.name,
-    box: { x, y, width, height },
+    name,
+    box: checkedBox(box),
     ...(anchor !== undefined && { anchor }),
-    ...(given.isHidden === true && { isHidden: true }),
+    ...(isHidden === true && { isHidden }),
   };
 }
-export function checkedState({ description, data }: StateRead): PageState {
-  const text = JSON.stringify(data);
+export function checkedBox({ x, y, width, height }: Box): Box {
+  if (![x, y, width, height].every(Number.isFinite)) {
+    throw new TypeError("A box given to screenFeedback is not in pixels.");
+  }
+  return { x, y, width, height };
+}
+export const checkedState = ({ description, data }: StateRead): PageState =>
+  checkedPageState({ description, data: JSON.stringify(data) });
+export function checkedPageState({ description, data: text }: PageState): PageState {
   if (!areTexts(description, text)) {
     throw new TypeError(
       'screenFeedback.state.read gives "description", a text, and "data", as JSON.',

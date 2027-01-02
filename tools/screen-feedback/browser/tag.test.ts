@@ -3,6 +3,8 @@ import test from "node:test";
 
 import { readTag } from "./tag.ts";
 
+const page = "https://example.com/orders/7";
+
 test("each part of the script tag arrives in its field", () => {
   const written = {
     repository: "example/app",
@@ -18,9 +20,14 @@ test("each part of the script tag arrives in its field", () => {
     surface: "#000000",
     "windows.panel.position": "left",
   };
-  assert.deepEqual(readTag(written), {
-    intake: { endpoint: "/v1/intake", repository: "example/app", kind: "issue", issueNumber: 12 },
-    replies: "/v1/replies",
+  assert.deepEqual(readTag(written, page), {
+    intake: {
+      endpoint: "https://example.com/v1/intake",
+      repository: "example/app",
+      kind: "issue",
+      issueNumber: 12,
+    },
+    replies: "https://example.com/v1/replies",
     version: "3f2a91c",
     notice: "Only we read this.",
     files: { request: "/first-visit.json", callouts: "callouts.json" },
@@ -32,12 +39,20 @@ test("each part of the script tag arrives in its field", () => {
       windows: { panel: { position: "left" } },
     },
   });
-  const { intake } = readTag({ repository: "example/app", endpoint: "https://example.org/in" });
+  const { intake } = readTag(
+    { repository: "example/app", endpoint: "https://example.org/in" },
+    page,
+  );
   assert.deepEqual(intake, {
     endpoint: "https://example.org/in",
     repository: "example/app",
     kind: "new-issue",
   });
+});
+
+test("An element <base> of the page chose where the comments were sent.", () => {
+  const { intake } = readTag({ repository: "example/app", endpoint: "in" }, page);
+  assert.equal(intake.endpoint, "https://example.com/orders/in");
 });
 
 test("a mistake in the script tag is an error that names it", () => {
@@ -51,6 +66,6 @@ test("a mistake in the script tag is an error that names it", () => {
     [{ ...right, commentKinds: "fix" }, /"commentKinds" cannot be .*two to seven kinds/],
     [{ ...right, theme: "Neon" }, /"theme" cannot be "Neon".*Neutral, .*, High contrast\./],
   ] as const) {
-    assert.throws(() => readTag(written), says);
+    assert.throws(() => readTag(written, page), says);
   }
 });
