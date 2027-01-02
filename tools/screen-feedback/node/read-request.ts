@@ -37,10 +37,12 @@ export function readArguments() {
 }
 export type Options = ReturnType<typeof readArguments>["values"];
 
+const mostMillisecondsOfTimer = 2 ** 31 - 1;
+const mostSeconds = Math.floor(mostMillisecondsOfTimer / 1000);
 function secondsOf(given: string): number {
   const seconds = Number(given);
-  if (!Number.isInteger(seconds) || seconds < 1) {
-    throw new WrongRequest(`--timeout is a whole number from 1, not "${given}".`);
+  if (!Number.isInteger(seconds) || seconds < 1 || seconds > mostSeconds) {
+    throw new WrongRequest(`--timeout is a whole number from 1 to ${mostSeconds}, not "${given}".`);
   }
   return seconds;
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 
 import type { Page } from "playwright-core";
@@ -105,6 +105,34 @@ test("a theme that cannot be kept says why in the foot, in sight", inBrowser, as
   await person.press("Use the theme Dark green");
   assert.equal(await valueAtLast(inSight, ""), "");
   await person.sees("Dark green: built-in");
+});
+
+test("A theme was lost when its deletion could not be undone.", inBrowser, async () => {
+  await using cleanUp = new AsyncDisposableStack();
+  const { open, personFile } = await openLoop(cleanUp);
+  const page = await open("/page");
+  const person = await personAt(page);
+  const more = "More for My neutral";
+  await pressInSettings(person, "Themes");
+  await person.pressByKeyboard("Save as");
+  await page.keyboard.press("Enter");
+  await person.pressByKeyboard(more);
+  await person.pressByKeyboard("Delete");
+  await person.seesNoKey(more);
+
+  const folder = join(dirname(personFile), "themes");
+  cleanUp.defer(() => chmodSync(folder, 0o755));
+  chmodSync(folder, 0o555);
+  await person.press("Undo");
+  const why = "Not saved. Try again.";
+  const inFoot = (): Promise<string> =>
+    troubleIn(person, ".settings:not([hidden]) > .settings-foot");
+  assert.equal(await valueAtLast(inFoot, why), why);
+  await person.seesKey("Undo");
+  chmodSync(folder, 0o755);
+  await person.press("Undo");
+  await person.seesKey(more);
+  await person.seesNoKey("Undo");
 });
 
 test("a full disk asks for another try, in the panel and in the settings", inBrowser, async () => {

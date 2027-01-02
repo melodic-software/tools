@@ -1,6 +1,6 @@
 # `@melodic-software/host-inspect-mcp`
 
-Vendor-agnostic, pull-on-demand, strictly read-only MCP server for inspecting local, SSH-reachable, and WSL host health, redacted active processes, Git workspaces, and host hygiene with zero idle overhead on remote machines.
+Vendor-agnostic, pull-on-demand, strictly read-only MCP server for inspecting local, SSH-reachable, and WSL host health, redacted active processes, Git workspaces, host hygiene, and declared host tools with zero idle overhead on remote machines.
 
 ## Configuration
 
@@ -71,13 +71,49 @@ Example `targets.json`:
 host-inspect-cli targets [--config <path>]
 host-inspect-cli workspaces [--format preflight-v1|json] [--target <name>] \
   [--repo-slug <owner/repo>] [--include-clean] [--max-repos <n>] [--timeout-ms <ms>]
+host-inspect-cli host-tools [--target <name>] [--timeout-ms <ms>]
 ```
 
 `--format preflight-v1` (default) emits `{ schemaVersion: "preflight.workspace-probe.v1", workspaces, failures }` and exits `0` even when individual targets are offline or capped, recording degraded targets in `failures[]`.
 
+## Host tool manifest
+
+A host can declare its installed CLI tools for agents in one JSON file. The MCP tool `host_inspect_get_host_tools` (optional `target`) and the command `host-inspect-cli host-tools` read it on each call and return the same `results[]`.
+
+| Target OS | Manifest path |
+| --- | --- |
+| Linux, macOS | `${XDG_CONFIG_HOME:-$HOME/.config}/agents/host-tools.json` |
+| Windows | `%USERPROFILE%\.config\agents\host-tools.json` |
+
+The environment of the probe decides the path: that of the server or CLI process for `local`, and that of the login user for other transports.
+
+```json
+{
+  "schema_version": "1.0",
+  "tools": [
+    {
+      "command": "host-gate",
+      "purpose": "Limits how many heavy jobs run at once.",
+      "useWhen": ["Before a full build or test run"]
+    }
+  ]
+}
+```
+
+Every field is required, `command`, `purpose` and the entries of `useWhen` are non-empty strings, and any `1.x` version is accepted. Unknown fields are ignored.
+
+| Case | `online` | `present` | `tools` | Also returned |
+| --- | --- | --- | --- | --- |
+| Valid manifest | `true` | `true` | Declared tools | `schemaVersion` |
+| No manifest | `true` | `false` | `[]` | |
+| Unreadable, malformed or invalid manifest | `true` | `true` | `[]` | `error` |
+| Target could not be probed | `false` | Omitted | `[]` | `error` |
+
+The manifest is a declaration: the probe does not check that a command is installed.
+
 ## Security Model
 
-- **Zero arbitrary shell execution:** Only fixed read-only host and Git probes run over an explicit target allowlist, with redacted process and Scheduled Task output (no `argv`, environment variables, or task action arguments).
+- **Zero arbitrary shell execution:** Only fixed read-only host, Git, and host tool manifest probes run over an explicit target allowlist, with redacted process and Scheduled Task output (no `argv`, environment variables, or task action arguments).
 - **Cross-user Windows residual risk:** Scanning untrusted cross-user working trees carries a residual Git exposure if nested `.git` pointer files inside subdirectories target a UNC path during `git status`; key-based SSH logons hold no reusable SMB credentials, and operators inspecting untrusted cross-user Windows repos should restrict outbound SMB (TCP 445) from the inspecting host.
 
 ## Registration

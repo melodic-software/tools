@@ -1,5 +1,6 @@
 import { type Fit, patternAlike } from "../../core/alike.ts";
 import type { TextQuoteSelector } from "../../core/generated/feedback-log.ts";
+import { isMarkedPrivate, isShownInPrivatePart } from "./private.ts";
 import { key as pressedKey } from "./things.ts";
 
 const masked = "input, textarea, select, script, style, noscript, template, [data-private]";
@@ -54,6 +55,9 @@ function* textsIn(
     root,
     NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
     (node) => {
+      if (isShownInPrivatePart(node as Element | Text)) {
+        return NodeFilter.FILTER_REJECT;
+      }
       if (node instanceof Text) {
         return NodeFilter.FILTER_ACCEPT;
       }
@@ -87,7 +91,8 @@ function readPieces({ leavesOut, isSeenOnly }: Wanted): {
   let page = "";
   let before: Text | undefined;
   let lastLetter = " ";
-  for (const { node, holders, isAfterBreak } of textsIn(document.body, leavesOut)) {
+  const all = isMarkedPrivate(document.body) ? [] : textsIn(document.body, leavesOut);
+  for (const { node, holders, isAfterBreak } of all) {
     if (isSeenOnly && !isSeen(node.parentElement)) {
       continue;
     }

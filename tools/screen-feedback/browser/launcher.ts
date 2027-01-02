@@ -9,6 +9,7 @@ import { handedOver } from "./adapters/handed-over.ts";
 import { openHost } from "./desk/host.ts";
 import { buildWall, isStanding, openDoor } from "./desk/wall.ts";
 import type { openHosted } from "./hosted.ts";
+import { ownScript } from "./own-script.ts";
 import type { Opening } from "./second-tap.ts";
 import { isShortcut } from "./shortcut.ts";
 import { localSettings } from "./storage/local-settings.ts";
@@ -173,13 +174,12 @@ function launch(tag: Tag, url: string, wasPassword: WasPassword): void {
   }
 }
 
-const { currentScript: script, baseURI } = document;
+const script = ownScript();
 if (script) {
-  const here = new URL(script.getAttribute("src") ?? "", baseURI);
-  const tag = { ...script.dataset };
   const wasPassword = watchPasswords(new AbortController().signal);
+  const tag = { ...script.tag };
   unlessToolAround(() => {
     tellFrames();
-    launch(readTag(tag), new URL(TOOL, here).href, wasPassword);
+    launch(readTag(tag), new URL(TOOL, script.src).href, wasPassword);
   });
 }

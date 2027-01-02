@@ -56,7 +56,7 @@ test("the state comes as the log has it", async () => {
   assert.equal(arrival.status, "accepted");
   const [{ message, pageState } = assert.fail("Nothing came.")] = service.entries;
   assert.deepEqual(pageState, stored(second));
-  assert.match(message, /\nState: Lap 2\nThe data of its state go along as pageState\.$/);
+  assert.match(message, /\nState: "Lap 2"\nThe data of its state go along as pageState\.$/);
   assert.deepEqual(errors, []);
 });
 
@@ -84,7 +84,7 @@ test("the service gets what the page and the browser say about themselves", asyn
     [
       'Wider\nChange "Gap" from 4 to 8\n\nComment 000000000001\nKind: fix\nAbout: #target-31',
       "Scrolled: 0, 300",
-      "State: Lap 2",
+      'State: "Lap 2"',
       "Browser: Browser 1, Linux, en, dark, zoom 125%, reduced motion, Card 2",
       "The data of its state go along as pageState.",
     ].join("\n"),
@@ -118,7 +118,7 @@ test("a service that does not take the state gets the words and is told", async 
   assert.equal(arrival.status, "accepted");
   const [{ message, pageState } = assert.fail("Nothing came.")] = service.entries;
   assert.equal(pageState, undefined);
-  assert.match(message, /\nState: Lap 2\nThe data of its state are missing here\.$/);
+  assert.match(message, /\nState: "Lap 2"\nThe data of its state are missing here\.$/);
 });
 
 test("a service refused a large state that was promised, and nobody was told", async () => {

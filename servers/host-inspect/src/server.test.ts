@@ -59,6 +59,13 @@ const TEST_CONFIG: ResolvedHostInspectConfig = {
   ],
 };
 
+const TOOL_MANIFEST = {
+  schema_version: "1.0",
+  tools: [
+    { command: "host-gate", purpose: "Limits heavy jobs.", useWhen: ["Before a full build"] },
+  ],
+};
+
 function okExec(stdout: string): ExecResult {
   return { stdout, stderr: "", exitCode: 0, timedOut: false };
 }
@@ -66,6 +73,9 @@ function okExec(stdout: string): ExecResult {
 function handleFakePwshExec(args: readonly string[]): ExecResult {
   const encoded = args[args.indexOf("-EncodedCommand") + 1] ?? "";
   const script = Buffer.from(encoded, "base64").toString("utf16le");
+  if (script.includes("host-tools.json")) {
+    return okExec("===HOST_TOOLS=== missing\r\n");
+  }
   if (script.includes("host-inspect-ok")) {
     return okExec("host-inspect-ok\n");
   }
@@ -123,6 +133,9 @@ function handleFakeSshExec(args: readonly string[]): ExecResult {
     return { stdout: "", stderr: "Connection refused", exitCode: 255, timedOut: false };
   }
   const cmd = args.at(-1) ?? "";
+  if (cmd.includes("host-tools.json")) {
+    return okExec(`===HOST_TOOLS=== present\n${btoa(JSON.stringify(TOOL_MANIFEST))}\n`);
+  }
   if (cmd.includes("echo host-inspect-ok")) {
     return okExec("host-inspect-ok\n");
   }
@@ -202,7 +215,7 @@ async function callToolJson<T>(
 }
 
 describe("createHostInspectServer", () => {
-  it("registers all 5 read-only tools, SEP-2640 skill, and skill:// resource", async () => {
+  it("registers all 6 read-only tools, SEP-2640 skill, and skill:// resource", async () => {
     const { client, logs, close } = await connectTestServer();
     try {
       assert.deepEqual(logs, []);
@@ -218,6 +231,7 @@ describe("createHostInspectServer", () => {
           "host_inspect_get_active_processes",
           "host_inspect_get_git_workspaces",
           "host_inspect_get_health",
+          "host_inspect_get_host_tools",
           "host_inspect_get_hygiene",
           "host_inspect_list_targets",
         ],
@@ -315,6 +329,55 @@ describe("createHostInspectServer", () => {
         arguments: { target: "box-online", systemdUnitTypes: [] },
       });
       assert.equal(emptyUnitTypesResult.isError, true);
+    } finally {
+      await close();
+    }
+  });
+
+  it("returns declared, missing and unreachable host tools under the output schema", async () => {
+    const { client, close } = await connectTestServer();
+    try {
+      const listed = await client.listTools();
+      const tool = listed.tools.find((entry) => entry.name === "host_inspect_get_host_tools");
+      assert.partialDeepStrictEqual(tool?.outputSchema?.properties, {
+        results: {
+          items: {
+            required: ["target", "online", "tools"],
+            properties: {
+              present: { type: "boolean" },
+              tools: { items: { required: ["command", "purpose", "useWhen"] } },
+            },
+          },
+        },
+      });
+
+      const result = await client.callTool({ name: "host_inspect_get_host_tools", arguments: {} });
+      assert.equal(result.isError ?? false, false);
+      assert.deepEqual(result.structuredContent, parseToolJson(result));
+      const { results } = parseToolJson(result) as { results: Record<string, unknown>[] };
+      assert.equal(results.length, 3);
+      assert.partialDeepStrictEqual(results[0], {
+        target: "box-online",
+        online: true,
+        present: true,
+        schemaVersion: "1.0",
+        tools: TOOL_MANIFEST.tools,
+      });
+      assert.partialDeepStrictEqual(results[1], { target: "box-offline", online: false });
+      assert.deepEqual(results[1]?.tools, []);
+      assert.equal(Object.hasOwn(results[1] ?? {}, "present"), false);
+      assert.partialDeepStrictEqual(results[2], {
+        target: "win-interop",
+        online: true,
+        present: false,
+      });
+      assert.deepEqual(results[2]?.tools, []);
+
+      const unknown = await client.callTool({
+        name: "host_inspect_get_host_tools",
+        arguments: { target: "unknown-host" },
+      });
+      assert.equal(unknown.isError, true);
     } finally {
       await close();
     }

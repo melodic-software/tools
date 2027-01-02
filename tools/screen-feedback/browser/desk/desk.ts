@@ -433,6 +433,7 @@ export function openDesk({
     expand: panel.expand,
     letsGo: late.letsGo,
     undoesByKey: undoByKey(root, drafts),
+    titleOfPage: panel.titleOfPage,
     leftBehind: (): LeftBehind => ({ ...drafts.leftBehind(), responses: responses.all() }),
     stop(): void {
       warn(false);
