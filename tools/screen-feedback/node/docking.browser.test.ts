@@ -490,6 +490,21 @@ suite("the positions of the panel", () => {
     },
   );
 
+  test("A sheet that had stepped aside did not follow the hand.", inBrowser, async () => {
+    await using cleanUp = new AsyncDisposableStack();
+    const { page, person } = await openAt(cleanUp, 390, 844);
+    await person.press("Expand");
+    await person.press("Point");
+    await person.mayMark();
+    assert.equal((await windowNow(person)).isCollapsed, true);
+    const grip = await gripOf(person);
+    await pull(page, grip, { x: grip.x, y: 400 });
+    assert.ok((await windowNow(person)).height > 400);
+    await page.mouse.up();
+    const { height, isCollapsed } = await windowNow(person);
+    assert.ok(height > 400 && !isCollapsed, String(height));
+  });
+
   test("a sheet steps aside while something is marked, and its tools stay", inBrowser, async () => {
     await using cleanUp = new AsyncDisposableStack();
     const { loop, page, person } = await openAt(cleanUp, 390, 844);
