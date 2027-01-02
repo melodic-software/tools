@@ -17,9 +17,15 @@ $allWords = "--user-data-dir=`"$Folder`" --remote-debugging-port=0 $Words"
 $portFile = Join-Path $Folder 'DevToolsActivePort'
 $lockFile = Join-Path $Folder 'lockfile'
 
+function Write-Stage {
+    param([string]$Name)
+    if ($env:REACH_STAGES) { "$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) $Name" | Add-Content -LiteralPath $env:REACH_STAGES }
+}
+Write-Stage 'script runs'
 . (Join-Path $PSScriptRoot 'find-program.ps1')
 . (Join-Path $PSScriptRoot 'end-of-run.ps1')
 if ($Desktop) { Add-Type -Path (Join-Path $PSScriptRoot 'hidden-desktop.cs') }
+Write-Stage 'types are there'
 
 function Clear-LastRun {
     Remove-Item -LiteralPath $lockFile -Force -ErrorAction Ignore
@@ -64,6 +70,7 @@ try {
             $started = Open-Browser
             $startedAt = $started.StartTime
             $takenBy = $null
+            Write-Stage 'browser started'
         }
         $hasHandedOver = $started.HasExited
         $isOwnPort = (Get-Item $portFile -ErrorAction Ignore).LastWriteTime -gt $startedAt
@@ -79,6 +86,7 @@ try {
         Start-Sleep -Milliseconds $askedEveryMilliseconds
     }
 
+    Write-Stage 'connected'
     $lines = [IO.StreamReader]::new([Console]::OpenStandardInput())
     $output = [Console]::OpenStandardOutput()
     $buffer = [ArraySegment[byte]][byte[]]::new(1MB)

@@ -5,6 +5,8 @@ function Wait-End {
     param([Diagnostics.Process]$Browser)
     $inputEnded = [Console]::OpenStandardInput().CopyToAsync([IO.Stream]::Null)
     [void][Threading.Tasks.Task]::WaitAny(@($inputEnded, $Browser.WaitForExitAsync()))
+    $code = if ($Browser.HasExited) { $Browser.ExitCode } else { 'runs' }
+    [Console]::Error.WriteLine("END input ended $($inputEnded.IsCompleted) $($inputEnded.Exception), browser $code")
     if (-not $Browser.HasExited) {
         $Browser.Kill($true)
         $Browser.WaitForExit()
