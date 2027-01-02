@@ -4,6 +4,7 @@ import {
   icon,
   isStill,
   make,
+  onNewColorScheme,
   say,
   setLatched,
 } from "@melodic-software/design-system";
@@ -67,13 +68,13 @@ export function openPlayer({ clicked }: Given) {
   );
   let show: PlannedShow | undefined;
   let media: HTMLMediaElement | undefined;
-  let waveSize: ResizeObserver | undefined;
+  let stopWave: (() => void) | undefined;
   let openings = 0;
 
   function forgetWave(): void {
     openings += 1;
-    waveSize?.disconnect();
-    waveSize = undefined;
+    stopWave?.();
+    stopWave = undefined;
   }
 
   const lengthNow = (): number => (media && Number.isFinite(media.duration) ? media.duration : 0);
@@ -137,8 +138,14 @@ export function openPlayer({ clicked }: Given) {
     peaksOf(address)
       .then((peaks) => {
         if (opening === openings) {
-          waveSize = new ResizeObserver(() => drawPeaks(canvas, peaks));
-          waveSize.observe(canvas);
+          const draw = (): void => drawPeaks(canvas, peaks);
+          const size = new ResizeObserver(draw);
+          size.observe(canvas);
+          const stopColors = onNewColorScheme(draw);
+          stopWave = () => {
+            size.disconnect();
+            stopColors();
+          };
         }
       })
       .catch(() => undefined);

@@ -33,6 +33,7 @@ export {
 } from "./placement/place-beside.ts";
 export { clamp } from "./scale.ts";
 export { softEnd } from "./scroll-fade.ts";
+export { onNewColorScheme } from "./theme/color-scheme.ts";
 export { colorRule } from "./theme/colors.ts";
 export { isStill, tokenOf, unitOf } from "./theme/computed-style.ts";
 export { letterRules, loadLetters } from "./theme/fonts.ts";

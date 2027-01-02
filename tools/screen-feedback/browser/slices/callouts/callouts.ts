@@ -151,7 +151,7 @@ function openCallouts(around: AroundCallouts) {
   const places = new Map<string, Places[string]>();
   const boxes = new Map<string, Box>();
   node.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && closeLast()) {
+    if (event.key === "Escape" && !event.defaultPrevented && closeLast()) {
       event.preventDefault();
       event.stopPropagation();
     }

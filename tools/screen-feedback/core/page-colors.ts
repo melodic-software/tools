@@ -119,6 +119,12 @@ export function nextTo(color: string, own: Surface, wanted: Surface): string {
 export const groundOfPanel = (paint: string): string =>
   lighter(paint, -surfaces[schemeOf(paint)].paint);
 
+function underMouse(go: string, isAccent: boolean, words: string): string {
+  const inward = lighter(go, isDark(go) ? 0.08 : -0.06);
+  const isReadable = contrast(words, inward) >= forText;
+  return isAccent || !isReadable ? lighter(go, isDark(go) ? -0.04 : 0.04) : inward;
+}
+
 export interface Wanted {
   readonly ground: string;
   readonly text?: string | undefined;
@@ -146,13 +152,15 @@ export function colorsFrom({ ground, text, accent, onAccent, count }: Wanted, ow
   const sign = (name: string, least?: number): string => readable(ownOf(name), grounds, least);
   const best = sign("best");
   const go = accent ?? words;
+  const shine = scheme === "dark" ? lighter(paint, 0.07) : white;
+  const inField = scheme === "dark" ? lit : deep;
   const counted = readable(count ?? soft, grounds, forShapes);
   return {
     ...own,
     paint,
     "paint-lit": lit,
     "paint-deep": deep,
-    "paint-shine": scheme === "dark" ? lighter(paint, 0.07) : white,
+    "paint-shine": shine,
     "paint-edge": edge,
     "on-paint": words,
     "on-paint-soft": soft,
@@ -161,7 +169,7 @@ export function colorsFrom({ ground, text, accent, onAccent, count }: Wanted, ow
     "groove-dark": slot,
     "groove-lit": scheme === "dark" ? lighter(paint, 0.05) : white,
     glass: field,
-    "glass-lit": lit,
+    "glass-lit": inField,
     "on-glass": words,
     "on-glass-soft": soft,
     table: deep,
@@ -176,13 +184,13 @@ export function colorsFrom({ ground, text, accent, onAccent, count }: Wanted, ow
     "on-cap-soft": soft,
     "on-cap-off": soft,
     go,
-    "go-lit": lighter(go, isDark(go) ? -0.04 : 0.04),
+    "go-lit": underMouse(go, accent !== undefined, wordsOn(go, onAccent)),
     "go-side": lighter(go, -0.14),
     "on-go": wordsOn(go, onAccent),
     "go-line": worst(go, grounds) < forShapes ? soft : "#0000",
     sheet: field,
-    "sheet-lit": deep,
-    "sheet-line": slot,
+    "sheet-lit": inField,
+    "sheet-line": scheme === "dark" ? shine : slot,
     "sheet-edge": edge,
     "on-sheet": words,
     "on-sheet-soft": soft,

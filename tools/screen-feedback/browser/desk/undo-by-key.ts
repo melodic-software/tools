@@ -63,7 +63,7 @@ export function undoByKey(root: ShadowRoot, drafts: Desk["drafts"]) {
     true,
   );
   root.addEventListener("keydown", (event) => {
-    if (!(event instanceof KeyboardEvent)) {
+    if (!(event instanceof KeyboardEvent) || event.defaultPrevented) {
       return;
     }
     if (takesBackDeletion(event) || !isTextField(event.target)) {

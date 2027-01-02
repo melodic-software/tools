@@ -8,6 +8,7 @@ import { focusedIn } from "../dom/shadow-root.ts";
 import type { KeyAction } from "../keyboard-shortcuts/key-actions.ts";
 import { keepKeysIn, listenForKeys } from "../keyboard-shortcuts/listen-for-keys.ts";
 import { Drawing } from "../repaint-scheduler.ts";
+import { onNewColorScheme } from "../theme/color-scheme.ts";
 import { openTips } from "../tooltips/tooltip.ts";
 import { wardrobe } from "./stylesheet-loader.ts";
 
@@ -65,12 +66,6 @@ function giveKeyboardBack(event: Event): void {
   if (isMouse && button && focusedIn(button) === button) {
     button.blur();
   }
-}
-
-function onNewColorScheme(tell: () => void): () => void {
-  const isLight = matchMedia("(prefers-color-scheme: light)");
-  isLight.addEventListener("change", tell);
-  return () => isLight.removeEventListener("change", tell);
 }
 
 export function openScreen(given: Given): PartsScreen {

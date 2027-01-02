@@ -222,6 +222,42 @@ test("The last page cut off the edges of what was chosen.", inBrowser, async (t)
   assert.ok(seen && name && !doMeet(seen, name));
 });
 
+test(
+  "The bars of a sound kept their color when the computer turned light.",
+  inBrowser,
+  async (t) => {
+    const [water, frog] = smallRound().questions;
+    const call = { name: "Call", file: "pictures/marimba.wav" };
+    const options = frog?.options.map((option) => ({ ...option, shows: [call] }));
+    const { page } = await openRoundPage(
+      t,
+      smallRound({ questions: [water, { ...frog, options }] }),
+    );
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.getByRole("button", { name: "2. Which frog?" }).click();
+    await page.keyboard.press("1");
+    const isInItsColor = (canvas: Node | null): boolean => {
+      if (!(canvas instanceof HTMLCanvasElement)) {
+        return false;
+      }
+      const pen = canvas.getContext("2d");
+      const row = pen?.getImageData(0, canvas.height / 2, canvas.width, 1).data ?? [];
+      const bar = row.findIndex((value, index) => index % 4 === 3 && value === 255) - 3;
+      const color = `rgb(${[...row.slice(bar, bar + 3)].join(", ")})`;
+      return bar >= 0 && color === getComputedStyle(canvas).color;
+    };
+    const wave = page.locator(".player-wave");
+    await wave.waitFor();
+    const colors = new Set<string>();
+    for (const colorScheme of ["dark", "light"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await page.waitForFunction(isInItsColor, await wave.elementHandle());
+      colors.add(await wave.evaluate((canvas) => getComputedStyle(canvas).color));
+    }
+    assert.equal(colors.size, 2);
+  },
+);
+
 test("The hint of a key in a head or a row had only a line below.", inBrowser, async (t) => {
   const { page } = await openRoundPage(t);
   const framesOf = (place: string): Promise<boolean[]> =>

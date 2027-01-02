@@ -20,6 +20,8 @@ export function haveSameOrigin(one: string, other: string): boolean {
   return a.origin !== "null" && a.origin === b.origin;
 }
 
+export const isOnSameSite = (address: string): boolean => /^(?:\/(?![/\\])|[?#])\S*$/.test(address);
+
 export function pageAt(url: string): string {
   if (!URL.canParse(url)) {
     return url;
@@ -38,16 +40,24 @@ const decodedRun = (run: string): string => {
 };
 const decodedParts = (text: string): string => text.replaceAll(/(?:%[\da-f]{2})+/gi, decodedRun);
 const withoutLogin = (text: string): string => text.replaceAll(/\/\/[^/?#\s]+@/g, "//");
+const isSecretField = (name: string): boolean => isSecretName(lastNameIn(decodedParts(name)));
+const withoutSecretsAsWritten = (text: string, layers = mostLayers): string =>
+  withoutLogin(text).replaceAll(
+    /([^?&#=]+)=([^&#]*)/g,
+    (_, name: string, value: string) =>
+      `${name}=${isSecretField(name) || layers === 0 ? veil : withoutSecretsAsWritten(value, layers - 1)}`,
+  );
 function withoutSecretIn(value: string, layers: number): string {
   if (layers === 0) {
     return veil;
   }
-  const plain = decodedParts(value);
-  if (plain === value) {
-    return withoutKeys(withoutSecretFields(withoutLogin(value), layers - 1), veil);
+  const written = withoutSecretsAsWritten(value, layers - 1);
+  const plain = decodedParts(written);
+  if (plain === written) {
+    return withoutKeys(withoutSecretFields(written, layers - 1), veil);
   }
   const safe = withoutSecretIn(plain, layers - 1);
-  return safe === plain ? value : encodeURIComponent(safe);
+  return safe === plain ? written : encodeURIComponent(safe);
 }
 function withoutSecretFields(text: string, layers = mostLayers): string {
   return text.replaceAll(
@@ -55,7 +65,7 @@ function withoutSecretFields(text: string, layers = mostLayers): string {
     (part, name: string, value: string | undefined) =>
       value === undefined
         ? withoutSecretsInBare(part, layers)
-        : `${name}=${isSecretName(lastNameIn(name)) ? veil : withoutSecretIn(value, layers)}`,
+        : `${name}=${isSecretField(name) ? veil : withoutSecretIn(value, layers)}`,
   );
 }
 const withoutKeysOf = (text: string): string => withoutKeys(text, veil);
@@ -71,9 +81,10 @@ const inEachPart = (path: string, hide: (read: string, isDecoded: boolean) => st
   path
     .split("/")
     .map((part) => {
-      const read = decodedParts(part);
-      const shown = hide(read, read !== part);
-      return shown === read ? part : encodeURI(shown).replaceAll(/[/?#]/g, encodeURIComponent);
+      const written = withoutSecretsAsWritten(part);
+      const read = decodedParts(written);
+      const shown = hide(read, read !== written);
+      return shown === read ? written : encodeURI(shown).replaceAll(/[/?#]/g, encodeURIComponent);
     })
     .join("/");
 const withoutSecretsInPart = (part: string): string =>

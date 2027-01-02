@@ -1,6 +1,13 @@
 import { newIdAlsoOnPlainHttp } from "../../core/annotation.ts";
 import type { Feedback } from "../adapter.ts";
 import { fromBase64 } from "../base64.ts";
+import {
+  checkedBox,
+  checkedLists,
+  checkedPageState,
+  checkedThing,
+  checkedValues,
+} from "./check-handed-over.ts";
 import type { AdapterHere, ObjectsHere } from "./hear-adapter.ts";
 
 type Called = "objects" | "screenshot" | "onChange" | "connect";
@@ -33,6 +40,19 @@ export function pageWorld(name: string): AdapterHere {
   let feedback: Feedback | undefined;
   let answered: { readonly id: string; readonly value?: unknown } | undefined;
 
+  function hearPage(told: FeedbackTold): void {
+    if (told.feedback === "keepClear") {
+      const [box] = told.given;
+      feedback?.keepClear(box && checkedBox(box));
+    } else if (told.feedback === "startComment") {
+      const [on] = told.given;
+      if (on) {
+        feedback?.startComment(on);
+      }
+    } else if (told.feedback === "open" || told.feedback === "close") {
+      feedback?.[told.feedback]();
+    }
+  }
   addEventListener(answerOf(name), (event) => {
     const told: ToldByWorld = JSON.parse((event as CustomEvent<string>).detail);
     if ("isChanged" in told) {
@@ -40,9 +60,7 @@ export function pageWorld(name: string): AdapterHere {
       return;
     }
     if ("feedback" in told) {
-      if (feedback) {
-        Reflect.apply(feedback[told.feedback], feedback, told.given);
-      }
+      hearPage(told);
       return;
     }
     const asked = waiting.get(told.id);
@@ -78,16 +96,34 @@ export function pageWorld(name: string): AdapterHere {
       tell({ id, call, given });
       return asked.promise as Promise<Awaited<ReturnType<CallsOfWorld[Name]>>>;
     };
+  const checked =
+    <Given extends readonly unknown[], Value>(
+      ask: (...given: Given) => Value | undefined,
+      check: (value: Value) => Value | undefined,
+    ) =>
+    (...given: Given): Value | undefined => {
+      const value = ask(...given);
+      try {
+        return value === undefined ? undefined : check(value);
+      } catch (error) {
+        reportError(error);
+        return undefined;
+      }
+    };
   const screenshot = askLater("screenshot");
-  const lists = askNow("lists");
+  const lists = checked(askNow("lists"), checkedLists);
   const connect = askNow("connect");
   return {
     pause: askNow("pause"),
-    objects: { hitTest: askNow("hitTest"), getByName: askNow("getByName"), show: askLater("show") },
+    objects: {
+      hitTest: checked(askNow("hitTest"), checkedThing),
+      getByName: checked(askNow("getByName"), checkedThing),
+      show: askLater("show"),
+    },
     offers: askNow("offers"),
-    readState: askNow("readState"),
+    readState: checked(askNow("readState"), checkedPageState),
     restoreState: askLater("restoreState"),
-    values: askNow("values"),
+    values: checked(askNow("values"), checkedValues),
     setValue: askNow("setValue"),
     lists: () => lists() ?? [],
     act: askLater("act"),
