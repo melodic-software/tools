@@ -77,7 +77,7 @@ suite("a page shown inside another site", () => {
       files += 1;
     });
     await person.press("Export");
-    await person.sees("The page around this one may not allow it. Use Copy as text.");
+    await person.sees("The page that embeds this one may block downloads. Use Copy as text.");
     assert.equal(files, 0);
   });
 
