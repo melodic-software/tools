@@ -17,9 +17,10 @@ export type Happened = {
   readonly [Name in RecentName]: { readonly name: Name; readonly event: Recent[Name][number] };
 }[RecentName];
 
+const placesOfUrls = ["source", "scope", "url"];
 export const recordedBreadcrumb = (breadcrumb: Breadcrumb, typed: readonly string[]): Breadcrumb =>
   JSON.parse(JSON.stringify(breadcrumb), (name, value) =>
-    name === "source" || name === "url" ? recordedUrl(value, typed) : value,
+    placesOfUrls.includes(name) && typeof value === "string" ? recordedUrl(value, typed) : value,
   );
 
 export const nothingRecent: Recent = { breadcrumbs: [], pageErrors: [], failedRequests: [] };

@@ -64,7 +64,7 @@ async function commentOnBall({ page, person, read }: Seat): Promise<void> {
   await page.keyboard.press("Control+Enter");
   await person.sees("Sent");
   const { about, details, screenshots } = await read("c1");
-  assert.equal(about, "a point in #field on Ball");
+  assert.equal(about, 'a point in #field on "Ball"');
   assert.deepEqual(details.pageState, {
     description: "Ball at 400, speed 3",
     data: '{"ballX":400,"speed":3}',

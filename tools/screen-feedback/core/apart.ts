@@ -1,17 +1,11 @@
-import type { Box, Point, Size } from "./shapes.ts";
-
-const covers = (one: Box, other: Box, gap: number): boolean =>
-  one.x < other.x + other.width + gap &&
-  other.x < one.x + one.width + gap &&
-  one.y < other.y + other.height + gap &&
-  other.y < one.y + one.height + gap;
+import { type Box, isTouching, type Point, type Size } from "./shapes.ts";
 
 function besides(wanted: Box, y: number, others: readonly Box[], gap: number): Box {
   let place = { ...wanted, y };
   for (
-    let other = others.find((one) => covers(place, one, gap));
+    let other = others.find((one) => isTouching(place, one, gap));
     other;
-    other = others.find((one) => covers(place, one, gap))
+    other = others.find((one) => isTouching(place, one, gap))
   ) {
     place = { ...place, x: other.x + other.width + gap };
   }
@@ -38,7 +32,7 @@ export function movedApart<One extends Box>(
 ): readonly (One & Point)[] {
   const placed: One[] = [];
   for (const one of all) {
-    const isFree = !placed.some((other) => covers(one, other, 0));
+    const isFree = !placed.some((other) => isTouching(one, other, 0));
     const { x, y } = isFree ? one : (freePlace(one, placed, room, gap) ?? one);
     placed.push({ ...one, x, y });
   }

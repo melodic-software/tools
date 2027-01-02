@@ -32,15 +32,9 @@ export const context: Context = [
 const contextOfRequests: ContextOfRequests = [
   "http://www.w3.org/ns/anno.jsonld",
   {
-    sf: "https://melodicsoftware.com/ns/screen-feedback#",
-    "sf:request": {
-      "@id": "https://melodicsoftware.com/ns/screen-feedback#request",
-      "@type": "@json",
-    },
-    "sf:response": {
-      "@id": "https://melodicsoftware.com/ns/screen-feedback#response",
-      "@type": "@json",
-    },
+    sf: namespace,
+    "sf:request": { "@id": `${namespace}request`, "@type": "@json" },
+    "sf:response": { "@id": `${namespace}response`, "@type": "@json" },
   },
 ];
 

@@ -338,6 +338,24 @@ test("After a drag, a tooltip came to a mouse that rested.", inBrowser, async (t
   assert.deepEqual(await seenIn(page), ["Nobody has read it"]);
 });
 
+test("A click on the page took a title of the page and showed it.", inBrowser, async (t) => {
+  const page = await openWithMouse(t);
+  await page.evaluate(() => {
+    const key = Object.assign(document.createElement("button"), {
+      id: "own",
+      title: "Of the page",
+    });
+    key.style.cssText = "position: absolute; left: 860px; top: 580px; width: 80px; height: 40px";
+    document.body.append(key);
+  });
+  await moveTo(page, nowhere);
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.clock.runFor(longAfter);
+  assert.equal(await isOpen(page), false);
+  assert.equal(await page.locator("#own").getAttribute("title"), "Of the page");
+});
+
 test("a press that ends elsewhere has left its control", inBrowser, async (t) => {
   const page = await openWithMouse(t);
   await moveTo(page, save);

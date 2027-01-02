@@ -263,7 +263,7 @@ type FailedRequests = On5 | Off5;
 type On5 = true;
 type Off5 = false;
 /**
- * Its name, language, colors and zoom.
+ * Its name, system, language, colors, zoom, motion preference and graphics processor.
  */
 type Browser = On6 | Off6;
 type On6 = true;

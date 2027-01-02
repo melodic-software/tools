@@ -2,16 +2,19 @@ import { isAround } from "./around.ts";
 import { originOf } from "./compose.ts";
 import type { Comment, Target } from "./generated/feedback-log.ts";
 import { ownKindOf } from "./own-targets.ts";
+import { inOneLine, quoted, quotedName } from "./quoted.ts";
 import { coveredBy, readSelectors, type Selectors, thingsOf } from "./selectors.ts";
 import { pageAt } from "./url.ts";
 
 type Place = Pick<Target, "source" | "selector" | "scope" | "sf:covers">;
 
 function thingOf(selectors: Selectors | undefined, isAllOfIt = true): string {
-  const { path, quote, name } = readSelectors(selectors);
+  const { path = "", quote, name } = readSelectors(selectors);
   const exact = isAllOfIt ? `[${quote?.exact}]` : quote?.exact;
-  const said = quote ? `"${quote.prefix ?? ""}${exact}${quote.suffix ?? ""}"` : undefined;
-  return [path, said, name].filter(Boolean).join(", ") || "the whole page";
+  const said = quote && quoted(`${quote.prefix ?? ""}${exact}${quote.suffix ?? ""}`);
+  return (
+    [inOneLine(path), said, name && quotedName(name)].filter(Boolean).join(", ") || "the whole page"
+  );
 }
 
 const ownKinds = { callout: "your callout", tool: "the feedback tool," };
@@ -21,37 +24,37 @@ type ClaimsById = ReadonlyMap<string, string>;
 
 function claimedBy(target: Target, isDrawn: boolean, claims: ClaimsById): string {
   const said = coveredBy(target).callouts.map(
-    (id) => `${ownKinds.callout} "${claims.get(id) ?? id}"`,
+    (id) => `${ownKinds.callout} ${quoted(claims.get(id) ?? id)}`,
   );
   return said.length > 0 ? ` ${isDrawn ? "over" : "and"} ${said.join(" and ")}` : "";
 }
 
-function markedOn(target: Place): string {
+function markedOn(target: Place, isEndOfArrow = false): string {
   const { selector } = target;
   const own = ownKindOf(target);
   if (own) {
     return `${ownKinds[own]} ${thingOf(selector)}`;
   }
-  const { path, shape, seconds } = readSelectors(selector);
+  const { path = "", seconds, ...read } = readSelectors(selector);
+  const shape = isEndOfArrow ? undefined : read.shape;
   const time = seconds === undefined ? "" : ` at ${seconds} s`;
   const drawn = shape ? `${articles[shape.kind]} ${shape.kind}` : "";
   const things = thingsOf(target);
   const { parts, namesOfObjects } = coveredBy(target);
-  const inside = [...parts, ...namesOfObjects];
+  const inside = [...parts.map(inOneLine), ...namesOfObjects.map(quoted)];
   if (shape && inside.length === 0 && (things.length > 1 || isAround(shape))) {
-    const container = things.length > 1 ? `, in ${path}` : "";
+    const container = things.length > 1 ? `, in ${inOneLine(path)}` : "";
     return `${drawn} around ${things.map((one) => thingOf(one)).join(" and ")}${container}${time}`;
   }
-  return `${drawn && `${drawn} in `}${thingOf(selector, inside.length === 0)}${onAll(inside)}${time}`;
+  const on = inside.length > 0 ? ` on ${inside.join(" and ")}` : "";
+  return `${drawn && `${drawn} in `}${thingOf(selector, inside.length === 0)}${on}${time}`;
 }
-const onAll = (names: readonly string[]): string =>
-  names.length > 0 ? ` on ${names.join(" and ")}` : "";
-const endOf = (end: Pick<Target, "selector" | "sf:covers">): string =>
-  thingOf(end.selector) + onAll(coveredBy(end).namesOfObjects);
 
 function aboutTarget(comment: Comment, target: Target, claims: ClaimsById): string {
   const from = originOf(comment, target);
-  const what = from ? `an arrow from ${endOf(from)} to ${endOf(target)}` : markedOn(target);
+  const what = from
+    ? `an arrow from ${markedOn(from, true)} to ${markedOn(target, true)}`
+    : markedOn(target);
   const isDrawn = from !== undefined || readSelectors(target.selector).shape !== undefined;
   return withFrames(what + claimedBy(target, isDrawn, claims), target);
 }

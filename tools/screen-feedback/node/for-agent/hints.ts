@@ -25,7 +25,7 @@ export const hints = {
   imported:
     "What was known already is not added again. The numbers of the comments can differ from those where they come from.",
   cleared:
-    "All that was sent and all replies are deleted. Their files go when a session starts, a day after they came at the earliest. Numbers are not used again.",
+    "All that was sent and all replies are deleted, with their files. Numbers are not used again.",
 } as const;
 
 export function nextOf(tell: ReturnType<typeof forAgent>): readonly string[] {
