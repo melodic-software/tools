@@ -6,6 +6,19 @@ interface Part {
   readonly end: number;
 }
 
+const isInPair = (text: string, at: number): boolean => (text.codePointAt(at - 1) ?? 0) > 0xffff;
+function wordBefore(text: string, start: number): number {
+  const word = text.lastIndexOf(" ", start - 2) + 1;
+  const farthest = Math.max(0, start - limits.lettersOfWordAroundQuote);
+  return word >= farthest ? word : farthest - (isInPair(text, farthest) ? 1 : 0);
+}
+function wordAfter(text: string, end: number): number {
+  const space = text.indexOf(" ", end + 1);
+  const word = space < 0 ? text.length : space;
+  const farthest = end + limits.lettersOfWordAroundQuote;
+  return word <= farthest ? word : farthest + (isInPair(text, farthest) ? 1 : 0);
+}
+
 export function quoteOf(unmaskedText: string, part: Part, row: Part = part): TextQuoteSelector {
   let { start, end } = row;
   const occursOnce = (): boolean => {
@@ -13,9 +26,8 @@ export function quoteOf(unmaskedText: string, part: Part, row: Part = part): Tex
     return unmaskedText.indexOf(text) === unmaskedText.lastIndexOf(text);
   };
   for (let words = 0; words < limits.wordsAroundQuote && !occursOnce(); words += 1) {
-    start = unmaskedText.lastIndexOf(" ", start - 2) + 1;
-    const next = unmaskedText.indexOf(" ", end + 1);
-    end = next < 0 ? unmaskedText.length : next;
+    start = wordBefore(unmaskedText, start);
+    end = wordAfter(unmaskedText, end);
   }
   return {
     type: "TextQuoteSelector",
