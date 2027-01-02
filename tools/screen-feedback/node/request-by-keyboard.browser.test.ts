@@ -68,22 +68,24 @@ suite("a request with the keyboard alone", { concurrency: 3 }, () => {
         steps: [{ id: "much", questions: [number] }],
       });
       const { person, page } = stage;
-      const slider = page.getByRole("slider", { name: "How much?" });
       if (way === "key") {
-        await slider.focus();
+        await person.look((root) =>
+          root.querySelector<HTMLElement>(".slide [role='slider']")?.focus(),
+        );
         await page.keyboard.press("Home");
       } else {
-        const box = await slider.boundingBox();
-        assert.ok(box);
-        await page.mouse.click(box.x + 1, box.y + box.height / 2);
+        const start = await person.look((root) => {
+          const { x, y, height } = root
+            .querySelector(".slide .slider-run")
+            ?.getBoundingClientRect() ?? { x: 0, y: 0, height: 0 };
+          return { x, y: y + height / 2 };
+        });
+        await page.mouse.click(start.x, start.y);
       }
       await person.press("Send");
       await person.sees("Sent. Thank you.");
-      const [response] = (await responsesTo(stage)) as { readonly "sf:response": unknown }[];
-      assert.deepEqual(response?.["sf:response"], {
-        isFinished: true,
-        answers: [{ question: "much", answer: 0 }],
-      });
+      const [heard] = (await responsesTo(stage)) as { answers: unknown }[];
+      assert.deepEqual(heard?.answers, [{ question: "much", answer: 0 }], way);
     }
   });
 

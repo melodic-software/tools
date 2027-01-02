@@ -206,5 +206,6 @@ test("An open request could not be reached behind a later one that was put away.
   assert.equal(requestOn(both, page)?.request.id, id(4));
   assert.equal(requestOn(both, page, isAway)?.request.id, id(1));
   const answered = merge(both, [sent(6, answeredTo(1))]);
-  assert.equal(requestOn(answered, page, isAway)?.request.id, id(4));
+  assert.equal(requestOn(answered, page, isAway)?.request.id, id(1), "what was sent is told");
+  assert.equal(requestOn(answered, page, () => true)?.request.id, id(4));
 });

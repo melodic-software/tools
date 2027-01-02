@@ -697,7 +697,7 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
     view = next;
     const now = requestOn(next.state, urlHere(), (one) => past.isPutAway(one, next));
     if (past.isAway(now, next) || !now) {
-      ended.show(next, false);
+      ended.show(next, false, undefined);
       leave();
       return;
     }
@@ -706,7 +706,7 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
       takeComments(asked);
     }
     draw();
-    ended.show(next, phaseNow() !== "sent");
+    ended.show(next, phaseNow() !== "sent", now.request.id);
   }
 
   return [ended.front, ...seats.parts(show), ended.aside, past.part];

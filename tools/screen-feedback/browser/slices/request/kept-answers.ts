@@ -30,7 +30,8 @@ export function keepAnswers({ session, responses, request, failed }: Given) {
   let seen: string | undefined;
   let hasFailed = false;
   let going: Promise<Outcome> | undefined;
-  let changedMeanwhile: Answers | undefined;
+  let onItsWay: Response | undefined;
+  let meanwhile: { readonly answers: Answers; readonly item: Response } | undefined;
   const written = new Set<string>();
 
   const editOf = (item: Response): Edit<Response> => ({
@@ -65,7 +66,7 @@ export function keepAnswers({ session, responses, request, failed }: Given) {
     },
   });
   const now = (): Answers =>
-    changedMeanwhile ?? newestAnswers([...sent, ...(own?.["sf:response"].answers ?? [])]);
+    meanwhile?.answers ?? newestAnswers([...sent, ...(own?.["sf:response"].answers ?? [])]);
   function write(answers: Answers, isFinished: boolean): Response {
     const said = { isFinished, answers: [...onlyNew(sent, answers)] };
     own = own ? { ...own, "sf:response": said } : newResponse(request, said);
@@ -79,34 +80,52 @@ export function keepAnswers({ session, responses, request, failed }: Given) {
     if (going === undefined) {
       write(answers, false);
     } else {
-      changedMeanwhile = answers;
+      holdForLater(answers);
     }
   }
-  function goOnWith(answers: Answers, arrived: Response | undefined): void {
+  function holdForLater(answers: Answers): void {
+    const before = newestAnswers([...sent, ...(onItsWay?.["sf:response"].answers ?? [])]);
+    const said = { isFinished: false, answers: [...onlyNew(before, answers)] };
+    const item = { ...(meanwhile?.item ?? newResponse(request, said)), "sf:response": said };
+    if (isEmptyResponse(item)) {
+      meanwhile = undefined;
+      responses.release(item.id);
+    } else {
+      meanwhile = { answers, item };
+      written.add(contentOf(item));
+      responses.hold({ item, unanswered: [...written] });
+    }
+  }
+  function goOnAfter(arrived: Response | undefined): void {
+    const later = meanwhile;
+    going = undefined;
+    onItsWay = undefined;
+    meanwhile = undefined;
+    if (!later) {
+      return;
+    }
     if (arrived) {
       sent = newestAnswers([...sent, ...arrived["sf:response"].answers]);
-      own = undefined;
+      own = later.item;
       storedAs = undefined;
+    } else {
+      responses.release(later.item.id);
     }
-    write(answers, false);
+    write(later.answers, false);
   }
   async function sendOnce(
     isFinished: boolean,
     send: (response: Response) => Promise<boolean>,
   ): Promise<Outcome> {
     const item = write(now(), isFinished);
+    onItsWay = item;
     let isSent = false;
     try {
       await queue.settled();
       isSent = !hasFailed && (await send(item));
-      return { isSent, isComplete: isFinished && changedMeanwhile === undefined };
+      return { isSent, isComplete: isFinished && meanwhile === undefined };
     } finally {
-      const answers = changedMeanwhile;
-      going = undefined;
-      changedMeanwhile = undefined;
-      if (answers) {
-        goOnWith(answers, isSent ? item : undefined);
-      }
+      goOnAfter(isSent ? item : undefined);
     }
   }
   async function hasGone(): Promise<void> {
@@ -118,11 +137,12 @@ export function keepAnswers({ session, responses, request, failed }: Given) {
   return {
     now,
     hasDraft: (): boolean =>
-      changedMeanwhile !== undefined || (own !== undefined && !isEmptyResponse(own)),
+      meanwhile !== undefined || (own !== undefined && !isEmptyResponse(own)),
     follow(counted: Answers, stored: Response | undefined): void {
       sent = counted;
       const content = contentOf(stored);
-      if (content === seen) {
+      const isForLater = stored !== undefined && stored.id === meanwhile?.item.id;
+      if (content === seen || isForLater) {
         return;
       }
       seen = content;
