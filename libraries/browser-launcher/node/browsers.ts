@@ -15,16 +15,25 @@ export const browserNames = (): string[] =>
     .map((file) => basename(file, ".ts"))
     .sort();
 
-const adapterNamed = (name: string): Promise<BrowserAdapter> =>
+export const adapterNamed = (name: string): Promise<BrowserAdapter> =>
   import(pathToFileURL(join(folder, `${name}.ts`)).href);
 
 /** For a program that drives a page by itself. No page in this browser can take the real mouse. */
-export async function browserNamed(name: string): Promise<BrowserAdapter> {
+export async function browserNamed(name: string): Promise<Omit<BrowserAdapter, "headed">> {
   if (!browserNames().includes(name)) {
     throw new Error(`There is no browser ${name}. Choose from: ${browserNames().join(", ")}.`);
   }
-  const adapter = await adapterNamed(name);
-  return { ...adapter, open: async (cleanUp) => keepRealMouseFree(await adapter.open(cleanUp)) };
+  const { headed: _visible, ...adapter } = await adapterNamed(name);
+  const { open, openForTabCapture } = adapter;
+  const withFreeMouse =
+    (start: BrowserAdapter["open"]): BrowserAdapter["open"] =>
+    async (cleanUp) =>
+      keepRealMouseFree(await start(cleanUp));
+  return {
+    ...adapter,
+    open: withFreeMouse(open),
+    ...(openForTabCapture && { openForTabCapture: withFreeMouse(openForTabCapture) }),
+  };
 }
 
 export async function browserForThisComputer(): Promise<string> {

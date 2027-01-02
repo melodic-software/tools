@@ -141,10 +141,10 @@ test("On a narrow page a blind round was wider than the screen.", inBrowser, asy
   };
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "Prefer A" }).waitFor();
-  assert.ok(await isInside(".blind-question :is(.cap, .field, .small-picture, h1)"));
+  assert.ok(await isInside(".blind-question :is(.button, .field, .small-picture, h1)"));
   await press(page, "1 z");
   await page.getByRole("heading", { name: "A", exact: true }).waitFor();
-  assert.ok(await isInside(".blind-closer :is(.cap, .quiet, h1, .cell-1)"));
+  assert.ok(await isInside(".blind-closer :is(.button, .quiet-button, h1, .cell-1)"));
   await press(page, "Escape Enter 0 Enter Enter");
   await page.getByRole("heading", { name: "This round is finished" }).waitFor();
   assert.ok(await isInside(".blind-reveal :is(.field, .small-picture, h1, h3)"));

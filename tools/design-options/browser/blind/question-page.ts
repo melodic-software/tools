@@ -1,4 +1,11 @@
-import { cap, make, quietKey, say, setLatched, setWords } from "@melodic-software/design-system";
+import {
+  button,
+  make,
+  quietButton,
+  say,
+  setLatched,
+  setWords,
+} from "@melodic-software/design-system";
 
 import type { BlindReply, LetterPreference } from "../../core/blind-round.ts";
 import { faceOf, type PlannedOption, type PlannedQuestion, showsAt } from "../../core/plan.ts";
@@ -46,7 +53,7 @@ export function openQuestionPage({ prefer, write, lookCloser, showMoment, next }
   const lead = make("p", { class: "lead" });
   const moments = openMoments(showMoment);
   const tiles = make("div", { class: "blind-tiles" });
-  const sameKey = cap(
+  const sameKey = button(
     { words: word("blind.noDifference"), shortcut: noDifferenceKey },
     () => prefer({ says: "no-difference" }),
     "latch",
@@ -56,7 +63,7 @@ export function openQuestionPage({ prefer, write, lookCloser, showMoment, next }
     { "aria-label": word("answer.words"), placeholder: word("blind.why"), rows: "1" },
     write,
   );
-  const nextKey = cap({ words: "", shortcut: word("key.enter") }, next, "go");
+  const nextKey = button({ words: "", shortcut: word("key.enter") }, next, "go");
   const choices = make("div", { class: "blind-choices", role: "group" }, tiles, sameKey);
   const node = make(
     "main",
@@ -82,7 +89,7 @@ export function openQuestionPage({ prefer, write, lookCloser, showMoment, next }
 
   function tileOf(option: PlannedOption, index: number, moment: string | undefined) {
     const { id: letter } = option;
-    const key = cap(
+    const key = button(
       { words: word("blind.prefer", { letter }), shortcut: String(index + 1) },
       () => prefer({ says: "prefers", letter }),
       "latch",
@@ -95,7 +102,7 @@ export function openQuestionPage({ prefer, write, lookCloser, showMoment, next }
       face?.kind === "sound"
         ? [
             sounds.playerFor(face),
-            quietKey({ words: closer, class: "blind-sound-look" }, () => lookCloser(letter)),
+            quietButton({ words: closer, class: "blind-sound-look" }, () => lookCloser(letter)),
           ]
         : [
             make(

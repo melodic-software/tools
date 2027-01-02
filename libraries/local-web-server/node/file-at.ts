@@ -71,11 +71,11 @@ export class LocalFile {
 /**
  * Any file of this computer, to look at or listen to. A page or a program is shown as text and never
  * runs, or it could act as our own page. A hidden file and a link are shown like any other, so take
- * the path from a list of your own, films.get(rest), and never from the address. Without a path,
+ * the path from a list of your own, videos.get(rest), and never from the address. Without a path,
  * nothing is there. An anonymous file is for people who must not know which file it is: no header
- * says its date or its size, and no fault in the terminal says its name. Only a film or a sound tells
+ * says its date or its size, and no fault in the terminal says its name. Only a video or a sound tells
  * its size, because a browser cannot jump in it otherwise. Whoever asks for all that follows a place
- * gets a piece of it, and asks again for the next. Otherwise a few long films hold every line of a
+ * gets a piece of it, and asks again for the next. Otherwise a few long videos hold every line of a
  * browser, and nothing else gets through.
  */
 export function fileAt(

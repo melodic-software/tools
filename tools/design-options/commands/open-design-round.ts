@@ -38,7 +38,7 @@ function untilStopped(): Promise<void> {
 const refusal = (words: string): Error => Object.assign(new Error(words), { exitCode: 2 });
 
 export async function run(given: Given, { tell }: Doors): Promise<ToolEvent> {
-  const { practice: isPractice, beginWith, by, port, openBrowser = true } = given;
+  const { practice: isPractice, beginWith, by, port, openBrowser = false } = given;
   const round = inNewWords(given.round);
   if (beginWith && !isPractice) {
     throw refusal(
@@ -66,7 +66,8 @@ export async function run(given: Given, { tell }: Doors): Promise<ToolEvent> {
   {
     await using server = await serveRound({ round: opened, hasPages, copies, game, port });
     const kind = isPractice ? "Practice, the real answers are not touched" : plan.title;
-    console.error(`Open ${server.address} (${kind}). Ctrl+C ends it.`);
+    console.error(server.address);
+    console.error(`Open this page (${kind}). Ctrl+C ends it.`);
     using _opening = openInDefaultBrowser(server, console.error, openBrowser);
     await stopped;
   }

@@ -11,14 +11,15 @@ testOpeningThePage({
   runsInThisProcess: false,
   async start(_context, openBrowser) {
     const round = openPracticeRound();
-    await round.start(...(openBrowser === false ? ["--no-open-browser"] : []));
+    const asked = openBrowser ? "--open-browser" : "--no-open-browser";
+    await round.start(...(openBrowser === undefined ? [] : [asked]));
     return { said: () => round.said().split("\n"), finish: round.stop };
   },
 });
 
 test("An agent that needs a blind comparison or web pages was led to another command.", () => {
   const { summary } = contract;
-  for (const shown of ["pictures", "films", "sounds", "web pages", "game looks"]) {
+  for (const shown of ["pictures", "videos", "sounds", "web pages", "game looks"]) {
     assert.ok(summary.includes(shown), shown);
   }
   assert.match(summary, /without knowing which is which/);

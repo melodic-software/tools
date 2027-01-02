@@ -16,6 +16,7 @@ interface Given {
   readonly width: number;
   readonly height: number;
   readonly page?: string;
+  readonly scale?: number | undefined;
 }
 interface Abilities {
   readonly webGpu?: boolean;
@@ -63,7 +64,7 @@ export async function onScreen(
     site.closeAllConnections();
     site.close();
   });
-  let browser: Promise<Browser> | undefined;
+  const browsers = new Map<string, Promise<Browser>>();
 
   function obstacle(): string | false {
     if (!mayListen) {
@@ -73,15 +74,28 @@ export async function onScreen(
   }
   async function openPage(
     test: OneTest,
-    { width, height, page = "examples/" }: Given,
+    { width, height, page = "examples/", scale }: Given,
   ): Promise<Page> {
+    const ownScreen = scale
+      ? [`--force-device-scale-factor=${scale}`, `--window-size=${width},${height}`]
+      : [];
+    const key = ownScreen.join();
+    let browser = browsers.get(key);
     if (!browser) {
       browser =
         engine === "firefox"
-          ? launchSwept(firefox, { executablePath, firefoxUserPrefs }, untilTheEnd)
-          : startLocalChromium({ args: [...(webGpu ? [offerWebGpu] : []), ...args] }, untilTheEnd);
+          ? launchSwept(
+              (options) => firefox.launch(options),
+              { executablePath, firefoxUserPrefs },
+              untilTheEnd,
+            )
+          : startLocalChromium(
+              { args: [...(webGpu ? [offerWebGpu] : []), ...args, ...ownScreen] },
+              untilTheEnd,
+            );
+      browsers.set(key, browser);
     }
-    const viewport = { width, height };
+    const viewport = scale ? null : { width, height };
     const tab = await (await browser).newPage({ viewport, reducedMotion: "reduce" });
     const errors: Error[] = [];
     tab.on("pageerror", (error) => errors.push(error));

@@ -8,8 +8,8 @@ const portWord = "{port}";
 
 const kinds: Readonly<Record<string, PlannedShow["kind"]>> = {
   ".html": "page",
-  ".mp4": "film",
-  ".webm": "film",
+  ".mp4": "video",
+  ".webm": "video",
   ".flac": "sound",
   ".mp3": "sound",
   ".ogg": "sound",
@@ -18,7 +18,7 @@ const kinds: Readonly<Record<string, PlannedShow["kind"]>> = {
 export const kindOf = (file: string): PlannedShow["kind"] =>
   kinds[extname(file).toLowerCase()] ?? "picture";
 const isPage = ({ file }: Show): boolean => kindOf(file) === "page";
-const isPlayed = ({ file }: Show): boolean => ["film", "sound"].includes(kindOf(file));
+const isPlayed = ({ file }: Show): boolean => ["video", "sound"].includes(kindOf(file));
 const hasPage = ({ options }: Question): boolean => options.some(({ shows }) => shows.some(isPage));
 
 /** What a contract cannot say: names that are given twice, moments and files that are not there. */
@@ -48,7 +48,7 @@ export function mistakesIn({ game, crop, isBlind, questions }: DesignRound): str
 
 function filmsIn(questions: readonly Question[]): Set<string> {
   const shows = questions.flatMap(({ options }) => options.flatMap((option) => option.shows));
-  return new Set(shows.map(({ file }) => file).filter((file) => kindOf(file) === "film"));
+  return new Set(shows.map(({ file }) => file).filter((file) => kindOf(file) === "video"));
 }
 
 function whatIsNotBlindIn({ id, options }: Question): string[] {

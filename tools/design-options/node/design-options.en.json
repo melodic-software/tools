@@ -7,5 +7,5 @@
   "blocked": "This round cannot go on, because {reason}. The earlier answers are saved. You can close this page.",
   "fileMissing": "{title} cannot go on, because a file of it is missing, cannot be read or cannot be copied. Its name is not told here, because the person may see this. Look at every file that the round names. It goes on by itself once the file can be shown. The answer: {file}",
   "openedElsewhere": "This page is open in a newer window.",
-  "unreadable": "{file} cannot be read. Move it away, then load this page again."
+  "unreadable": "{file} cannot be read. Move it away, then reload this page."
 }

@@ -1,4 +1,4 @@
-import { cap, make, say } from "@melodic-software/design-system";
+import { button, make, say } from "@melodic-software/design-system";
 
 import type { PlannedShow } from "../../core/plan.ts";
 import { word } from "../strings.ts";
@@ -7,7 +7,7 @@ import { pageFrame } from "./page-frame.ts";
 /** One page in the whole window, to scroll and use. The way back stands outside of its frame, where nothing in the page can take it away. Its key is named only while it works, because a page that has the focus gets every key. */
 export function openEnlarged() {
   const name = make("h2", { class: "title" });
-  const back = cap(
+  const back = button(
     { words: word("page.back"), shortcut: word("key.esc"), icon: "back" },
     leave,
     "go",

@@ -1,4 +1,4 @@
-import { cap, make } from "@melodic-software/design-system";
+import { button, make } from "@melodic-software/design-system";
 
 import { pageKey } from "../../core/marks.ts";
 import type { PlannedShow } from "../../core/plan.ts";
@@ -22,7 +22,7 @@ export function openPageView(enlarge: (show: PlannedShow) => void) {
     hidden: true,
     onclick: press,
   });
-  const key = cap({ words: word("page.enlarge"), shortcut: pageKey.enlarge }, press, "small");
+  const key = button({ words: word("page.enlarge"), shortcut: pageKey.enlarge }, press, "small");
   key.hidden = true;
 
   return {

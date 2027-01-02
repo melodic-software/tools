@@ -21,7 +21,7 @@ export const DEFAULT_SKILLS_DIR = fileURLToPath(new URL("../skills", import.meta
 export const DEFAULT_ENTRY_PATH = fileURLToPath(new URL("../dist/index.js", import.meta.url));
 
 const SERVER_INSTRUCTIONS =
-  "Read-only, pull-on-demand host inspection across local, SSH, and WSL-interop targets: " +
+  "Read-only, pull-on-demand host inspection across local, SSH, and WSL targets: " +
   "configured targets, OS/CPU/RAM/disk/battery health, redacted active processes (never argv/env), " +
   "read-only Git workspace status (zero network fetches), and host hygiene summaries with zero idle overhead.";
 
@@ -85,7 +85,7 @@ export function createHostInspectDescriptor(
     args: options.args ?? [DEFAULT_ENTRY_PATH],
     ...(options.env === undefined ? {} : { env: options.env }),
     description:
-      "Read-only, pull-on-demand host health, redacted process, Git workspace, and host hygiene inspection across local, SSH, and WSL-interop targets.",
+      "Read-only, pull-on-demand host health, redacted process, Git workspace, and host hygiene inspection across local, SSH, and WSL targets.",
     capabilities: {
       ...(requiresInteractiveApproval === undefined ? {} : { requiresInteractiveApproval }),
       ...(emitsUserInteractionMeta === undefined ? {} : { emitsUserInteractionMeta }),

@@ -155,20 +155,20 @@
 .blind-look:hover {
   filter: brightness(1.06);
 }
-.blind-tile > .cap {
+.blind-tile > .button {
   justify-self: center;
   min-width: calc(11 * var(--u));
 }
-.blind-choices > .cap {
+.blind-choices > .button {
   min-width: calc(11 * var(--u));
   margin-bottom: var(--lift);
 }
-.is-blind .cap[aria-pressed="true"],
-.is-blind .cap[aria-pressed="true"]:not([disabled]):hover {
+.is-blind .button[aria-pressed="true"],
+.is-blind .button[aria-pressed="true"]:not([disabled]):hover {
   background: var(--best);
   color: var(--on-mark);
 }
-.is-blind .cap.latch::before {
+.is-blind .button.latch::before {
   display: none;
 }
 .blind-answer {
@@ -200,7 +200,7 @@
 .blind-closer .answer .title {
   flex: none;
 }
-.blind-closer .answer > .cap:last-child {
+.blind-closer .answer > .button:last-child {
   margin-top: auto;
 }
 .blind-steps {

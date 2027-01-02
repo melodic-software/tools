@@ -1,10 +1,11 @@
 import {
-  cap,
+  button,
   make,
   type PartsScreen,
-  quietKey,
+  quietButton,
   say,
   setLatched,
+  setWords,
 } from "@melodic-software/design-system";
 
 import type { BlindReply, LetterPreference } from "../../core/blind-round.ts";
@@ -45,8 +46,8 @@ export function openCloserPage(given: Given) {
   const name = make("h1", { class: "title", "aria-live": "polite" });
   const moments = openMoments(showMoment);
   const told = make("p", { class: "blind-told", role: "status" });
-  const key = cap({ words: "" }, () => prefer({ says: "prefers", letter }), "latch");
-  const sameKey = cap(
+  const key = button({ words: "" }, () => prefer({ says: "prefers", letter }), "latch");
+  const sameKey = button(
     { words: word("blind.noDifference"), shortcut: noDifferenceKey },
     () => prefer({ says: "no-difference" }),
     "latch",
@@ -58,13 +59,13 @@ export function openCloserPage(given: Given) {
     make(
       "div",
       { class: "blind-steps" },
-      quietKey({ words: word("blind.lastOption"), shortcut: "←" }, () => step(-1)),
-      quietKey({ words: word("blind.nextOption"), shortcut: "→" }, () => step(1)),
+      quietButton({ words: word("blind.lastOption"), shortcut: "←" }, () => step(-1)),
+      quietButton({ words: word("blind.nextOption"), shortcut: "→" }, () => step(1)),
     ),
     key,
     sameKey,
     told,
-    cap({ words: word("blind.back"), shortcut: word("key.esc") }, back),
+    button({ words: word("blind.back"), shortcut: word("key.esc") }, back),
   );
   const node = make("main", { class: "stage blind-closer", tabindex: "-1" }, ...wall.cells, panel);
   return {
@@ -79,7 +80,7 @@ export function openCloserPage(given: Given) {
       say(name, letter);
       node.setAttribute("aria-label", word("blind.closer", { letter }));
       moments.show(question, moment, option);
-      say(key.querySelector(".cap-words") as Element, word("blind.prefer", { letter }));
+      setWords(key, word("blind.prefer", { letter }));
       setLatched(key, isPreferred(reply, letter));
       setLatched(sameKey, reply?.preference?.says === "no-difference");
       node.setAttribute("aria-busy", String(isLoading));

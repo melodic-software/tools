@@ -1,10 +1,10 @@
 import {
-  cap,
+  button,
   colorRule,
   keyHelp,
   make,
   type PartsScreen,
-  quietKey,
+  quietButton,
   say,
 } from "@melodic-software/design-system";
 
@@ -86,7 +86,11 @@ export async function openBlindRound({ screen, opening, trouble, tell }: Given):
   let leftAt = 0;
 
   const before = wordsBefore(plan);
-  const beginKey = cap({ words: word("overview.begin"), shortcut: word("key.enter") }, goOn, "go");
+  const beginKey = button(
+    { words: word("overview.begin"), shortcut: word("key.enter") },
+    goOn,
+    "go",
+  );
   const start = make(
     "main",
     { class: "blind-start before takes-hands", tabindex: "-1" },
@@ -135,7 +139,7 @@ export async function openBlindRound({ screen, opening, trouble, tell }: Given):
       where,
       questions.length > 1 ? steps.node : undefined,
       make("span", { class: "strip-kept" }, saved),
-      quietKey({ words: word("strip.keys"), shortcut: "?" }, () => help.open()),
+      quietButton({ words: word("strip.keys"), shortcut: "?" }, () => help.open()),
     ),
     trouble,
     ...Object.values(pages),

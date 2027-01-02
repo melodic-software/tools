@@ -31,25 +31,13 @@ export interface DesignRound {
    *
    * @maxItems 5
    */
-  before?:
-    | []
-    | [string]
-    | [string, string]
-    | [string, string, string]
-    | [string, string, string, string]
-    | [string, string, string, string, string];
+  before?: string[];
   /**
    * What is good to know but not needed to begin. The page shows it when somebody asks for more.
    *
    * @maxItems 5
    */
-  more?:
-    | []
-    | [string]
-    | [string, string]
-    | [string, string, string]
-    | [string, string, string, string]
-    | [string, string, string, string, string];
+  more?: string[];
   /**
    * The person compares without knowing which option is which, and sees the names only after finishing the round. The page calls the options A, B, C in an order drawn at random. Every question needs two options or more. There can be no game and no option with isToday, because each of them can show which option it is. Pictures need ImageMagick 7. Once something was answered, the questions and the options are fixed: a change needs another id. Keep what tells the options apart out of the title, the questions and the moments, and out of the pictures and the pages. A page is sent as it is, so this includes its title, its source and its comments. The round does not open if a page contains the name of its option, or its own file name without the ending. Keep it out of purpose, before and more too: the person reads them before the first question.
    */
@@ -72,7 +60,7 @@ export interface Piece {
   height: number;
 }
 /**
- * The running game beside the pictures. It must answer design-round-message/1. Left out, the round has pictures, films and sounds only.
+ * The running game beside the pictures. It must answer design-round-message/1. Left out, the round has pictures, videos and sounds only.
  */
 export interface Game {
   name: string;
@@ -110,7 +98,7 @@ export interface Game {
    *
    * @maxItems 3
    */
-  commands?: [] | [Command] | [Command, Command] | [Command, Command, Command];
+  commands?: Command[];
 }
 interface Command {
   /**
@@ -159,16 +147,7 @@ export interface Question {
    * @minItems 1
    * @maxItems 9
    */
-  options:
-    | [Option]
-    | [Option, Option]
-    | [Option, Option, Option]
-    | [Option, Option, Option, Option]
-    | [Option, Option, Option, Option, Option]
-    | [Option, Option, Option, Option, Option, Option]
-    | [Option, Option, Option, Option, Option, Option, Option]
-    | [Option, Option, Option, Option, Option, Option, Option, Option]
-    | [Option, Option, Option, Option, Option, Option, Option, Option, Option];
+  options: [Option, ...Option[]];
   notes?: Notes;
 }
 /**
@@ -213,16 +192,7 @@ export interface Option {
    * @minItems 1
    * @maxItems 9
    */
-  shows:
-    | [Show]
-    | [Show, Show]
-    | [Show, Show, Show]
-    | [Show, Show, Show, Show]
-    | [Show, Show, Show, Show, Show]
-    | [Show, Show, Show, Show, Show, Show]
-    | [Show, Show, Show, Show, Show, Show, Show]
-    | [Show, Show, Show, Show, Show, Show, Show, Show]
-    | [Show, Show, Show, Show, Show, Show, Show, Show, Show];
+  shows: [Show, ...Show[]];
   notes?: Notes;
 }
 export interface Show {
@@ -231,7 +201,7 @@ export interface Show {
    */
   name: string;
   /**
-   * A picture, a film, a sound, or a whole page. A page is one .html file with everything inside it: styles, scripts, and pictures, fonts and sounds as data. It is for a design that has to be scrolled or used before it can be judged. In its frame, localStorage, cookies, forms and confirm() do not work, so a page has to do without them. Not for a round with a game. Show only pages that your own agents wrote: the frame guards against mistakes, not against an attacker. Enlarged, a page gets every key that is pressed in it. The Back button above it leads out by mouse, and Esc does while the focus is outside the page. Tested in Chromium and Firefox: a page reads nothing of this tool, keeps nothing in the browser and loads no outside file. In Chromium, a page that hangs cannot block the tool. Firefox can be blocked by a page that floods it with messages, and there a page can still connect to an outside address.
+   * A picture, a video, a sound, or a whole page. A page is one .html file with everything inside it: styles, scripts, and pictures, fonts and sounds as data. It is for a design that has to be scrolled or used before it can be judged. In its frame, localStorage, cookies, forms and confirm() do not work, so a page has to do without them. Not for a round with a game. Show only pages that your own agents wrote: the frame guards against mistakes, not against an attacker. Enlarged, a page gets every key that is pressed in it. The Back button above it leads out by mouse, and Esc does while the focus is outside the page. Tested in Chromium and Firefox: a page reads nothing of this tool, keeps nothing in the browser and loads no outside file. In Chromium, a page that hangs cannot block the tool. Firefox can be blocked by a page that floods it with messages, and there a page can still connect to an outside address.
    */
   file: string;
   /**
@@ -243,7 +213,7 @@ export interface Show {
    */
   isLive?: true;
   /**
-   * A film that can be heard.
+   * A video that can be heard.
    */
   hasSound?: true;
   crop?: Piece2;

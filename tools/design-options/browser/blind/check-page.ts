@@ -1,4 +1,4 @@
-import { cap, make } from "@melodic-software/design-system";
+import { button, make } from "@melodic-software/design-system";
 
 import type { Plan } from "../../core/plan.ts";
 import { word } from "../strings.ts";
@@ -14,7 +14,11 @@ interface Given {
 
 export function openCheckPage({ plan, session, goToQuestion, finish }: Given) {
   const rows = make("div", { class: "blind-rows" });
-  const finishKey = cap({ words: word("blind.finish"), shortcut: word("key.enter") }, finish, "go");
+  const finishKey = button(
+    { words: word("blind.finish"), shortcut: word("key.enter") },
+    finish,
+    "go",
+  );
   const node = make(
     "main",
     { class: "blind-check takes-hands", tabindex: "-1" },
