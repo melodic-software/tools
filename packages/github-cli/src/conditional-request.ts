@@ -23,7 +23,67 @@ import {
 
 const STDERR_RATE_LIMIT_PATTERN = /HTTP 429|rate limit|secondary rate limit|abuse detection/i;
 const GRAPHQL_ENDPOINT_PATTERN = /^\/?graphql(?:[?#]|$)/i;
-const GRAPHQL_MUTATION_QUERY_PATTERN = /^query\s*=\s*(?:#[^\n]*\n|\s)*mutation\b/i;
+const CHAR_CODE_HASH = 35;
+const CHAR_CODE_SPACE = 32;
+const CHAR_CODE_TAB = 9;
+const CHAR_CODE_CR = 13;
+const CHAR_CODE_ZERO = 48;
+const CHAR_CODE_NINE = 57;
+const CHAR_CODE_UPPER_A = 65;
+const CHAR_CODE_UPPER_Z = 90;
+const CHAR_CODE_LOWER_A = 97;
+const CHAR_CODE_LOWER_Z = 122;
+const CHAR_CODE_UNDERSCORE = 95;
+const GRAPHQL_QUERY_PREFIX = "query";
+const GRAPHQL_MUTATION_KEYWORD = "mutation";
+
+function isWhitespaceCode(code: number): boolean {
+  return code === CHAR_CODE_SPACE || (code >= CHAR_CODE_TAB && code <= CHAR_CODE_CR);
+}
+
+function isWordCharCode(code: number): boolean {
+  return (
+    (code >= CHAR_CODE_ZERO && code <= CHAR_CODE_NINE) ||
+    (code >= CHAR_CODE_UPPER_A && code <= CHAR_CODE_UPPER_Z) ||
+    (code >= CHAR_CODE_LOWER_A && code <= CHAR_CODE_LOWER_Z) ||
+    code === CHAR_CODE_UNDERSCORE
+  );
+}
+
+function isGraphqlMutationField(value: string): boolean {
+  if (value.slice(0, GRAPHQL_QUERY_PREFIX.length).toLowerCase() !== GRAPHQL_QUERY_PREFIX) {
+    return false;
+  }
+  let idx = GRAPHQL_QUERY_PREFIX.length;
+  while (idx < value.length && isWhitespaceCode(value.charCodeAt(idx))) {
+    idx += 1;
+  }
+  if (value[idx] !== "=") {
+    return false;
+  }
+  idx += 1;
+  while (idx < value.length) {
+    const code = value.charCodeAt(idx);
+    if (isWhitespaceCode(code)) {
+      idx += 1;
+      continue;
+    }
+    if (code === CHAR_CODE_HASH) {
+      const nl = value.indexOf("\n", idx + 1);
+      if (nl === -1) {
+        return false;
+      }
+      idx = nl + 1;
+      continue;
+    }
+    break;
+  }
+  const endIdx = idx + GRAPHQL_MUTATION_KEYWORD.length;
+  if (value.slice(idx, endIdx).toLowerCase() !== GRAPHQL_MUTATION_KEYWORD) {
+    return false;
+  }
+  return endIdx >= value.length || !isWordCharCode(value.charCodeAt(endIdx));
+}
 const BLOCKED_LONG_FLAGS = new Set([
   "--include",
   "--paginate",
@@ -223,7 +283,7 @@ function isMutatingApiRequest(args: readonly string[]): boolean {
       readShortOrLongFlag(args, i, "-F", "--field");
     if (field !== undefined) {
       if (isGraphql) {
-        hasGraphqlMutation ||= GRAPHQL_MUTATION_QUERY_PATTERN.test(field.value);
+        hasGraphqlMutation ||= isGraphqlMutationField(field.value);
       } else {
         hasRestBodyFlag = true;
       }

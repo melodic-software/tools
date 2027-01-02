@@ -253,6 +253,36 @@ describe("ETag cache properties", () => {
 });
 
 describe("rate-limit gate (BackoffWindow) properties", () => {
+  it("serializes concurrent rest and graphql recordBackoff calls into scope all", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "github-cli-gate-race-"));
+    try {
+      const filePath = join(dir, "backoff-window.json");
+      const gateA = createFileRateLimitGate({ filePath });
+      const gateB = createFileRateLimitGate({ filePath });
+      const nowMs = 5_000_000;
+      for (let trial = 0; trial < 10; trial += 1) {
+        await gateA.clear();
+        await Promise.all([
+          gateA.recordBackoff(
+            { scope: "rest", untilMs: nowMs + 60_000, reason: "rest 429" },
+            nowMs,
+          ),
+          gateB.recordBackoff(
+            { scope: "graphql", untilMs: nowMs + 90_000, reason: "graphql 403" },
+            nowMs,
+          ),
+        ]);
+        const restActive = await gateA.readActive("rest", nowMs);
+        const gqlActive = await gateB.readActive("graphql", nowMs);
+        assert.equal(restActive?.scope, "all", `trial ${trial}: rest scope must merge to all`);
+        assert.equal(gqlActive?.scope, "all", `trial ${trial}: graphql scope must merge to all`);
+        assert.equal(restActive?.untilMs, nowMs + 90_000);
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it("preserves monotonicity, scope matching, clamping, and expires at untilMs", async () => {
     const dir = await mkdtemp(join(tmpdir(), "github-cli-gate-pbt-"));
     try {

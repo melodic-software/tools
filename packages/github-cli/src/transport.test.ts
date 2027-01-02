@@ -388,6 +388,7 @@ describe("createGhRunner shared ETag-304 cache, rate-limit gate, write pacer, an
 
       await runner.runGh(["api", "/repos/acme/demo-app"]);
       await runner.runGh(["api", "graphql", "-f", "query={viewer{login}}"]);
+      await runner.runGh(["api", "graphql", "-f", `query=${" ".repeat(50_000)}{viewer{login}}`]);
       assert.deepEqual(sleeps, []);
 
       await runner.runGh(["api", "-X", "POST", "/repos/acme/demo-app/issues", "-f", "title=hi"]);
@@ -396,7 +397,7 @@ describe("createGhRunner shared ETag-304 cache, rate-limit gate, write pacer, an
         "api",
         "graphql",
         "-f",
-        "query=mutation{addSubIssue(input:{}){subIssue{number}}}",
+        "query=# leading comment\n  mutation {addSubIssue(input:{}){subIssue{number}}}",
       ]);
       assert.deepEqual(sleeps, [800]);
     } finally {

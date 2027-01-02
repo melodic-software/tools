@@ -22,7 +22,7 @@ function buildWindowsWorkspaceInspectFn(
 ): string {
   const countDirty = buildWindowsDirtyCountStatement(dirtyPathLimit);
   const slugSkip = hasRepoSlug
-    ? `  $originSlug = Get-SlugFromOriginUrl $slug\n  if ($originSlug -ne '' -and -not $originSlug.Equals($targetSlug, [StringComparison]::OrdinalIgnoreCase)) { return }`
+    ? `  $originSlug = Get-SlugFromOriginUrl $slug\n  if ($originSlug -ne '') {\n    if (-not $originSlug.Equals($targetSlug, [StringComparison]::OrdinalIgnoreCase)) { return }\n  } elseif ($d -match '[/\\\\](?:github\\.com|gitlab\\.com|bitbucket\\.org)[/\\\\]([^/\\\\]+)[/\\\\]([^/\\\\]+)(?:[/\\\\]|$)' -and -not ("$($Matches[1])/$($Matches[2])").Equals($targetSlug, [StringComparison]::OrdinalIgnoreCase)) { return }`
     : "";
   if (!allowCrossUser) {
     return `
@@ -155,9 +155,6 @@ export function buildWindowsWorkspaceScript(
   const targetSlugDecl = hasRepoSlug
     ? `$targetSlug = ${quotePowerShellLiteral(repoSlug)}\nfunction Get-SlugFromOriginUrl([string]$u) {\n  if ([string]::IsNullOrEmpty($u)) { return '' }\n  $p = if ($u.Contains('://')) { $s = $u.IndexOf('/', $u.IndexOf('://') + 3); if ($s -lt 0) { '' } else { $u.Substring($s) } }\n       elseif ($u.Contains(':')) { $u.Substring($u.IndexOf(':') + 1) }\n       else { $u }\n  $p = ($p.Trim('/') -replace '(?i)\\.git$', '').Trim('/')\n  $segs = $p.Split('/')\n  if ($segs.Length -lt 2) { return '' }\n  foreach ($sg in $segs) { if ($sg -eq '' -or $sg -eq '.' -or $sg -eq '..') { return '' } }\n  return "$($segs[$segs.Length - 2])/$($segs[$segs.Length - 1])"\n}\n`
     : "";
-  const walkSlugFilter = hasRepoSlug
-    ? `    if ($dir -match '[/\\\\](?:github\\.com|gitlab\\.com|bitbucket\\.org)[/\\\\]([^/\\\\]+)[/\\\\]([^/\\\\]+)(?:[/\\\\]|$)' -and -not ("$($Matches[1])/$($Matches[2])").Equals($targetSlug, [StringComparison]::OrdinalIgnoreCase)) { return }\n`
-    : "";
   const crossUserHelper = allowCrossUser
     ? [
         buildWindowsCrossUserGuardSnippet(),
@@ -200,7 +197,7 @@ ${targetSlugDecl}$repos = [ordered]@{}
 function Walk-Dir([string]$dir, [int]$depth) {
   $gitPath = Join-Path $dir '.git'
   if (Test-Path -LiteralPath $gitPath) {
-${walkSlugFilter}    $repos[$dir] = [int](Test-Path -LiteralPath $gitPath -PathType Leaf)
+    $repos[$dir] = [int](Test-Path -LiteralPath $gitPath -PathType Leaf)
     return
   }
   if ($depth -ge ${MAX_SCAN_DEPTH}) { return }

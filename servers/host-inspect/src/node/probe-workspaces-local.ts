@@ -79,10 +79,6 @@ function slugMismatches(actual: string | undefined, expected: string | undefined
 }
 
 async function readLocalOriginSlugFast(item: RepoLocation): Promise<string | undefined> {
-  const fromPath = deriveRepoSlugFromPath(item.path);
-  if (fromPath !== undefined) {
-    return fromPath;
-  }
   try {
     let gitDir = join(item.path, ".git");
     if (item.isWorktree) {
@@ -118,18 +114,18 @@ async function inspectLocalCrossUserRepo(
   options: LocalRepoInspectOptions,
 ): Promise<GitWorkspaceSummary | undefined> {
   const { exec, timeoutMs, dirtyPathLimit, repoSlug: filterSlug, trustedDefaults } = options;
-  if (slugMismatches(deriveRepoSlugFromPath(item.path), filterSlug)) {
-    return undefined;
-  }
   const safety = await checkLocalCrossUserRepoSafety(item.path);
   if (!safety.safe) {
+    if (slugMismatches(deriveRepoSlugFromPath(item.path), filterSlug)) {
+      return undefined;
+    }
     return makeSkippedSummary(item, UNSAFE_CROSS_USER_CONFIG_REASON);
   }
   const repoSlug = extractOriginSlugFromSanitizedConfig(
     safety.sanitizedConfig,
     safety.sanitizedWorktreeConfig,
   );
-  if (slugMismatches(repoSlug, filterSlug)) {
+  if (slugMismatches(repoSlug ?? deriveRepoSlugFromPath(item.path), filterSlug)) {
     return undefined;
   }
   const summary = await withPrivateCrossUserGitDir(
@@ -171,12 +167,16 @@ async function precheckLocalRepo(
   options: LocalRepoInspectOptions,
 ): Promise<PreStatusOutcome> {
   const { exec, timeoutMs, repoSlug: filterSlug } = options;
-  if (filterSlug !== undefined && slugMismatches(await readLocalOriginSlugFast(item), filterSlug)) {
-    return { kind: "skip" };
+  if (filterSlug !== undefined) {
+    const fastOriginSlug = await readLocalOriginSlugFast(item);
+    if (fastOriginSlug !== undefined && slugMismatches(fastOriginSlug, filterSlug)) {
+      return { kind: "skip" };
+    }
   }
   const cfgCheck = await checkLocalRepoConfig(item.path, exec, timeoutMs);
   if (cfgCheck.kind === "filter") {
-    return slugMismatches(cfgCheck.repoSlug, filterSlug)
+    const effectiveSlug = cfgCheck.repoSlug ?? deriveRepoSlugFromPath(item.path);
+    return slugMismatches(effectiveSlug, filterSlug)
       ? { kind: "skip" }
       : {
           kind: "summary",
@@ -184,12 +184,16 @@ async function precheckLocalRepo(
         };
   }
   if (cfgCheck.kind !== "ok") {
+    if (slugMismatches(deriveRepoSlugFromPath(item.path), filterSlug)) {
+      return { kind: "skip" };
+    }
     return {
       kind: "summary",
       summary: makeErrorSummary(item, `git config check failed: ${cfgCheck.detail}`),
     };
   }
-  return slugMismatches(cfgCheck.repoSlug, filterSlug)
+  const effectiveSlug = cfgCheck.repoSlug ?? deriveRepoSlugFromPath(item.path);
+  return slugMismatches(effectiveSlug, filterSlug)
     ? { kind: "skip" }
     : { kind: "proceed", repoSlug: cfgCheck.repoSlug };
 }
@@ -267,13 +271,7 @@ export async function probeLocalWorkspaces(
     }
   }
 
-  const discovered =
-    options.repoSlug === undefined
-      ? state.out
-      : state.out.filter(
-          (item) => !slugMismatches(deriveRepoSlugFromPath(item.path), options.repoSlug),
-        );
-  const repos = discovered.slice(0, maxRepos);
+  const repos = state.out.slice(0, maxRepos);
   const all: GitWorkspaceSummary[] = [];
   const perRepoTimeout = Math.min(4000, target.timeoutMs);
   const allowCrossUser = Boolean(target.allowCrossUserGitRepos);
@@ -307,6 +305,6 @@ export async function probeLocalWorkspaces(
   return finalizeWorkspaceResult(target, all, unavailableRoots, {
     includeClean: options.includeClean,
     durationMs: Date.now() - options.startedAt,
-    truncated: discovered.length > maxRepos,
+    truncated: state.out.length > maxRepos,
   });
 }

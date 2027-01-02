@@ -24,11 +24,17 @@ function buildPosixSlugFilterCheck(repoSlug: string | undefined): readonly strin
   if (repoSlug === undefined || repoSlug === "") {
     return [];
   }
-  const lower = repoSlug.toLowerCase();
+  const quotedLower = shellSingleQuote(repoSlug.toLowerCase());
   return [
+    'origin_slug=""',
     'if [ -n "$slug" ]; then',
     `  origin_slug="$(printf "%s\\n" "$slug" | LC_ALL=C awk '${POSIX_ORIGIN_TO_SLUG_AWK}')"`,
-    `  if [ -n "$origin_slug" ] && [ "$origin_slug" != ${shellSingleQuote(lower)} ]; then exit 0; fi`,
+    "fi",
+    'if [ -n "$origin_slug" ]; then',
+    `  if [ "$origin_slug" != ${quotedLower} ]; then exit 0; fi`,
+    "else",
+    '  d_lc="$(printf "%s" "$d" | tr \'[:upper:]\' \'[:lower:]\')"',
+    `  case "$d_lc" in */github.com/*/*|*/gitlab.com/*/*|*/bitbucket.org/*/*) case "$d_lc" in */github.com/${quotedLower}|*/github.com/${quotedLower}/*|*/gitlab.com/${quotedLower}|*/gitlab.com/${quotedLower}/*|*/bitbucket.org/${quotedLower}|*/bitbucket.org/${quotedLower}/*) ;; *) exit 0 ;; esac ;; esac`,
     "fi",
   ];
 }
@@ -165,14 +171,6 @@ function buildPosixWorkspaceScript(
       ]
     : [];
 
-  const walkSlugFilter =
-    repoSlug === undefined || repoSlug === ""
-      ? []
-      : [
-          `    d_lc="$(printf "%s" "$d" | tr '[:upper:]' '[:lower:]')"`,
-          `    case "$d_lc" in */github.com/*/*|*/gitlab.com/*/*|*/bitbucket.org/*/*) case "$d_lc" in */github.com/${repoSlug.toLowerCase()}|*/github.com/${repoSlug.toLowerCase()}/*|*/gitlab.com/${repoSlug.toLowerCase()}|*/gitlab.com/${repoSlug.toLowerCase()}/*|*/bitbucket.org/${repoSlug.toLowerCase()}|*/bitbucket.org/${repoSlug.toLowerCase()}/*) ;; *) return ;; esac ;; esac`,
-        ];
-
   return [
     ...trustedDefaultsSetup,
     'tmp="$(mktemp)"',
@@ -184,7 +182,6 @@ function buildPosixWorkspaceScript(
     '  local d="$1" depth="$2" child',
     '  [ "$count" -gt "$max_repos" ] && return',
     '  if [ -e "$d/.git" ]; then',
-    ...walkSlugFilter,
     '    case "$seen_list" in *"|$d|"*) return ;; esac',
     '    seen_list="$seen_list|$d|"',
     "    count=$((count + 1))",

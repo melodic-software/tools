@@ -196,12 +196,14 @@ describe("workspace --repo-slug pushdown and --skip-local CLI flag", () => {
       };
       writeFileSync(join(root, "empty.gitconfig"), "", "utf8");
       const targetRepo = join(root, "repos/github.com/acme/target-repo");
+      const transferredRepo = join(root, "repos/github.com/old-owner/target-repo");
       const otherRepo = join(root, "repos/github.com/acme/other-repo");
       const flatMatch = join(root, "worktrees/wt-match");
       const flatOther = join(root, "worktrees/wt-other");
 
       for (const [dir, url] of [
         [targetRepo, "https://github.com/acme/target-repo.git"],
+        [transferredRepo, "https://github.com/acme/target-repo.git"],
         [otherRepo, "https://github.com/acme/other-repo.git"],
         [flatMatch, "https://github.com/acme/target-repo.git"],
         [flatOther, "https://github.com/acme/unrelated-repo.git"],
@@ -244,11 +246,11 @@ describe("workspace --repo-slug pushdown and --skip-local CLI flag", () => {
       assert.equal(res.online, true);
       assert.deepEqual(
         res.workspaces.map((w) => w.path).sort((a, b) => a.localeCompare(b)),
-        [targetRepo, flatMatch].sort((a, b) => a.localeCompare(b)),
+        [targetRepo, transferredRepo, flatMatch].sort((a, b) => a.localeCompare(b)),
       );
       assert.deepEqual(
         statusCalls.sort((a, b) => a.localeCompare(b)),
-        [targetRepo, flatMatch].sort((a, b) => a.localeCompare(b)),
+        [targetRepo, transferredRepo, flatMatch].sort((a, b) => a.localeCompare(b)),
       );
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -307,15 +309,17 @@ describe("workspace --repo-slug pushdown and --skip-local CLI flag", () => {
         [join(root, "flat/https-match"), "https://github.com/acme/target-repo.git"],
         [join(root, "flat/ssh-match"), "git@github.com:acme/target-repo.git"],
         [join(root, "flat/mixed-case"), "https://github.com/Acme/Target-Repo/"],
+        [join(root, "flat/github.com/old-owner/demo"), "https://github.com/acme/target-repo.git"],
         [join(root, "flat/https-other"), "https://github.com/acme/other-repo.git"],
         [join(root, "flat/ssh-other"), "git@github.com:acme/other-repo.git"],
+        [join(root, "flat/github.com/acme/target-repo"), "https://github.com/acme/other-repo.git"],
       ] as const;
       for (const [dir, url] of fixtures) {
         execFileSync("git", ["init", "-q", "-b", "main", dir], { env });
         execFileSync("git", ["-C", dir, "remote", "add", "origin", url], { env });
       }
       const expectedPaths = fixtures
-        .slice(0, 3)
+        .slice(0, 4)
         .map(([dir]) => dir)
         .sort((a, b) => a.localeCompare(b));
       const localShExec: ExecPort = {
@@ -377,15 +381,17 @@ describe("workspace --repo-slug pushdown and --skip-local CLI flag", () => {
         [join(root, "flat/https-match"), "https://github.com/acme/target-repo.git"],
         [join(root, "flat/ssh-match"), "git@github.com:acme/target-repo.git"],
         [join(root, "flat/mixed-case"), "https://github.com/Acme/Target-Repo/"],
+        [join(root, "flat/github.com/old-owner/demo"), "https://github.com/acme/target-repo.git"],
         [join(root, "flat/https-other"), "https://github.com/acme/other-repo.git"],
         [join(root, "flat/ssh-other"), "git@github.com:acme/other-repo.git"],
+        [join(root, "flat/github.com/acme/target-repo"), "https://github.com/acme/other-repo.git"],
       ] as const;
       for (const [dir, url] of fixtures) {
         execFileSync("git", ["init", "-q", "-b", "main", dir], { env });
         execFileSync("git", ["-C", dir, "remote", "add", "origin", url], { env });
       }
       const expectedPaths = fixtures
-        .slice(0, 3)
+        .slice(0, 4)
         .map(([dir]) => dir)
         .sort((a, b) => a.localeCompare(b));
       const pwshExec: ExecPort = {

@@ -8,6 +8,7 @@ import {
   resolveDefaultCachePath,
   writeAtomicFile0600,
 } from "./etag-cache.ts";
+import { withLockDir } from "./lock-dir.ts";
 import { MS_PER_SECOND } from "./time-units.ts";
 
 export const BACKOFF_WINDOW_SCHEMA_VERSION = 1;
@@ -40,6 +41,7 @@ export interface RateLimitGatePort {
 
 export interface FileRateLimitGateOptions {
   readonly filePath?: string | undefined;
+  readonly lockPath?: string | undefined;
   readonly maxBackoffMs?: number | undefined;
 }
 
@@ -163,8 +165,40 @@ function parseBackoffWindow(raw: string): BackoffWindow | undefined {
   };
 }
 
+function computeMergedBackoff(
+  existing: BackoffWindow | undefined,
+  input: RecordBackoffInput,
+  candidateUntilMs: number,
+  nowMs: number,
+): { readonly changed: boolean; readonly window: BackoffWindow } {
+  const nextScope = existing === undefined ? input.scope : mergeScopes(existing.scope, input.scope);
+  if (
+    existing !== undefined &&
+    existing.untilMs >= candidateUntilMs &&
+    nextScope === existing.scope
+  ) {
+    return { changed: false, window: existing };
+  }
+  const nextUntilMs =
+    existing === undefined ? candidateUntilMs : Math.max(existing.untilMs, candidateUntilMs);
+  const trimmedReason = input.reason.trim() || "rate limit";
+  const nextReason =
+    existing !== undefined && existing.untilMs > candidateUntilMs ? existing.reason : trimmedReason;
+  return {
+    changed: true,
+    window: {
+      schemaVersion: BACKOFF_WINDOW_SCHEMA_VERSION,
+      scope: nextScope,
+      untilMs: nextUntilMs,
+      reason: nextReason,
+      recordedAtMs: nowMs,
+    },
+  };
+}
+
 export function createFileRateLimitGate(options: FileRateLimitGateOptions = {}): RateLimitGatePort {
   const filePath = options.filePath ?? resolveDefaultCachePath("backoff-window.json");
+  const lockPath = options.lockPath ?? `${filePath}.lock`;
   const maxBackoffMs = options.maxBackoffMs ?? DEFAULT_MAX_BACKOFF_MS;
   if (!Number.isFinite(maxBackoffMs) || maxBackoffMs <= 0) {
     throw new RangeError("maxBackoffMs must be a positive finite number.");
@@ -206,40 +240,24 @@ export function createFileRateLimitGate(options: FileRateLimitGateOptions = {}):
     },
 
     async recordBackoff(input, nowMs = Date.now()) {
-      const existing = await readUnscoped(nowMs);
-      const candidateUntilMs = clampUntilMs(input.untilMs, nowMs, maxBackoffMs);
-      if (candidateUntilMs === undefined) {
-        return existing;
-      }
-      const nextScope =
-        existing === undefined ? input.scope : mergeScopes(existing.scope, input.scope);
-      if (
-        existing !== undefined &&
-        existing.untilMs >= candidateUntilMs &&
-        nextScope === existing.scope
-      ) {
-        return existing;
-      }
-      const nextUntilMs =
-        existing === undefined ? candidateUntilMs : Math.max(existing.untilMs, candidateUntilMs);
-      const trimmedReason = input.reason.trim() || "rate limit";
-      const nextReason =
-        existing !== undefined && existing.untilMs > candidateUntilMs
-          ? existing.reason
-          : trimmedReason;
-      const next: BackoffWindow = {
-        schemaVersion: BACKOFF_WINDOW_SCHEMA_VERSION,
-        scope: nextScope,
-        untilMs: nextUntilMs,
-        reason: nextReason,
-        recordedAtMs: nowMs,
-      };
-      await writeAtomicFile0600(filePath, JSON.stringify(next));
-      return next;
+      return await withLockDir({ lockPath, pollIntervalMs: 10 }, async () => {
+        const existing = await readUnscoped(nowMs);
+        const candidateUntilMs = clampUntilMs(input.untilMs, nowMs, maxBackoffMs);
+        if (candidateUntilMs === undefined) {
+          return existing;
+        }
+        const merged = computeMergedBackoff(existing, input, candidateUntilMs, nowMs);
+        if (merged.changed) {
+          await writeAtomicFile0600(filePath, JSON.stringify(merged.window));
+        }
+        return merged.window;
+      });
     },
 
     async clear() {
-      await rm(filePath, { force: true });
+      await withLockDir({ lockPath, pollIntervalMs: 10 }, async () => {
+        await rm(filePath, { force: true });
+      });
     },
   };
 }
