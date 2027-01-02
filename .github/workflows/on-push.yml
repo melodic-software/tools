@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: measure-half
+  group: measure-half-2
   cancel-in-progress: true
 jobs:
   test:
