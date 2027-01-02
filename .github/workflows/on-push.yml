@@ -8,53 +8,6 @@ concurrency:
   group: measure-ring-gap
   cancel-in-progress: true
 jobs:
-  measure:
-    name: Measure (${{ matrix.state }})
-    if: ${{ vars.WORKFLOWS_DISABLED == 'never' }}
-    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_BUILD || 'ubuntu-24.04' }}
-    timeout-minutes: 20
-    env:
-      MEASURE: libraries/browser-fixtures/node/two-pictures.test.ts
-    strategy:
-      fail-fast: false
-      matrix:
-        state: [877211b85ef87cd82121531aa530fa3561bb07be, 53514a69bcc2b029bdadfb2a677cd0cd34b13db3]
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Take the measure out and go to the state
-        env:
-          STATE: ${{ matrix.state }}
-        run: |
-          cp "$MEASURE" "$RUNNER_TEMP/measure.ts"
-          git checkout -q "$STATE"
-          cp "$RUNNER_TEMP/measure.ts" "$MEASURE"
-      - name: Set up Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: package.json
-          cache: npm
-      - name: Install packages
-        run: npm ci --ignore-scripts
-      - name: Install the browser
-        run: npx playwright-core install --with-deps --no-shell chromium
-      - name: Measure
-        timeout-minutes: 12
-        env:
-          GAP_RATIOS: "1"
-          GAP_ZOOMS: "1"
-          GAP_ROWS: ${{ runner.temp }}/out
-        run: node --test --test-force-exit "$MEASURE"
-      - name: Keep the result
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: gap-${{ matrix.state }}
-          path: ${{ runner.temp }}/out
-          retention-days: 7
   test:
     name: Test Again (${{ matrix.turn }})
     if: ${{ vars.WORKFLOWS_DISABLED != 'true' }}
