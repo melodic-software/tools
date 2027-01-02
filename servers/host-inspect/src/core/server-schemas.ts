@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { ResolvedHostInspectConfig, TargetConfig } from "./config-types.ts";
+import { HostToolSchema } from "./host-tools-parse.ts";
 
 export const READ_ONLY_ANNOTATIONS = {
   readOnlyHint: true,
@@ -38,6 +39,26 @@ export const WORKSPACE_RESULTS_OUTPUT_SCHEMA = {
       target: z.string(),
       truncated: z.boolean().describe("True when discovery found more than maxRepos repositories."),
       partial: z.boolean().optional(),
+    }),
+  ),
+};
+
+export const HOST_TOOLS_RESULTS_OUTPUT_SCHEMA = {
+  configSource: z.string(),
+  results: z.array(
+    z.looseObject({
+      target: z.string(),
+      online: z.boolean(),
+      present: z
+        .boolean()
+        .optional()
+        .describe("Whether the manifest file exists. Omitted when the target could not be probed."),
+      schemaVersion: z.string().optional(),
+      tools: z.array(HostToolSchema),
+      error: z
+        .string()
+        .optional()
+        .describe("Why the target could not be probed, or why its manifest was rejected."),
     }),
   ),
 };
