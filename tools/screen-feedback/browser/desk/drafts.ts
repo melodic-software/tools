@@ -869,17 +869,18 @@ export function openDrafts(given: Given): OwnDrafts {
     },
     send: sendDraft,
     async sendAll(sendable) {
-      const all = (): readonly string[] => [...sendable(), ...unsaved.keys()];
       const closing = draft && close();
       const isOpen = draft !== undefined;
-      const ids = all();
+      const ids: readonly string[] = [...sendable(), ...unsaved.keys()];
+      const all = (): readonly string[] =>
+        [...sendable(), ...unsaved.keys()].filter((id) => ids.includes(id));
       wishesToSend.add(all);
       changed();
       try {
         await Promise.all([closing, isOpen || untilMaySend(ids)]);
         if (wishesToSend.has(all)) {
           const isOnlyHere = (id: string): boolean => unsaved.has(id) || draft?.item.id === id;
-          const closed = sendable().filter((id) => !isOnlyHere(id));
+          const closed = sendable().filter((id) => ids.includes(id) && !isOnlyHere(id));
           for (const one of closed) {
             sentFromHere.set(one, contentOf(kept(one)));
           }
