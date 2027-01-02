@@ -78,7 +78,11 @@ export async function onScreen(
     if (!browser) {
       browser =
         engine === "firefox"
-          ? launchSwept(firefox, { executablePath, firefoxUserPrefs }, untilTheEnd)
+          ? launchSwept(
+              (options) => firefox.launch(options),
+              { executablePath, firefoxUserPrefs },
+              untilTheEnd,
+            )
           : startLocalChromium({ args: [...(webGpu ? [offerWebGpu] : []), ...args] }, untilTheEnd);
     }
     const viewport = { width, height };
