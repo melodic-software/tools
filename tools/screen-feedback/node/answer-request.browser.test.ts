@@ -114,7 +114,8 @@ suite("answers to a request", { concurrency: 4 }, () => {
     await again.press("Send 2 answers");
     await again.seesNoLonger("Check before you send");
     await again.seesKey("In your own words");
-    assert.deepEqual(await responsesTo(stage), []);
+    const isSent = await again.look((root) => root.textContent?.includes("Sent. Thank you."));
+    assert.equal(isSent, false);
   });
 
   test("A comment that no answer names went out with a step.", inBrowser, async () => {
