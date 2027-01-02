@@ -905,7 +905,7 @@ export function openDrafts(given: Given): OwnDrafts {
     picturesIn,
     async sendAll(sendable, others) {
       const areIn = picturesIn();
-      if (areIn) {
+      if (areIn !== undefined) {
         await areIn;
       }
       const closing = draft && close();
