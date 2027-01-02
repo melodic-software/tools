@@ -3,6 +3,8 @@ import { test } from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
 
 import type { Attachment } from "../../core/files.ts";
+import { videoPlayer } from "../file-view/video-player.ts";
+import { type FakeElement, fakeElements } from "../surface/fixtures/fake-elements.ts";
 import { openFiles, takeFilesOn } from "./files.ts";
 
 const picture: Attachment = { type: "Image", id: "picture", format: "image/png", label: "a.png" };
@@ -75,4 +77,19 @@ test("a copied picture or file is pasted as a file", () => {
     const { taken, isStopped } = pasteOf(types);
     assert.deepEqual({ taken, isStopped }, { taken: ["image.png"], isStopped: true });
   }
+});
+
+test("A recording without a known length had a slider that led to the wrong place.", () => {
+  fakeElements();
+  const { node, show } = videoPlayer();
+  const [video] = (node as unknown as FakeElement).all("video");
+  const [slider] = (node as unknown as FakeElement).all("input");
+  const sliderFor = (duration: number) => {
+    Object.assign(video ?? {}, { duration, currentTime: 0 });
+    void show("recording.webm");
+    const { disabled, max } = slider as unknown as HTMLInputElement;
+    return { disabled, max };
+  };
+  assert.deepEqual(sliderFor(Number.POSITIVE_INFINITY), { disabled: true, max: "0" });
+  assert.deepEqual(sliderFor(12.5), { disabled: false, max: "12.5" });
 });
