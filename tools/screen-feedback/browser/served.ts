@@ -19,7 +19,7 @@ openFeedback({
   slices: slicesWithAgent,
   hasReplies: true,
   hasRepository: true,
-  sharesKeys: currentScript?.hasAttribute("data-shares-keys") ?? false,
+  sharesKeyboard: currentScript?.hasAttribute("data-shares-keyboard") ?? false,
   marksFrames: true,
   details: ["breadcrumbs", "browser"],
   files: {},
