@@ -1,6 +1,7 @@
 import {
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -49,11 +50,27 @@ export function writeLog(
   }
 }
 
+function refuseLink(path: string): void {
+  if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) {
+    throw new NotUsable(
+      `"${path}" is a link. The files of a log lie in its own folder. Nothing was read in.`,
+    );
+  }
+}
+
 export function filesOfLog(folder: string, events: readonly LogEvent[]) {
+  const files = join(folder, nameOfFiles);
+  refuseLink(files);
   return [...filesIn(events)].flatMap((id) => {
-    const own = join(folder, nameOfFiles, basename(folderOfFile(id)));
+    const own = join(files, basename(folderOfFile(id)));
+    refuseLink(own);
     const [name] = existsSync(own) ? readdirSync(own) : [];
-    return name === undefined ? [] : [{ id, name, path: join(own, name) }];
+    if (name === undefined) {
+      return [];
+    }
+    const path = join(own, name);
+    refuseLink(path);
+    return [{ id, name, path }];
   });
 }
 
