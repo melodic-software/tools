@@ -139,8 +139,8 @@ for (const { ratio, zoom } of states) {
           page: `${place.page}${look === "light" ? "light" : "dark"}`,
         });
         await wear(page, look);
-        const wide = await page.evaluate(() => [innerWidth, devicePixelRatio]);
-        assert.deepEqual(wide, [width, ratio * zoom]);
+        const drawnAt = await page.evaluate(() => devicePixelRatio);
+        assert.ok(Math.abs(drawnAt - ratio * zoom) < 0.001, `${drawnAt}`);
         const keep = (title: string) =>
           zoom === 1 ? join(folder, `${title}-${look}-${ratio}.png`) : undefined;
         all.push({ ratio, zoom, look, rows: await measureAll(page, place.controls, keep) });

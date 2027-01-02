@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        state: [a08dea3819b896f8220a586c3587248e13ef36e9]
+        state: [a08dea3819b896f8220a586c3587248e13ef36e9, ecf5977a09c9503c1889b9c2848509a4d7b32717]
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -53,3 +53,35 @@ jobs:
           name: gap-${{ matrix.state }}
           path: ${{ runner.temp }}/out
           retention-days: 7
+  prove:
+    name: Prove (${{ matrix.repair }})
+    if: ${{ vars.WORKFLOWS_DISABLED != 'true' }}
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_BUILD || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        repair: [with, without]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Go to the repaired state
+        run: git checkout -q ecf5977a09c9503c1889b9c2848509a4d7b32717
+      - name: Take the repair out
+        if: ${{ matrix.repair == 'without' }}
+        run: git checkout -q a08dea3819b896f8220a586c3587248e13ef36e9 -- libraries/design-system/browser/overlay/overlay.css
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+          cache: npm
+      - name: Install packages
+        run: npm ci --ignore-scripts
+      - name: Install the browser
+        run: npx playwright-core install --with-deps --no-shell chromium
+      - name: Run the tests of the ring
+        timeout-minutes: 6
+        run: node --test --test-force-exit --test-name-pattern="ring" libraries/design-system/browser/controls/controls.browser.test.ts libraries/tuning-panel/browser/ink.browser.test.ts libraries/message-composer/browser/message-composer.browser.test.ts
