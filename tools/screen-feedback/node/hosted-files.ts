@@ -9,7 +9,7 @@ const versionOf = ({ code }: Bundle): string =>
   createHash("sha256").update(code).digest("hex").slice(0, 12);
 
 export async function hostedFiles(name: string): Promise<ReadonlyMap<string, string>> {
-  const camera = await bundleWithLicenses("picture/page-picture.ts", { isModule: true });
+  const camera = await bundleWithLicenses("picture/screenshot.ts", { isModule: true });
   const picture = `${name}-picture-${versionOf(camera)}.js`;
   const reader = await bundleWithLicenses("files-of-page.ts", { isModule: true });
   const files = `${name}-files-${versionOf(reader)}.js`;
