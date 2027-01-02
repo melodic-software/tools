@@ -103,6 +103,36 @@ test("What was opened again on its way out closed as soon as it had arrived.", a
   }
 });
 
+test("Unsent words that came back by themselves left an empty reply open once they were sent.", async () => {
+  const stored = new Map<string, Comment | Reply>();
+  const isBack = Promise.withResolvers<void>();
+  let isAway = false;
+  const drafts = draftsOver(
+    {
+      async keep({ item }) {
+        await isBack.promise;
+        stored.set(item.id, item);
+      },
+      keepFile: async () => undefined,
+      send: async () => stored.clear(),
+    },
+    (one) => stored.get(one),
+    noPictures,
+    () => isAway,
+  );
+  drafts.begin({ item: reply(2, 1) });
+  drafts.write("Two beds wide");
+  const done = drafts.send();
+  await settled();
+  isAway = true;
+  drafts.bringBack();
+  assert.equal(drafts.now()?.item.id, id(2));
+  isAway = false;
+  isBack.resolve();
+  await done;
+  assert.equal(drafts.now(), undefined);
+});
+
 test("words that are deleted while they are saved do not come back", async () => {
   const stored = new Map<string, Comment | Reply>();
   const firstSave = Promise.withResolvers<void>();
