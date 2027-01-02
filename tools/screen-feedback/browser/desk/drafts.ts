@@ -868,12 +868,13 @@ export function openDrafts(given: Given): OwnDrafts {
       bringBack();
     },
     send: sendDraft,
-    async sendAll(sendable) {
+    async sendAll(sendable, others) {
       const closing = draft && close();
       const isOpen = draft !== undefined;
-      const ids: readonly string[] = [...sendable(), ...unsaved.keys()];
-      const all = (): readonly string[] =>
-        [...sendable(), ...unsaved.keys()].filter((id) => ids.includes(id));
+      const named = (): readonly string[] =>
+        others === "stay" ? sendable() : [...sendable(), ...unsaved.keys()];
+      const ids = named();
+      const all = (): readonly string[] => named().filter((id) => ids.includes(id));
       wishesToSend.add(all);
       changed();
       try {

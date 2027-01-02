@@ -80,12 +80,13 @@ export function endedRequests({
     );
     const isReady = (item: View["drafts"][number]): boolean =>
       view !== undefined && !whyNotSent(item, view.state, view.drafts);
-    return drafts.sendAll(() => [
+    const ready = (): readonly string[] => [
       id,
       ...(view?.drafts ?? [])
         .filter((one) => named.has(one.id) && isReady(one))
         .map((one) => one.id),
-    ]);
+    ];
+    return drafts.sendAll(ready, "stay");
   }
 
   function wordsAbout({ now }: Ended): string {

@@ -846,3 +846,16 @@ test("A comment that was begun after the press on Send went along with those bef
   await sending;
   assert.deepEqual(sent, [[id(1)]]);
 });
+
+test("An unrelated comment went along with an answer when the tool renewed itself meanwhile.", async () => {
+  const { session, kept } = storeOf();
+  const keep: typeof session.keep = () => new Promise(() => undefined);
+  const drafts = draftsOver({ ...session, keep }, kept);
+  drafts.begin({ item: comment(1, "") });
+  drafts.write("Not part of the answer");
+  void drafts.close();
+  await settled();
+  void drafts.sendAll(() => [id(9)], "stay");
+  assert.equal(drafts.isBeingSent(id(1)), false);
+  assert.deepEqual(drafts.leftBehind().toSend, [id(9)]);
+});
