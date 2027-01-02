@@ -32,8 +32,7 @@ try {
         '--no-first-run'
         '--disable-component-update'
         '--disable-background-networking'
-        '--mute-audio'
-        if ($Option) { $Option }
+        if ($Option) { $Option } else { '--mute-audio' }
         'about:blank'
     )
     Wait-End $browser

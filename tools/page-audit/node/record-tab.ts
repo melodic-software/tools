@@ -2,6 +2,8 @@ import { appendFile } from "node:fs/promises";
 
 import type { Page } from "playwright-core";
 
+import { waitForFullPicture } from "./wait-for-full-picture.ts";
+
 declare global {
   interface Window {
     saveRecordedChunk(chunk: string): Promise<void>;
@@ -17,19 +19,18 @@ const chunkMilliseconds = 1000;
 interface Recording {
   stop(): Promise<void>;
 }
-interface Wanted {
+interface Picture {
   readonly width: number;
   readonly height: number;
   readonly frameRate: number;
+}
+interface Wanted {
+  readonly stream: MediaStream;
   readonly videoBitsPerSecond: number;
   readonly chunkMilliseconds: number;
 }
 
-async function startInPage({
-  videoBitsPerSecond,
-  chunkMilliseconds: timeslice,
-  ...video
-}: Wanted): Promise<Recording> {
+async function captureTab(video: Picture): Promise<MediaStream> {
   if (!window.isSecureContext) {
     throw new Error("Browsers record only pages with https:// or on localhost.");
   }
@@ -37,9 +38,21 @@ async function startInPage({
     preferCurrentTab: true,
     selfBrowserSurface: "include",
     video,
-    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    audio: {
+      echoCancellation: false,
+      noiseSuppression: false,
+      autoGainControl: false,
+      suppressLocalAudioPlayback: true,
+    },
   };
-  const stream = await navigator.mediaDevices.getDisplayMedia(thisTab);
+  return navigator.mediaDevices.getDisplayMedia(thisTab);
+}
+
+function startRecorder({
+  stream,
+  videoBitsPerSecond,
+  chunkMilliseconds: timeslice,
+}: Wanted): Recording {
   const mimeType = ["mp4a.40.2", "opus"]
     .map((sound) => `video/mp4;codecs=avc1.640034,${sound}`)
     .find((type) => MediaRecorder.isTypeSupported(type));
@@ -76,10 +89,14 @@ export async function recordTab(page: Page, file: string, milliseconds: number):
   await page.exposeFunction("saveRecordedChunk", (chunk: string) =>
     appendFile(file, chunk, "base64"),
   );
-  const recording = await page.evaluateHandle(startInPage, {
+  const stream = await page.evaluateHandle(captureTab, {
     width,
     height,
     frameRate: framesPerSecond,
+  });
+  await page.evaluate(waitForFullPicture, { stream, width, height });
+  const recording = await page.evaluateHandle(startRecorder, {
+    stream,
     videoBitsPerSecond: Math.round((bitsPerSecondAt1080p * width * height) / dotsOf1080p),
     chunkMilliseconds,
   });

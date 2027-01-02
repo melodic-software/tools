@@ -27,7 +27,7 @@ export const open = (cleanUp: AsyncDisposableStack): Promise<Browser> =>
   startLocalChromium({}, cleanUp);
 
 export const openForTabCapture = (cleanUp: AsyncDisposableStack): Promise<Browser> =>
-  startLocalChromium({ args: [acceptTabCapture] }, cleanUp);
+  startLocalChromium({ args: [acceptTabCapture], ignoreDefaultArgs: ["--mute-audio"] }, cleanUp);
 
 export async function startLocalChromium(
   options: LaunchOptions,
