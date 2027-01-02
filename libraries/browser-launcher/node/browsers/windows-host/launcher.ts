@@ -13,6 +13,7 @@ import { pipeline } from "node:stream";
 import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import type { Command } from "../../browser-adapter.ts";
 import { blockedBySandbox, Failure, missingHere } from "../../command-error.ts";
 
 const askedEveryMilliseconds = 50;
@@ -23,7 +24,9 @@ const findScript = "find-program.ps1";
 const scriptsOfAll = [relayScript, findScript, "restore-shortcuts.ps1", "end-of-run.ps1"];
 
 export const convertPath = (direction: "-u" | "-w", file: string): string =>
-  execFileSync("wslpath", [direction, file], { encoding: "utf8" }).trim();
+  process.platform === "win32"
+    ? file
+    : execFileSync("wslpath", [direction, file], { encoding: "utf8" }).trim();
 
 export function addressOnWindows(address: string): string {
   const { protocol, search, hash } = new URL(address);
@@ -61,6 +64,8 @@ export interface Windows {
   /** Any folder of Windows. Its programs complain when they start in one of Linux. */
   readonly home: string;
   readonly temporaryFolder: string;
+  /** Where programs of Windows keep what stays on this computer, written as Windows does. */
+  readonly localFolder: string;
 }
 
 export function findWindows(): Windows {
@@ -68,12 +73,12 @@ export function findWindows(): Windows {
   const powershell = findProgram("pwsh.exe", "PowerShell 7 for Windows");
   const home = dirname(commandPrompt);
   try {
-    const temporary = execFileSync(commandPrompt, ["/d", "/c", "echo %TEMP%"], {
-      cwd: home,
-      encoding: "utf8",
-      stdio: "pipe",
-    });
-    return { powershell, home, temporaryFolder: convertPath("-u", temporary.trim()) };
+    const [temporary = "", localFolder = ""] = execFileSync(
+      commandPrompt,
+      ["/u", "/d", "/c", "echo %TEMP%&echo %LOCALAPPDATA%"],
+      { cwd: home, encoding: "utf16le", stdio: "pipe" },
+    ).split(/\r?\n/);
+    return { powershell, home, temporaryFolder: convertPath("-u", temporary), localFolder };
   } catch (error) {
     throw blockedBySandbox("Windows programs cannot run from this shell", (error as Error).message);
   }
@@ -118,12 +123,16 @@ interface Script {
   readonly given: readonly string[];
 }
 
-function startScript(
-  { powershell, home, folder }: Run,
-  { file, given }: Script,
-): ChildProcessWithoutNullStreams {
-  const words = ["-NoProfile", "-File", convertPath("-w", join(folder, file)), ...given];
-  return spawn(powershell, words, { cwd: home, detached: true });
+export const commandOf = ({ powershell, home, folder }: Run, { file, given }: Script): Command => ({
+  program: powershell,
+  given: ["-NoProfile", "-File", convertPath("-w", join(folder, file)), ...given],
+  cwd: home,
+});
+
+function startScript(run: Run, script: Script): ChildProcessWithoutNullStreams {
+  const { program, given, cwd } = commandOf(run, script);
+  const canStartDetached = process.platform !== "win32";
+  return spawn(program, given, { cwd, detached: canStartDetached, windowsHide: true });
 }
 
 /** The script on the Windows side that a browser lives and ends with. */
