@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { setImmediate } from "node:timers/promises";
+
+import { newRequest } from "#core/annotation.ts";
+import { changedRequest } from "#core/fixtures/changed-request.ts";
+import { at, id, page } from "#core/fixtures/conversation.ts";
+import type { LogEvent } from "#core/generated/feedback-log.ts";
+import { emptyState, merge } from "#core/log.ts";
+
+import type { PanelPart, View } from "../../slice.ts";
+import { fakeNodes } from "../../surface/fixtures/fake-nodes.ts";
+
+const look = [{ id: "look", text: "Look at the page." }];
+const requestedAs = (minute: number, name: string, steps: unknown = look): LogEvent => ({
+  type: "requested",
+  request: {
+    ...newRequest(page, changedRequest("choose", { id: name, steps }), at(minute)),
+    id: id(minute),
+  },
+});
+const viewAfter = (...events: LogEvent[]): View =>
+  ({
+    state: merge(emptyState, events),
+    draftResponses: [],
+    drafts: [],
+    comments: new Map(),
+    lastRead: {},
+  }) as unknown as View;
+type Slice = typeof import("./request.ts").request;
+function showing(request: Slice, own: Readonly<Record<string, unknown>>): (view: View) => void {
+  const nothing = (): undefined => undefined;
+  const desk = {
+    screen: { wear: nothing },
+    session: { keep: async () => undefined, drop: async () => undefined },
+    responses: { hold: nothing, release: nothing },
+    drafts: { now: nothing },
+    pageTrial: { show: nothing, putBack: nothing },
+    toolsToMarkWith: () => [],
+    hasReplies: true,
+    ...own,
+  };
+  const quiet = new Proxy(desk, {
+    get: (all, name) => (name in all ? Reflect.get(all, name) : nothing),
+  });
+  const parts = request(quiet as unknown as Parameters<Slice>[0]) as readonly PanelPart[];
+  return (view) => {
+    for (const part of parts) {
+      part.show(view);
+    }
+  };
+}
+
+test("A request that came while a comment was being kept was answered unseen.", async () => {
+  const { key } = fakeNodes(page);
+  const { request } = await import("./request.ts");
+  const kept = Promise.withResolvers<boolean>();
+  const sent: string[][] = [];
+  const show = showing(request, {
+    drafts: {
+      now: () => ({}),
+      add: () => kept.promise,
+      sendAll: async (ids: () => string[]) => void sent.push(ids()),
+    },
+  });
+  const first = requestedAs(1, "first");
+  show(viewAfter(first));
+  key("Send").dispatchEvent(new Event("click"));
+  show(viewAfter(first, requestedAs(2, "second")));
+  kept.resolve(true);
+  await setImmediate();
+  await setImmediate();
+  assert.deepEqual(sent, []);
+});

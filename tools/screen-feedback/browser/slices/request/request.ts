@@ -271,13 +271,17 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
     }
   };
 
-  const keepOpenComment = async (): Promise<void> => {
+  const keepOpenComment = async (): Promise<"same-step" | "other-step"> => {
+    const [answering, before] = [asked, drawn];
     if (drafts.now()) {
       await drafts.add();
     }
+    return asked === answering && drawn === before ? "same-step" : "other-step";
   };
   async function goOn(): Promise<void> {
-    await keepOpenComment();
+    if ((await keepOpenComment()) === "other-step") {
+      return;
+    }
     const missing = missingNow();
     if (missing) {
       demand(missing);
@@ -329,7 +333,9 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
     }
   }
   async function send(): Promise<void> {
-    await keepOpenComment();
+    if ((await keepOpenComment()) === "other-step") {
+      return;
+    }
     if (phaseNow() === "check" && goToGap()) {
       return;
     }
