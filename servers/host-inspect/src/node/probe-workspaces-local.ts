@@ -85,7 +85,7 @@ function slugMismatches(actual: string | undefined, expected: string | undefined
   );
 }
 
-const GIT_INCLUDE_SECTION_PATTERN = /^\s*\[\s*include(?:if\b|\s*["\]])/im;
+const GIT_INCLUDE_SECTION_PATTERN = /^[ \t]*\[[ \t]*include(?:if\b|[ \t]*["\]])/im;
 
 function hasGitIncludeDirective(configText: string | undefined): boolean {
   return configText !== undefined && GIT_INCLUDE_SECTION_PATTERN.test(configText);
@@ -162,10 +162,11 @@ async function readLocalOriginSlugFast(item: RepoLocation): Promise<string | und
     }
     return extractOriginSlugFromSanitizedConfig(mainConfig, worktreeConfig);
   }
-  const configText = await readBoundedRegularFile(
-    join(item.path, ".git", "config"),
-    MAX_CONFIG_BYTES,
-  );
+  const gitDir = join(item.path, ".git");
+  if ((await safeLstat(join(gitDir, "config.worktree"))) !== undefined) {
+    return undefined;
+  }
+  const configText = await readBoundedRegularFile(join(gitDir, "config"), MAX_CONFIG_BYTES);
   if (configText === undefined || hasGitIncludeDirective(configText)) {
     return undefined;
   }

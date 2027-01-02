@@ -198,6 +198,7 @@ describe("workspace --repo-slug pushdown and --skip-local CLI flag", () => {
       const targetRepo = join(root, "repos/github.com/acme/target-repo");
       const transferredRepo = join(root, "repos/github.com/old-owner/target-repo");
       const includedOriginRepo = join(root, "repos/github.com/old-owner/included-origin");
+      const worktreeConfigRepo = join(root, "repos/github.com/old-owner/worktree-config");
       const otherRepo = join(root, "repos/github.com/acme/other-repo");
       const flatMatch = join(root, "worktrees/wt-match");
       const flatOther = join(root, "worktrees/wt-other");
@@ -231,6 +232,36 @@ describe("workspace --repo-slug pushdown and --skip-local CLI flag", () => {
           "--add",
           "remote.origin.url",
           "https://github.com/old-owner/demo.git",
+        ],
+        { env },
+      );
+      execFileSync("git", ["init", "-q", "-b", "main", worktreeConfigRepo], { env });
+      execFileSync(
+        "git",
+        [
+          "-C",
+          worktreeConfigRepo,
+          "remote",
+          "add",
+          "origin",
+          "https://github.com/old-owner/demo.git",
+        ],
+        { env },
+      );
+      execFileSync(
+        "git",
+        ["-C", worktreeConfigRepo, "config", "extensions.worktreeConfig", "true"],
+        { env },
+      );
+      execFileSync(
+        "git",
+        [
+          "-C",
+          worktreeConfigRepo,
+          "config",
+          "--worktree",
+          "remote.origin.url",
+          "https://github.com/acme/target-repo.git",
         ],
         { env },
       );
@@ -269,14 +300,14 @@ describe("workspace --repo-slug pushdown and --skip-local CLI flag", () => {
       assert.equal(res.online, true);
       assert.deepEqual(
         res.workspaces.map((w) => w.path).sort((a, b) => a.localeCompare(b)),
-        [targetRepo, transferredRepo, includedOriginRepo, flatMatch].sort((a, b) =>
-          a.localeCompare(b),
+        [targetRepo, transferredRepo, includedOriginRepo, worktreeConfigRepo, flatMatch].sort(
+          (a, b) => a.localeCompare(b),
         ),
       );
       assert.deepEqual(
         statusCalls.sort((a, b) => a.localeCompare(b)),
-        [targetRepo, transferredRepo, includedOriginRepo, flatMatch].sort((a, b) =>
-          a.localeCompare(b),
+        [targetRepo, transferredRepo, includedOriginRepo, worktreeConfigRepo, flatMatch].sort(
+          (a, b) => a.localeCompare(b),
         ),
       );
     } finally {
