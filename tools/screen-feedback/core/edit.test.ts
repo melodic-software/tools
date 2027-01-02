@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { contentOf, whatIsNewer } from "./edit.ts";
-import { comment, snapshot, target, withdrawn } from "./fixtures/conversation.ts";
+import { comment, id, snapshot, target, withdrawn } from "./fixtures/conversation.ts";
 
 const [wider, narrower, higher] = ["Wider", "Narrower", "Higher"].map((words) => comment(1, words));
 assert.ok(wider && narrower && higher);
@@ -34,6 +34,9 @@ test("what a window only looked at changes nothing, also when it was deleted mea
 test("a mark, a choice and the words are content, and a time or no words at all are not", () => {
   const { body, ...rest } = wider;
   assert.notEqual(contentOf({ ...wider, target: [target(31)] }), contentOf(wider));
+  const shape = (...covers: [string, ...string[]]) =>
+    contentOf({ ...wider, target: [{ ...target(31), "sf:covers": covers }] });
+  assert.notEqual(shape(id(7), id(8)), shape(id(7)), "what lies under the mark");
   const choice = { type: "TextualBody", purpose: "classifying", value: "fix" } as const;
   assert.notEqual(contentOf({ ...wider, body: [...body, choice] }), contentOf(wider));
   assert.equal(contentOf({ ...wider, modified: withdrawn.modified }), contentOf(wider));
