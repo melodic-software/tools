@@ -390,8 +390,10 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
     const fresh = [...comments.values()].filter(
       ({ comment, page }) => !now.known.has(comment.id) && isHere(page),
     );
-    now.known = new Set(comments.keys());
     const before = now.kept.now();
+    const named = new Set(before.flatMap((one) => ("comments" in one && one.comments) || []));
+    const older = [...now.known].filter((id) => comments.has(id) || !named.has(id));
+    now.known = new Set([...older, ...comments.keys()]);
     const kept = withoutComments(before, (id) => !comments.has(id));
     const step = phaseNow() === "step" ? now.request.steps[stepNow()] : undefined;
     const marks = fresh.map(({ comment }) => ({ id: comment.id, isOnPage: hasMark(comment) }));
