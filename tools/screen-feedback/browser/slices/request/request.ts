@@ -317,12 +317,13 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
     if (!asked || !(isFinished || asked.kept.hasDraft())) {
       return true;
     }
-    const response = await asked.kept.finish(isFinished);
+    const answering = asked;
+    const response = await answering.kept.finish(isFinished);
     if (response === undefined) {
       return false;
     }
     try {
-      const answers = asked.kept.now();
+      const answers = answering.kept.now();
       const isGoingOut = ({ id }: View["drafts"][number]): boolean =>
         isFinished || commentsIn(answers).includes(id);
       const ready = (): readonly string[] => [
@@ -334,7 +335,9 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
       await drafts.sendAll(ready, isFinished ? undefined : "stay");
       return true;
     } catch (error) {
-      acts.tell(explain(error));
+      if (asked === answering) {
+        acts.tell(explain(error));
+      }
       return false;
     }
   }

@@ -169,6 +169,23 @@ test("A reply by the id of a request went to the same id of another agent.", () 
   );
 });
 
+test("An agent withdrew the request of another agent, and replied to it.", () => {
+  const events = [
+    requested(1, "cards-1", page, "Planner"),
+    sent(10, reply(3, 1), comment(21, "Wider")),
+    acknowledged(10, "Planner"),
+  ];
+  const as = (agent?: string) =>
+    forAgent({ events, numberedComments: numbered(21), places: {} }, () => undefined, agent);
+  for (const other of [as("Painter"), as()]) {
+    assert.equal(other.idOfOwnRequest("cards-1"), undefined);
+    assert.equal(other.idToReplyTo("cards-1"), undefined);
+    assert.equal(other.idToReplyTo("c1"), id(21), "a comment is for every agent");
+  }
+  assert.equal(as("Planner").idOfOwnRequest("cards-1"), id(1));
+  assert.equal(as("Planner").idOfOwnRequest("c1"), undefined);
+});
+
 test("a request is no comment", () => {
   const events = [asked, sent(10, reply(2, 1), comment(21, "Wider")), acknowledged(10)];
   const told = tell(...events);
@@ -304,6 +321,18 @@ test("of several marks the one that the person must be asked about is told", () 
     () => undefined,
   );
   assert.match(told.comment("c1")?.place ?? "", /^Its place is uncertain/);
+});
+
+test("what another agent has to read names that agent, and does not send this one to listen", () => {
+  const explained = (others: readonly string[]) =>
+    explain(new Refused("batch-of-another-agent", id(1), others), (one) => one).answer;
+  const { refused, next } = explained(["Planner"]);
+  assert.match(
+    String(refused),
+    /is for the agent "Planner", and only that agent can acknowledge it/,
+  );
+  assert.equal(next, undefined);
+  assert.match(String(explained([]).refused), /is for the agent without a name/);
 });
 
 test("a history with drafts names each comment that has them", () => {

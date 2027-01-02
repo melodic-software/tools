@@ -72,16 +72,21 @@ export function hearAdapter(): AdapterHere {
   const partWith = (kind: OfferedPart): OpenPart | undefined =>
     parts().find(({ adapter }) => adapter[kind] !== undefined);
 
-  function firstWith(find: (among: DrawnObjects) => Drawing) {
+  function firstWith(
+    question: Parameters<OpenPart["askUntilFaulty"]>[0],
+    find: (among: DrawnObjects) => Drawing,
+  ) {
     for (const { adapter, askUntilFaulty } of parts()) {
       const { objects } = adapter;
-      const drawn = askUntilFaulty("objects", () => objects && checkedDrawing(find(objects)));
+      const drawn = askUntilFaulty(question, () => objects && checkedDrawing(find(objects)));
       if (drawn) {
         return { objects, drawn };
       }
     }
     return undefined;
   }
+  const firstNamed = (wanted: Wanted) =>
+    firstWith(`getByName ${JSON.stringify(wanted)}`, (objects) => objects.getByName(...wanted));
   function listsOf(part: OpenPart): readonly ListOfPage[] {
     const lists = checkedLists(part.adapter.lists?.read() ?? []);
     const taken = lists.find(({ id }) => partOfList.has(id));
@@ -103,12 +108,12 @@ export function hearAdapter(): AdapterHere {
       }
     },
     objects: {
-      hitTest: (point) => firstWith((objects) => objects.hitTest(point))?.drawn,
-      getByName: (object) => firstWith((objects) => objects.getByName(...wantedBy(object)))?.drawn,
+      hitTest: (point) => firstWith("hitTest", (objects) => objects.hitTest(point))?.drawn,
+      getByName: (object) => firstNamed(wantedBy(object))?.drawn,
       async show(object) {
         const wanted = wantedBy(object);
         try {
-          await firstWith((objects) => objects.getByName(...wanted))?.objects?.show?.(...wanted);
+          await firstNamed(wanted)?.objects?.show?.(...wanted);
         } catch (error) {
           reportError(error);
         }

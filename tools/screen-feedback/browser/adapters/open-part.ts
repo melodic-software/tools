@@ -1,10 +1,10 @@
 import type { Adapter, Feedback } from "../adapter.ts";
 
-type AskedOften = "objects" | "values" | "lists";
+type AskedOften = "hitTest" | `getByName ${string}` | "values" | "lists";
 export interface OpenPart {
   readonly adapter: Adapter;
   attempt<Result>(act: () => Result): Result | undefined;
-  askUntilFaulty<Result>(kind: AskedOften, act: () => Result): Result | undefined;
+  askUntilFaulty<Result>(question: AskedOften, act: () => Result): Result | undefined;
   pause(): void;
   goOn(): void;
   tellReady(feedback: Feedback): void;
@@ -33,14 +33,14 @@ export function openPart(adapter: Adapter, changed: () => void): OpenPart {
   return {
     adapter,
     attempt,
-    askUntilFaulty(kind, act) {
-      if (faulty.has(kind)) {
+    askUntilFaulty(question, act) {
+      if (faulty.has(question)) {
         return undefined;
       }
       try {
         return act();
       } catch (error) {
-        faulty.add(kind);
+        faulty.add(question);
         reportError(error);
         return undefined;
       }

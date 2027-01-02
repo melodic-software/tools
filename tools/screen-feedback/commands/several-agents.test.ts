@@ -68,6 +68,9 @@ test("a program lists the open sessions, and watches one without taking it over"
     ],
   );
 
+  const { refused } = await run("withdraw", requests[0].id, "--agent", "Painter");
+  assert.match(refused, /^There is no request .* of yours/);
+
   const listening = start("listen", "--agent", "Planner 2");
   const heard = answerOf(listening);
   const watching = start("watch");

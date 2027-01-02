@@ -121,9 +121,9 @@ export const withdrawCommand: SliceCommand<WithdrawRequest> = {
   },
   async run({ request: key }, { agent, now, toolNow }) {
     const { tell } = await now();
-    const request = tell.request(key) ? tell.idOf(key) : undefined;
+    const request = tell.idOfOwnRequest(key);
     if (request === undefined) {
-      return refusal(`There is no request ${key}. Nothing was changed.`, ["comments"]);
+      return refusal(`There is no request ${key} of yours. Nothing was changed.`, ["comments"]);
     }
     await agent.withdraw(request);
     return done({ withdrawn: key, note: notes.withdrawn, ...toolNow() }, ...nextOf(tell));

@@ -73,8 +73,9 @@ export const waysIntoPage = `How the tool gets into a page:
       any form of JSON, and comes back unchanged:
           objects: {
             hitTest: ({ x, y }) => ({ name: "Hull", box, anchor: { at: [1, 0, 2] } }),
-            getByName: (name, { at }) =>
-              ({ name, box: { ...onScreen(at), width: 0, height: 0 }, isHidden: isOnFarSide(at) }),
+            // also asked for objects of other parts, and for those without an anchor
+            getByName: (name, anchor) => anchor &&
+              ({ name, box: { ...onScreen(anchor.at), width: 0, height: 0 }, isHidden: isOnFarSide(anchor.at) }),
             show: (name, { at }) => turnTo(at), // a promise that ends when the model stands still
           },
       A rectangle, an ellipse, an arrow and a free drawing ask for several points and follow them all.
