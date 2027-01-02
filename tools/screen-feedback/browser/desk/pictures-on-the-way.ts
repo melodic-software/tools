@@ -3,14 +3,13 @@ export function picturesOnTheWay() {
   return {
     isAny: (): boolean => coming !== undefined,
     areIn: async (): Promise<boolean> => (await coming) !== false,
-    add(areIn: Promise<boolean>): void {
-      const all = Promise.all([coming ?? true, areIn]).then((each) => each.every(Boolean));
-      coming = all;
-      void all.finally(() => {
-        if (coming === all) {
-          coming = undefined;
-        }
+    add(areIn: Promise<boolean>): Promise<boolean> {
+      const all = Promise.all([coming ?? true, areIn]).then((each) => {
+        coming = coming === all ? undefined : coming;
+        return each.every(Boolean);
       });
+      coming = all;
+      return all;
     },
   };
 }

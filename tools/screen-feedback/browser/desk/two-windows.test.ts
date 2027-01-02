@@ -39,7 +39,7 @@ interface LateWindow {
   readonly drafts: ReturnType<typeof openDrafts>;
   written(): readonly Written[];
   sent(): readonly Comment[];
-  sendAll(): Promise<void>;
+  sendAll(): Promise<readonly string[]>;
   readMail(): Promise<number>;
   leave(): void;
 }

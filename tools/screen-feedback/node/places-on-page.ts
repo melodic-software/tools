@@ -12,16 +12,19 @@ export interface PageFor {
   readonly canLookIn: boolean;
 }
 
-export function pageFor(
+export async function pageFor(
   { window, ordinary, urlNow }: SessionForCommand,
   wanted = urlNow(),
-): PageFor {
+): Promise<PageFor> {
   if (wanted === undefined) {
     throw new NoPage();
   }
   const canLookIn = wanted === window.url() || window.isAt(wanted);
-  const url = canLookIn ? (window.url() ?? wanted) : wanted;
-  return { url, canLookIn, isOpen: canLookIn || ordinary.isAt(wanted) };
+  if (canLookIn) {
+    return { url: window.url() ?? wanted, canLookIn, isOpen: true };
+  }
+  const url = ordinary.isAt(wanted) ? wanted : await window.addressFor(wanted);
+  return { url, canLookIn, isOpen: ordinary.isAt(url) };
 }
 
 export async function thingsOf(

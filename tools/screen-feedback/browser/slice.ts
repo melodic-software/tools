@@ -85,6 +85,7 @@ export interface Drafts {
   undo(): Promise<void>;
   canRedo(): boolean;
   redo(): Promise<void>;
+  forgetSteps(): void;
   clearMarks(): void;
   deleteMark(id: string, target: string): void;
   deleteDraft(id?: string): void;
@@ -93,15 +94,16 @@ export interface Drafts {
   revise(item: Comment | Reply): void;
   attach(id: string, file: UnstoredFile & { readonly type: string }): void;
   detach(id: string): void;
-  awaitPictures(areIn: Promise<boolean>): void;
+  awaitPictures(areIn: Promise<boolean>): Promise<boolean>;
   close(): Promise<boolean>;
   dismiss(): void;
   add(): Promise<boolean>;
   areKept(id?: string): Promise<boolean>;
   discard(id: string): Promise<void>;
   send(id?: string): Promise<string | undefined>;
-  sendAll(sendable: () => readonly string[], others?: "stay"): Promise<void>;
+  sendAll(sendable: () => readonly string[], others?: "stay"): Promise<readonly string[]>;
   latest<One extends Comment | Reply>(item: One): One;
+  onlyHere(): readonly (Comment | Reply)[];
 }
 interface ResponsesHere {
   hold(edit: Edit<Response>): void;

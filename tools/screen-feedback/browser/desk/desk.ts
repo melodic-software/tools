@@ -446,17 +446,21 @@ export function openDesk({
       drafts.begin({ item, ...(comment && placeOf(comment)) });
     },
     mark(made: FrameMark): void {
+      if ("isChange" in made.gesture) {
+        drafts.mark(made);
+        return;
+      }
       if (choosing) {
-        stopChoosing(made.box);
+        if (!("isOfSelection" in made.gesture)) {
+          stopChoosing(made.box);
+        }
         return;
       }
       drafts.mark(made);
-      if (!("isChange" in made.gesture)) {
-        showMarksOf(drafts.now()?.item.id);
-        editor.focus();
-        if (!(made.gesture.isJoining || settings().toolLock)) {
-          session.useTool(undefined);
-        }
+      showMarksOf(drafts.now()?.item.id);
+      editor.focus();
+      if (!(made.gesture.isJoining || settings().toolLock)) {
+        session.useTool(undefined);
       }
     },
     stopWaiting: (): void => stopChoosing(),

@@ -42,7 +42,11 @@ const sendAllKey: PanelSlice = ({ screen, drafts, explain, focusPanel, openThrea
   const openNext = quietButton({ words: "", name: "", class: "open-drafts" }, () => {
     const { item } = drafts.now() ?? {};
     const next = toSend[toSend.indexOf(item ? threadIdOf(item) : "") + 1] ?? toSend[0];
-    if (next !== undefined) {
+    const thread = threads.get(next ?? "");
+    const question = waiting.findLast((one) => threadIdOf(one.item) === next)?.item;
+    if (question && thread && isAboutRequest(thread)) {
+      drafts.begin({ item: question });
+    } else if (next !== undefined) {
       openThread(next);
     }
   });

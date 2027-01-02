@@ -252,6 +252,11 @@ export function forAgent(
         }
       );
     },
+    shownRequests: (key: string): string[] =>
+      requestsNow(state)
+        .filter(({ isReplaced, isWithdrawn }) => !(isReplaced || isWithdrawn))
+        .filter(({ request }) => request["sf:request"].id === key)
+        .map(({ request }) => request.id),
     unfinished: () => [
       ...[...known.values()].filter(isUnfinished).filter(isReadByAgent).map(tellShortly),
       ...requestsOldestFirst(state).filter(isOwn).flatMap(openQuestionIn),

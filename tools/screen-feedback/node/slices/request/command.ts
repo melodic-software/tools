@@ -49,7 +49,7 @@ async function show(
   { request, page: wanted }: ShowRequest,
   session: SessionForCommand,
 ): Promise<Response> {
-  const { url, canLookIn, isOpen } = pageFor(session, wanted);
+  const { url, canLookIn, isOpen } = await pageFor(session, wanted);
   const page = withoutSecrets(url);
   await session.agent.request(page, request);
   const pointing = placesNow(request.steps);
@@ -121,11 +121,15 @@ export const withdrawCommand: SliceCommand<WithdrawRequest> = {
   },
   async run({ request: key }, { agent, now, toolNow }) {
     const { tell } = await now();
-    const request = tell.request(key) ? tell.idOf(key) : undefined;
-    if (request === undefined) {
-      return refusal(`There is no request ${key}. Nothing was changed.`, ["comments"]);
+    const shown = tell.shownRequests(key);
+    if (shown.length === 0) {
+      return refusal(`There is no request ${key} that is shown. Nothing was changed.`, [
+        "comments",
+      ]);
     }
-    await agent.withdraw(request);
+    for (const request of shown) {
+      await agent.withdraw(request);
+    }
     return done({ withdrawn: key, note: notes.withdrawn, ...toolNow() }, ...nextOf(tell));
   },
 };

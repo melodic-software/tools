@@ -13,7 +13,7 @@ import {
   withoutMark,
   withoutMarks,
 } from "../../core/compose.ts";
-import type { FrameMark, MovedMark, Where, WriteCalls } from "../../core/contracts.ts";
+import type { FrameMark, Where } from "../../core/contracts.ts";
 import { withDetailsBefore, withSameLeftOut } from "../../core/details.ts";
 import { contentOf, type Edit } from "../../core/edit.ts";
 import {
@@ -30,41 +30,20 @@ import type { Comment, Reply, Snapshot } from "../../core/generated/feedback-log
 import { threadIdOf } from "../../core/log.ts";
 import { Refused } from "../../core/refused.ts";
 import { textOf, withText } from "../../core/text.ts";
-import type { DocumentSession, LeftBehind, UnstoredFile } from "../../core/wire.ts";
-import type { Connection, Draft, Drafts } from "../slice.ts";
+import type { LeftBehind, UnstoredFile } from "../../core/wire.ts";
+import type { Draft } from "../slice.ts";
 import { word } from "../strings.ts";
+import type { DraftsGiven, OwnDrafts } from "./own-drafts.ts";
 import type { Pictures } from "./pictures.ts";
 import { picturesOnTheWay } from "./pictures-on-the-way.ts";
 import { storedContents } from "./stored-contents.ts";
 import { asLeftNow, redoOf, type Step, sinceSent, type Turn, turned, undoOf } from "./undo-step.ts";
 import { isRefused, readable, reasonIn } from "./unreadable-file.ts";
 
-interface Given {
-  readonly session: Pick<DocumentSession, keyof WriteCalls>;
-  readonly pictures: Pictures;
-  readonly kept: (id: string) => Comment | Reply | undefined;
-  readonly sent: (item: Comment | Reply) => Comment | Reply | undefined;
-  readonly connection: () => Connection;
-  readonly explain: (error: unknown) => string;
-  readonly changed: () => void;
-}
-interface OwnDrafts extends Drafts {
-  areAtRisk(): boolean;
-  mark(made: FrameMark): void;
-  moved(moved: MovedMark): boolean;
-  isWanted(item: Comment | Reply): boolean;
-  adopt(left: Omit<LeftBehind, "writing">): void;
-  pending(id: string): Promise<Blob> | undefined;
-  resume(writing: Edit): Comment | Reply | undefined;
-  follow(): void;
-  bringBack(): void;
-  leftBehind(): LeftBehind;
-}
-
 type Wish = () => readonly string[];
 const patienceWhenSent = 4000;
 
-export function openDrafts(given: Given): OwnDrafts {
+export function openDrafts(given: DraftsGiven): OwnDrafts {
   const { session, pictures, kept, sent, connection, explain, changed } = given;
   const isDisconnected = (): boolean => connection() !== "connected";
   const unsaved = new Map<string, Comment | Reply>();
@@ -747,7 +726,7 @@ export function openDrafts(given: Given): OwnDrafts {
   }
   function deleteDraft(item: Comment | Reply): void {
     deleted.add(item.id);
-    void (draft?.item.id === item.id ? close() : leave({ item }));
+    void (draft?.item.id === item.id ? closeNow() : leave({ item }));
   }
   function handOver(): LeftBehind {
     const isOpen = (id: string): boolean => draft?.item.id === id;
@@ -836,6 +815,11 @@ export function openDrafts(given: Given): OwnDrafts {
       steps = steps.filter((one) => one !== step);
       undone = [...undone, asLeftNow(step, current(step.item.id))];
       await turn(step, undoOf(step));
+    },
+    forgetSteps() {
+      steps = [];
+      undone = [];
+      changed();
     },
     canRedo: () => stepToRedo() !== undefined,
     async redo() {
@@ -960,13 +944,19 @@ export function openDrafts(given: Given): OwnDrafts {
             }
             throw error;
           });
+          return closed;
         }
+        return [];
       } finally {
         wishesToSend.delete(all);
         changed();
       }
     },
     latest: <One extends Comment | Reply>(item: One) => (unsaved.get(item.id) as One) ?? item,
+    onlyHere: () => [
+      ...unsaved.values(),
+      ...(draft && isWanted(draft.item) && isChanged(draft.item) ? [draft.item] : []),
+    ],
     adopt(left) {
       for (const [id, file] of left.unstored) {
         unstored.set(id, file);

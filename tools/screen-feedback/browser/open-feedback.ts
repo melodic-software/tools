@@ -263,6 +263,7 @@ function stand(ways: Ways, before: LeftBehind | undefined, over: AbortController
   }
   let known: Known | undefined;
   let view: View | undefined;
+  let lastTool: string | undefined;
   let places: Places = {};
   let frames: FramesAround | undefined;
   let zoom: number | undefined;
@@ -359,7 +360,8 @@ function stand(ways: Ways, before: LeftBehind | undefined, over: AbortController
     adapter.pause(isPaused);
     holdMotion(isPaused, isFirst);
     dress();
-    pointing.show(view);
+    pointing.show(view, active !== lastTool && desk?.drafts.waitsFor() !== "area");
+    lastTool = active;
     marks.node.classList.toggle("marking", view.tool !== undefined);
     desk?.show(view);
     if (desk && active !== undefined && !isUsable(view.settings.now, active)) {

@@ -148,6 +148,9 @@ test("a mark on a video stops it, and belongs to its time", inBrowser, async () 
   });
   const isStopped = (): Promise<boolean> => video.evaluate((one: HTMLVideoElement) => one.paused);
   await person.press("Point");
+  await video.evaluate((one: HTMLVideoElement) => one.play().catch(() => undefined));
+  await valueAtLast(isStopped, true);
+  assert.equal(await isStopped(), true, "a page that starts it again does not run it");
   const { x = 0, y = 0 } = (await video.boundingBox()) ?? {};
   await person.mark(x + 160, y + 90);
   assert.equal(await isStopped(), true);

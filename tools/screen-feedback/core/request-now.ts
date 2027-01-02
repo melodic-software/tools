@@ -70,9 +70,16 @@ const pagesOf = ({ request, page }: RequestNow): string[] => [
 const requestsOn = (state: Pick<State, "threads">, page: string): RequestNow[] =>
   requestsNow(state).filter((one) => pagesOf(one).includes(pageAt(page)));
 const isOver = ({ isReplaced, isWithdrawn }: RequestNow): boolean => isReplaced || isWithdrawn;
-export function requestsOpenOn(state: Pick<State, "threads">, page: string): RequestNow[] {
+export function requestsOpenOn(
+  state: Pick<State, "threads">,
+  page: string,
+  isPutAway: (one: RequestNow) => boolean = () => false,
+): RequestNow[] {
   const open = requestsOn(state, page).filter((one) => !isOver(one));
-  const newest = new Map(open.map((one) => [one.agent, one]));
+  const { away = [], here = [] } = Object.groupBy(open, (one) =>
+    isPutAway(one) ? "away" : "here",
+  );
+  const newest = new Map([...away, ...here].map((one) => [one.agent, one]));
   return open.filter((one) => newest.get(one.agent) === one);
 }
 export const requestOn = (

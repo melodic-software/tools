@@ -53,6 +53,42 @@ suite("a request with the keyboard alone", { concurrency: 3 }, () => {
     assert.equal((await responsesTo(stage)).length, 1);
   });
 
+  test("The lowest number could not be chosen without a detour.", inBrowser, async () => {
+    for (const way of ["key", "press"]) {
+      await using cleanUp = new AsyncDisposableStack();
+      const number = {
+        id: "much",
+        question: "How much?",
+        kind: "number",
+        min: 0,
+        max: 10,
+        step: 1,
+      };
+      const stage = await asked(cleanUp, "choose", {
+        steps: [{ id: "much", questions: [number] }],
+      });
+      const { person, page } = stage;
+      if (way === "key") {
+        await person.look((root) =>
+          root.querySelector<HTMLElement>(".slide [role='slider']")?.focus(),
+        );
+        await page.keyboard.press("Home");
+      } else {
+        const start = await person.look((root) => {
+          const { x, y, height } = root
+            .querySelector(".slide .slider-run")
+            ?.getBoundingClientRect() ?? { x: 0, y: 0, height: 0 };
+          return { x, y: y + height / 2 };
+        });
+        await page.mouse.click(start.x, start.y);
+      }
+      await person.press("Send");
+      await person.sees("Sent. Thank you.");
+      const [heard] = (await responsesTo(stage)) as { answers: unknown }[];
+      assert.deepEqual(heard?.answers, [{ question: "much", answer: 0 }], way);
+    }
+  });
+
   test("no help stands over the choices of a request that comes later", inBrowser, async () => {
     await using cleanUp = new AsyncDisposableStack();
     const { person, page, ask } = await asked(cleanUp, "approve", atRow);

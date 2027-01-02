@@ -183,6 +183,10 @@ export function intake(given: Intake, { attach, parted }: Pictures): Delivery {
     outlivesPage: (one) => fits(bodyOf(isSmall(one) ? firstPart(one) : wordsIn(one))),
     async send(one, isLeaving) {
       const { item } = one;
+      if (isWithdrawn(item)) {
+        parted.delete(one.id);
+        return sendText(one, 0);
+      }
       const hasPictures = picturesOf(item).length > 0;
       if (isLeaving && (hasPictures || !isSmall(one))) {
         parted.add(one.id);
@@ -276,6 +280,9 @@ function tellResponse(item: SentResponse, request: string, notes: readonly strin
   return { message: [JSON.stringify({ request, ...said }), context.join("\n")].join("\n\n") };
 }
 function tellWords(item: Comment | Reply, about: string, notes: readonly string[]) {
+  if (isWithdrawn(item)) {
+    return { message: [nameOfWords(item, about), ...changeOf(item)].join("\n") };
+  }
   const suggestedEdits = suggestedEditsOf(item).map(({ from, to }) =>
     to === ""
       ? `Suggested edit: remove ${quoted(from)}`
@@ -303,13 +310,23 @@ const settingInText = (setting: string | number | boolean): string =>
 const noCallouts: ReadonlyMap<string, string> = new Map();
 const shortId = (id: string): string => id.slice(-12);
 
+const isWithdrawn = (item: Item): boolean => item["sf:status"] === "withdrawn";
+function nameOfWords(item: Comment | Reply, name: string): string {
+  if (item.motivation !== "replying") {
+    return `Comment ${name}`;
+  }
+  const step = item["sf:step"];
+  return step === undefined
+    ? `Reply ${shortId(item.id)} to comment ${name}`
+    : `Question ${shortId(item.id)} about step "${step}" of request ${name}`;
+}
 const nameOf = (item: Item): string =>
   item.motivation === "replying"
     ? `reply ${shortId(item.id)}`
     : `comment ${shortId(threadIdOf(item))}`;
 
 function changeOf(item: Item): string[] {
-  if (item["sf:status"] === "withdrawn") {
+  if (isWithdrawn(item)) {
     return ["The person has withdrawn this."];
   }
   return item.modified === undefined
@@ -317,19 +334,15 @@ function changeOf(item: Item): string[] {
     : ["This replaces what was sent before under the same name."];
 }
 function contextOf(item: Comment | Reply, name: string): string[] {
-  const change = changeOf(item);
+  const first = [nameOfWords(item, name), ...changeOf(item)];
   if (item.motivation === "replying") {
-    const step = item["sf:step"];
-    return step === undefined
-      ? [`Reply ${shortId(item.id)} to comment ${name}`, ...change]
-      : [`Question ${shortId(item.id)} about step "${step}" of request ${name}`, ...change];
+    return first;
   }
   const { version, scroll } = snapshotOf(item) ?? {};
   const { browser, pageState } = detailsOf(item);
   const kind = kindOf(item);
   return [
-    `Comment ${name}`,
-    ...change,
+    ...first,
     ...(kind === undefined ? [] : [`Kind: ${kind}`]),
     `About: ${aboutOf(item, noCallouts)}`,
     ...(version === undefined ? [] : [`Version: ${version}`]),

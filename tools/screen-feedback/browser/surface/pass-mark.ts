@@ -4,6 +4,7 @@ import type { DocumentSession } from "../../core/wire.ts";
 import { lookAt, whereIs } from "./look-at.ts";
 import type { Finder } from "./resolve.ts";
 
+export type GestureHere = Gesture | { readonly isJoining: false; readonly isOfSelection: true };
 interface Given {
   readonly host: HTMLElement;
   readonly finder: Finder;
@@ -13,7 +14,7 @@ interface Given {
 export function passMark(
   { host, finder, session }: Given,
   mark: Mark,
-  gesture: Gesture,
+  gesture: GestureHere,
   known?: Where,
 ): boolean {
   const { target, about } = mark;

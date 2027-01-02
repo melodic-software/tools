@@ -45,3 +45,27 @@ test("Two quick presses made two comments of one reply that had lost its thread.
   await setImmediate();
   assert.equal(begun.length, 1);
 });
+
+test("The key of the drafts did nothing at a question about a request.", () => {
+  fakeElements();
+  const begun: Draft[] = [];
+  const desk = {
+    screen: { wear: () => undefined },
+    openThread: () => undefined,
+    drafts: {
+      now: () => undefined,
+      begin: (draft: Draft) => void begun.push(draft),
+      isBeingSent: () => false,
+    },
+  } as unknown as Desk;
+  const parts = (send(desk) as readonly Contribution[]).filter((one) => "node" in one);
+  const threads = new Map([[id(2), { request: {}, isWithdrawn: false, messages: [] }]]);
+  const view = { state: { threads, batches: new Map() }, drafts: [reply] };
+  for (const part of parts) {
+    part.show(view as unknown as View);
+  }
+  const [, row] = parts.map(({ node }) => node as unknown as FakeElement);
+  const [open = assert.fail("There is no key.")] = row?.all("button") ?? [];
+  open.click();
+  assert.deepEqual(begun, [{ item: reply }]);
+});

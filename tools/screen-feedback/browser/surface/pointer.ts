@@ -20,7 +20,7 @@ import { stopDefault } from "../passive-events.ts";
 import { rowsOfTools } from "../rows-for.ts";
 import type { Tool, View } from "../slice.ts";
 import { line } from "./line.ts";
-import { passMark } from "./pass-mark.ts";
+import { type GestureHere, passMark } from "./pass-mark.ts";
 import type { Finder } from "./resolve.ts";
 import { thingAt } from "./things.ts";
 import { thingDrawnAt, withThing, withThingAt, withThings } from "./things-drawn.ts";
@@ -174,8 +174,8 @@ export function openPointer({
       thing.pause();
     }
   }
-  function pass(mark: Mark | undefined, isJoining: boolean, known?: Where): string | undefined {
-    if (mark && passMark({ host, finder, session }, mark, { isJoining }, known)) {
+  function pass(mark: Mark | undefined, gesture: GestureHere, known?: Where): string | undefined {
+    if (mark && passMark({ host, finder, session }, mark, gesture, known)) {
       rest();
       return mark.target.id;
     }
@@ -196,7 +196,7 @@ export function openPointer({
     const mark = plain && onObjects(plain, done, first);
     const marked = pass(
       said ? { target: said.target } : mark && own.withCovered(mark, done),
-      isJoining,
+      { isJoining },
       said?.where,
     );
     if (used.takesTool) {
@@ -328,7 +328,7 @@ export function openPointer({
     const middle = inWindow({ x: x + width / 2, y: y + height / 2 });
     const around = thingAt(middle, host);
     const mark = around && tools[0]?.mark([middle], around, host);
-    pass(mark && withThing(mark, on), false);
+    pass(mark && withThing(mark, on), { isJoining: false });
   }
 
   function takeWhileMarking(event: Event): void {
@@ -377,7 +377,7 @@ export function openPointer({
   return {
     nodes: [aim.node, drawing.node, cross],
     startComment,
-    show({ tool: active }: Pick<View, "tool">): void {
+    show({ tool: active }: Pick<View, "tool">, isTakenUp = false): void {
       const next = tools.find(({ name }) => name === active);
       if (next === tool) {
         return;
@@ -387,7 +387,9 @@ export function openPointer({
       document.adoptedStyleSheets = tool ? [...others, sheet] : others;
       endStroke();
       rest();
-      pass(tool?.begin?.(), false);
+      if (isTakenUp) {
+        pass(tool?.begin?.(), { isJoining: false, isOfSelection: true });
+      }
     },
     takes: (event: Event): boolean =>
       tool !== undefined &&
