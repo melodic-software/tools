@@ -5,7 +5,7 @@ readonly ROUND_LIMIT_SECONDS=300
 folder=$(mktemp -d "${TMPDIR:-/tmp}/rounds-XXXXXX")
 bad=0
 run_one() {
-  timeout "$ROUND_LIMIT_SECONDS" node --test --test-timeout=60000 --test-name-pattern="in every window|same moment|site is cleared|after clearing" "node/persistent-profile/persistent-profile.$kind.ts" >"$folder/$1" 2>&1
+  REACH_STAGES=$folder/$1.stages timeout "$ROUND_LIMIT_SECONDS" node --test --test-timeout=60000 --test-name-pattern="in every window|same moment|site is cleared|after clearing" "node/persistent-profile/persistent-profile.$kind.ts" >"$folder/$1" 2>&1
 }
 for one in 1 2 3 4 5 6 7 8; do
   copies=()
@@ -23,6 +23,7 @@ for one in 1 2 3 4 5 6 7 8; do
     else
       bad=$((bad + 1))
       cat "$folder/$name"
+      sed 's/^/STAGE /' "$folder/$name.stages"
     fi
   done
 done

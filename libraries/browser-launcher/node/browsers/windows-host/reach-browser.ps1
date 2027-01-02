@@ -17,6 +17,14 @@ $allWords = "--user-data-dir=`"$Folder`" --remote-debugging-port=0 $Words"
 $portFile = Join-Path $Folder 'DevToolsActivePort'
 $lockFile = Join-Path $Folder 'lockfile'
 
+function Write-Stage {
+    param([string]$Name)
+    if (-not $env:REACH_STAGES) { return }
+    $line = "$([DateTime]::UtcNow.ToString('HH:mm:ss.fff')) $PID $(Split-Path (Split-Path $Folder) -Leaf) $Name`n"
+    for ($try = 0; $try -lt 20; $try++) {
+        try { [IO.File]::AppendAllText($env:REACH_STAGES, $line); return } catch { Start-Sleep -Milliseconds 5 }
+    }
+}
 . (Join-Path $PSScriptRoot 'find-program.ps1')
 . (Join-Path $PSScriptRoot 'end-of-run.ps1')
 if ($Desktop) { Add-Type -Path (Join-Path $PSScriptRoot 'hidden-desktop.cs') }
@@ -68,10 +76,12 @@ try {
             $started = Open-Browser
             $startedAt = $started.StartTime
             $takenBy = $null
+            Write-Stage "started $($started.Id) last pages $hasLastPages"
         }
         $hasHandedOver = $started.HasExited
         $isOwnPort = (Get-Item $portFile -ErrorAction Ignore).LastWriteTime -gt $startedAt
         if ($hasLastPages -and $isOwnPort -and -not $hasHandedOver) {
+            Write-Stage "kills $($started.Id)"
             $started.Kill($true)
             $started.WaitForExit()
             $started = $null
@@ -83,12 +93,13 @@ try {
                 [Console]::Error.WriteLine("$Title ended with the code $($started.ExitCode) before its window opened.")
                 exit [int]($started.ExitCode -eq $profileInUse)
             }
-            if (-not $takenBy) { $takenBy = Find-BrowserBefore $startedAt }
+            if (-not $takenBy) { $takenBy = Find-BrowserBefore $startedAt; Write-Stage "handed over, code $($started.ExitCode), to [$($takenBy.Id)]" }
             if (-not $takenBy -or $takenBy.HasExited) { $started = $null }
         }
         Start-Sleep -Milliseconds $askedEveryMilliseconds
     }
 
+    Write-Stage "connected, own process $($started.Id), handed over $hasHandedOver"
     $lines = [IO.StreamReader]::new([Console]::OpenStandardInput())
     $output = [Console]::OpenStandardOutput()
     $buffer = [ArraySegment[byte]][byte[]]::new(1MB)
@@ -112,5 +123,6 @@ try {
     }
     [void]$socket.CloseOutputAsync('NormalClosure', '', $whole).Wait($closingLimit)
 } finally {
+    Write-Stage "ends $($Error[0])"
     Remove-RunFolder
 }
