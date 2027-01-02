@@ -35,11 +35,9 @@ test("An address without a host kept what its query said.", () => {
   ]);
 });
 
-test("A very long message without a pause took the tool many seconds.", () => {
-  const begun = performance.now();
+test("A very long message without a pause took the tool many seconds.", { timeout: 2_000 }, () => {
   assert.equal(messageWithoutContent("ab ".repeat(1_000_000)).length, 300);
   assert.ok(messageWithoutContent("x".repeat(1_000_000)).length <= 300);
-  assert.ok(performance.now() - begun < 2_000);
 });
 
 test("the message of an error keeps what tells the cause", () => {

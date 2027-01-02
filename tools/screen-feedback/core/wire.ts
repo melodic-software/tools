@@ -106,7 +106,7 @@ export interface UnstoredFile {
 export type Described = readonly (Selectors | null)[];
 
 export interface LeftBehind {
-  readonly unsaved: readonly Edit[];
+  readonly unsaved?: readonly Edit[];
   readonly responses?: readonly Edit<Response>[];
   readonly writing?: Edit;
   readonly unstored: ReadonlyMap<string, UnstoredFile>;
