@@ -17,7 +17,7 @@ jobs:
       fail-fast: false
       max-parallel: 10
       matrix:
-        target: [fff3c8341c7714f90e8d9d3c0c565277073a1af6]
+        target: [74d094d9059458be8323608bc8fd31797dfe3f35]
         part:
           - windows
           - phone
