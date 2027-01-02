@@ -53,8 +53,8 @@ jobs:
           name: gap-${{ matrix.state }}
           path: ${{ runner.temp }}/out
           retention-days: 7
-  prove:
-    name: Prove (${{ matrix.repair }})
+  check-repair:
+    name: Check Repair (${{ matrix.repair }})
     if: ${{ vars.WORKFLOWS_DISABLED != 'true' }}
     runs-on: ${{ vars.RUNNER_ROLE_HOSTED_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: 15
