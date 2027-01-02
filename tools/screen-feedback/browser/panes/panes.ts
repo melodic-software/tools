@@ -162,7 +162,8 @@ function openEdge(around: () => readonly [Pane, Pane] | undefined, way: () => Wa
     title: word("panes.edge"),
     onkeydown(event: KeyboardEvent) {
       const by = steps[event.key];
-      if (by !== undefined) {
+      const isWithOthers = event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
+      if (by !== undefined && !isWithOthers) {
         event.preventDefault();
         event.stopPropagation();
         pullFromHere()(by);

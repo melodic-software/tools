@@ -147,6 +147,8 @@ suite("the panes of a whole side", () => {
     const moved = await edge(person);
     assert.ok(near(moved.middle.y, pulled.middle.y + 24), JSON.stringify([pulled, moved]));
     assert.ok(moved.value > pulled.value);
+    await page.keyboard.press("Control+ArrowDown");
+    assert.deepEqual(await edge(person), moved, "a shortcut of the browser moves no edge");
     await person.press("Collapse Files");
     await shows(person, "comments");
     const isCollapsed = (): boolean => keptIn(loop).files.isCollapsed === true;
