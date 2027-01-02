@@ -250,6 +250,27 @@ test("a comment stays in a store that fails until it has arrived, and not longer
   assert.deepEqual(await draftsThere(), []);
 });
 
+test("A history that was deleted for good stayed in a store that was full.", async () => {
+  const open = inBrowser();
+  using database = await open();
+  let fails = (_: keyof Storage): boolean => false;
+  const storage = withFallback(
+    failingAt(database, (name) => fails(name)),
+    () => undefined,
+  );
+  const { person } = await openWithOneTab(storage);
+  await person.keep(comment(1, "Too small"));
+  await person.send([id(1)]);
+  fails = () => true;
+  await person.keep(comment(2, "Slow"));
+  await person.drop(id(2));
+  await assert.rejects(person.clear(), { name: "QuotaExceededError" });
+  fails = (name) => name !== "clearLog";
+  await person.clear();
+  using again = await open();
+  assert.deepEqual((await again.load()).events, []);
+});
+
 test("over plain HTTP, where a browser has no locks, two windows lose and repeat nothing", async () => {
   const usual = Object.getOwnPropertyDescriptor(navigator, "locks");
   Object.defineProperty(navigator, "locks", { configurable: true, value: undefined });

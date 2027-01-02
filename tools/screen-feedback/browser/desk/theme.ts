@@ -1,15 +1,22 @@
 import type { FrameStyle } from "../../core/contracts.ts";
-import { declarationsOf, type Lines, lookOn } from "../../core/look.ts";
+import { type Lines, lookOn } from "../../core/look.ts";
 import type { Look } from "../../core/look-rules.ts";
 import { type PageStyle, type Scheme, schemeOf } from "../../core/page-colors.ts";
 import { readSelectors } from "../../core/selectors.ts";
 import type { PageSeen } from "../../core/theme-colors.ts";
+import { setLines } from "../set-lines.ts";
 import { describeFrame } from "../surface/describe.ts";
 import { type Reading, readPageStyle, watchPageStyle } from "../surface/page-style.ts";
 import type { PageTrial } from "../surface/page-trial.ts";
 import { styleOfFrame } from "./style-of-frame.ts";
 
-const rule = (selector: string, lines: Lines): string => `${selector} { ${declarationsOf(lines)} }`;
+function dressHost(sheet: CSSStyleSheet, lines: Lines, zoom: number): void {
+  sheet.replaceSync(":host {}");
+  const [rule] = sheet.cssRules;
+  const { style } = rule as CSSStyleRule;
+  setLines(style, lines);
+  style.setProperty("zoom", String(zoom), "important");
+}
 
 function schemeSeen({ ground }: PageStyle, isPicture: boolean): Scheme {
   if (ground) {
@@ -72,10 +79,11 @@ export function openTheme(given: Given) {
       seen = now;
     }
     const lines = lookOn(seen, look);
-    const ofHost = rule(":host", { ...lines, zoom: `${1 / zoomAround} !important` });
+    const zoom = 1 / zoomAround;
+    const ofHost = JSON.stringify([lines, zoom]);
     if (ofHost !== worn) {
       worn = ofHost;
-      sheet.replaceSync(ofHost);
+      dressHost(sheet, lines, zoom);
     }
     read(here);
     if (seen !== before && before !== pageAtStart) {

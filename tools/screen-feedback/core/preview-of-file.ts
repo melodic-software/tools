@@ -10,7 +10,7 @@ export function previewOf({ name, type }: Pick<File, "name" | "type">): Preview 
   if (type === "video/mp2t" && /\.ts$/i.test(name)) {
     return "text";
   }
-  if (/^(?:video|audio)\//.test(type)) {
+  if (/^(?:video|audio)\/[\w.-]+(?:;|$)/.test(type)) {
     return "video";
   }
   return textTypes.test(type) || textEndings.test(name) ? "text" : "none";
