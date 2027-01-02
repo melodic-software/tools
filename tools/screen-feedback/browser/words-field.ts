@@ -42,7 +42,7 @@ export function wordsField(desk: Desk<"useTool">, name: string): WordsField {
     reading(areIn) {
       picturesIn = areIn;
       void areIn.finally(() => {
-        picturesIn = undefined;
+        picturesIn = picturesIn === areIn ? undefined : picturesIn;
       });
       drafts.awaitPictures(areIn);
     },
