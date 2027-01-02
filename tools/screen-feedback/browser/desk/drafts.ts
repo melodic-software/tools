@@ -779,7 +779,10 @@ export function openDrafts(given: Given): OwnDrafts {
         return;
       }
       steps = steps.filter((one) => one !== step);
-      undone = [...undone, step];
+      const now = current(step.item.id);
+      const isKnown = now?.motivation === "commenting";
+      const after = step.after && isKnown ? withSameLeftOut(step.after, now) : step.after;
+      undone = [...undone, { ...step, after }];
       await turn(step.item.id, step.after, step.before);
     },
     canRedo: () => lastUndone() !== undefined,

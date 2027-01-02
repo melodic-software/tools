@@ -6,6 +6,7 @@ import * as fc from "fast-check";
 
 import { hasBody } from "../../core/annotation.ts";
 import type { FrameMark } from "../../core/contracts.ts";
+import { withoutDetail } from "../../core/details.ts";
 import type { Edit } from "../../core/edit.ts";
 import { filesOf, type NoScreenshot, snapshotsOf } from "../../core/files.ts";
 import { comment, id, reply, snapshot, target } from "../../core/fixtures/conversation.ts";
@@ -660,6 +661,31 @@ test("a mark that comes back by redo has its screenshot again, also one that was
   void drafts.add();
   await settled();
   assert.deepEqual([pictureNow(), files], [[id(41)], [id(41)]]);
+});
+
+test("A detail that the person left out was sent after Undo and Redo of its mark.", async () => {
+  const breadcrumbs = [{ at: "2026-01-01T00:00:00.000Z", action: "key", key: "Enter" }] as const;
+  const pictures: typeof noPictures = {
+    ...noPictures,
+    begin: () => ({ snapshot: snapshot(50, { breadcrumbs: [...breadcrumbs] }), files: new Map() }),
+  };
+  const { session, kept } = storeOf();
+  const drafts = draftsOver({ ...session, keepFile: async () => undefined }, kept, pictures);
+  const toldNow = (): boolean[] =>
+    [drafts.now()?.item ?? []]
+      .flat()
+      .flatMap(snapshotsOf)
+      .map((one) => one["sf:snapshot"].breadcrumbs !== undefined);
+  drafts.mark(markAt(2));
+  assert.deepEqual(toldNow(), [true]);
+  const marked = drafts.now()?.item ?? assert.fail();
+  drafts.revise(withoutDetail(marked, "breadcrumbs").item);
+  assert.deepEqual(toldNow(), [false]);
+  await settled();
+  await drafts.undo();
+  await settled();
+  await drafts.redo();
+  assert.deepEqual(toldNow(), [false]);
 });
 
 test("the mark that stays keeps its screenshot when the next one is undone", async () => {
