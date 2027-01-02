@@ -11,6 +11,7 @@ import { openLoop } from "./fixtures/loop.ts";
 import { type Person, personAt } from "./fixtures/person.ts";
 import { type PictureSeen, seePicture } from "./fixtures/picture.ts";
 import { groupsOfParts, sizeOfPart } from "./fixtures/private-parts.ts";
+import { cards, stageWith, useTool } from "./fixtures/stage.ts";
 import { valueAtLast } from "./fixtures/value-at-last.ts";
 import { whyNoScreenshot } from "./for-agent/for-agent.ts";
 
@@ -399,6 +400,45 @@ test(
     const { files } = (await ask({ word: "comments", comment: "c1" })).comment;
     const { width, height } = await seePicture(browser, files[1].path);
     assert.deepEqual([width, height], [1280, 720], "no more than the person sees");
+  },
+);
+
+test(
+  "Marked words and a moved handle were taken for the area of a picture.",
+  inBrowser,
+  async () => {
+    await using cleanUp = new AsyncDisposableStack();
+    const { page, person } = await stageWith(cleanUp, cards);
+    const drag = async (from: [number, number], to: [number, number]): Promise<void> => {
+      await page.mouse.move(...from);
+      await page.mouse.down();
+      await page.mouse.move(...to);
+      await page.mouse.up();
+    };
+    await useTool(page, person, "Rectangle");
+    await drag([200, 200], [300, 260]);
+    await person.write("Look");
+    await person.press("Take a screenshot");
+    await page.evaluate(() => {
+      getSelection()?.selectAllChildren(document.querySelector("h1") ?? document.body);
+    });
+    await pressByKeys(person, page, { name: "Area", by: "ArrowDown" });
+    await person.mayMark();
+    assert.equal(await page.evaluate(() => String(getSelection())), "Bays");
+    const widthOfMark = (): Promise<number> =>
+      person.look((root) => {
+        const ink = root.querySelector<SVGGraphicsElement>(".mark .ink");
+        return Math.round(ink?.getBBox().width ?? 0);
+      });
+    const before = await widthOfMark();
+    await person.look((root) => root.querySelector<HTMLElement>(".handle.bottom-right")?.focus());
+    await page.keyboard.press("ArrowRight");
+    assert.notEqual(await valueAtLast(async () => (await widthOfMark()) !== before, true), false);
+    await person.seesNoLonger("area.png");
+    await person.mayMark();
+    await drag([400, 300], [500, 380]);
+    await person.sees("area.png");
+    assert.equal(await person.words("Comment"), "Look");
   },
 );
 
