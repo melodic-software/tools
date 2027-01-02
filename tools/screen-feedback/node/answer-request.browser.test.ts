@@ -110,12 +110,13 @@ suite("answers to a request", { concurrency: 4 }, () => {
     await person.press("Cards");
     await page.reload();
     const again = await personAt(page);
-    await again.sees("Check before you send");
-    await again.press("Send 2 answers");
-    await again.seesNoLonger("Check before you send");
+    await again.sees('"Cards" needs a few words');
+    await again.press("Next");
     await again.seesKey("In your own words");
-    const isSent = await again.look((root) => root.textContent?.includes("Sent. Thank you."));
-    assert.equal(isSent, false);
+    const wentOn = await again.look((root) =>
+      ["Check before you send", "Sent. Thank you."].some((one) => root.textContent?.includes(one)),
+    );
+    assert.equal(wentOn, false);
   });
 
   test("A comment that no answer names went out with a step.", inBrowser, async () => {
