@@ -7,6 +7,7 @@ import { setTimeout } from "node:timers/promises";
 import { whyNoChromium } from "@melodic-software/browser-launcher/newest-chromium.ts";
 import type { Page } from "playwright-core";
 
+import { attribute, request } from "./fixtures/asked.ts";
 import { copyOfTool, type Loop, openWholeLoop } from "./fixtures/loop.ts";
 import { type Person, personAt } from "./fixtures/person.ts";
 import { heardBy } from "./fixtures/places.ts";
@@ -84,6 +85,30 @@ test(
     const next = await personAt(page);
     await next.sees("Sent");
     await next.seesNoLonger("Nobody is here");
+  },
+);
+
+test(
+  "After the tool had renewed itself during a request, its values stayed on the page.",
+  inBrowser,
+  async () => {
+    await using cleanUp = new AsyncDisposableStack();
+    const tool = copyOfTool(cleanUp);
+    const { open, ask } = await openWholeLoop(cleanUp, tool);
+    const page = await open("/page");
+    const before = await personAt(page);
+    await ask({ word: "request", request: request("choose") });
+    await before.press("Cards");
+    const layout = (): Promise<string | null> => attribute(page, "data-control-layout");
+    assert.equal(await valueAtLast(layout, "cards"), "cards");
+    const texts = join(tool, "browser", "screen-feedback.en.json");
+    const old = readFileSync(texts, "utf8");
+    const after = await save(page, texts, old.replace('": "Offline"', '": "Nobody is here"'));
+    await after.seesKey("Board");
+    await after.press("Board");
+    assert.equal(await valueAtLast(layout, "board"), "board");
+    await ask({ word: "withdraw", request: "cards-1" });
+    assert.equal(await valueAtLast(layout, null), null);
   },
 );
 
