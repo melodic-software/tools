@@ -21,7 +21,8 @@ const idOf = ({ picture }: Change, index: number): string =>
     .replace(/-$/, "");
 
 /** Asks for an answer to each change. "seen" is what the pictures hold: other pictures are asked about anew. */
-export function requestFor({ title, isCompared, changes }: Review, seen: string): FeedbackRequest {
+export function requestFor(review: Review, seen: string): FeedbackRequest {
+  const { title, isCompared, changes } = review;
   if (changes.length > mostSteps) {
     throw wrongRequest(
       `There are ${changes.length} changes, and one review takes ${mostSteps}. Put them into several folders.`,
@@ -48,7 +49,7 @@ export function requestFor({ title, isCompared, changes }: Review, seen: string)
       ],
     }),
   );
-  const content = JSON.stringify([title, steps, seen]);
+  const content = JSON.stringify([review, steps, seen]);
   const hash = createHash("sha256").update(content).digest("hex").slice(0, lettersOfHash);
   return {
     format: "feedback-request",

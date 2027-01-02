@@ -152,6 +152,23 @@ test("The agent could not answer a question after it had sent the request again.
   assert.equal(tell(asked, requested(12)).idToReplyTo("cards-1"), id(12));
 });
 
+test("A reply by the id of a request went to the same id of another agent.", () => {
+  const events = [
+    requested(1, "cards-1", page, "Planner"),
+    requested(2, "cards-1", page, "Painter"),
+    sent(10, reply(3, 1)),
+    acknowledged(10, "Planner"),
+    sent(11, reply(4, 2)),
+    acknowledged(11, "Painter"),
+  ];
+  const as = (agent: string) =>
+    forAgent({ events, numberedComments: [], places: {} }, () => undefined, agent);
+  assert.deepEqual(
+    ["Planner", "Painter"].map((agent) => as(agent).idToReplyTo("cards-1")),
+    [id(1), id(2)],
+  );
+});
+
 test("a request is no comment", () => {
   const events = [asked, sent(10, reply(2, 1), comment(21, "Wider")), acknowledged(10)];
   const told = tell(...events);

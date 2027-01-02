@@ -25,6 +25,8 @@ export function explain(
       );
     case "batch-unknown":
       return refusal(`There is no batch ${about}.`, ["listen"]);
+    case "batch-of-another-agent":
+      return refusal(`Batch ${about} answers another agent. Nothing was changed.`, ["listen"]);
     case "comment-withdrawn":
       return refusal(`The person withdrew comment ${keyOf(about)}. Nothing was stored.`, [
         "listen",

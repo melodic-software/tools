@@ -1,8 +1,9 @@
 import { countBadge, make, say } from "@melodic-software/design-system";
 
+import { pageOf } from "#core/about.ts";
 import { withFilesOf } from "#core/files.ts";
 import type { Comment, Reply } from "#core/generated/feedback-log.ts";
-import { threadIdOf } from "#core/log.ts";
+import { isAboutRequest, threadIdOf } from "#core/log.ts";
 import { Refused } from "#core/refused.ts";
 import { hasLostItsThread, whyNotSent } from "#core/sendable.ts";
 import { textOf, withText } from "#core/text.ts";
@@ -23,7 +24,7 @@ const sendAllKey: PanelSlice = ({ screen, drafts, explain, focusPanel, openThrea
   screen.wear(styles);
   let waiting: readonly { readonly item: Item; readonly reason: ReturnType<typeof whyNotSent> }[] =
     [];
-  let pages: View["numberedComments"] = [];
+  let threads: View["state"]["threads"] = new Map();
   let lost: Item | undefined;
   let toSend: readonly string[] = [];
   const count = countBadge();
@@ -88,8 +89,10 @@ const sendAllKey: PanelSlice = ({ screen, drafts, explain, focusPanel, openThrea
     if (!reply) {
       return;
     }
-    const thread = threadIdOf(reply);
-    const start = commentOnPage(pages.find(({ comment }) => comment === thread)?.page);
+    const thread = threads.get(threadIdOf(reply));
+    const start = commentOnPage(
+      thread && !isAboutRequest(thread) ? pageOf(thread.comment) : undefined,
+    );
     const from = open?.id === reply.id ? open : reply;
     const item = withFilesOf(withText(start, textOf(from)), from);
     drafts.begin({ item });
@@ -121,8 +124,8 @@ const sendAllKey: PanelSlice = ({ screen, drafts, explain, focusPanel, openThrea
     {
       node: wayOut,
       place: "body",
-      show({ state, drafts: written, numberedComments }) {
-        pages = numberedComments;
+      show({ state, drafts: written }) {
+        threads = state.threads;
         waiting = written.map((item) => ({ item, reason: whyNotSent(item, state, written) }));
         const { item, reason } = waiting.find((one) => hasLostItsThread(one.reason)) ?? {};
         lost = item;

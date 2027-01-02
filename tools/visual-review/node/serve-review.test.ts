@@ -6,6 +6,19 @@ import test from "node:test";
 import { makeFolders } from "./fixtures/two-folders.ts";
 import { serveReview } from "./serve-review.ts";
 
+test("one of two files for the same side of a picture was lost silently", async () => {
+  await using cleanUp = new AsyncDisposableStack();
+  const { before, after } = makeFolders(cleanUp);
+  writeFileSync(join(after, "door-after.svg"), "<svg/>");
+  const given = { before, after, title: "Door", captions: [], port: 0, feedback: {} };
+  const served = serveReview(given).then(({ server }) => void cleanUp.use(server));
+  await assert.rejects(served, ({ message, exitCode }) => {
+    assert.ok(message.includes(join(after, "door.svg")), message);
+    assert.ok(message.includes(join(after, "door-after.svg")), message);
+    return exitCode === 2;
+  });
+});
+
 test("a picture is shown as it was at the start, whatever its name is", async () => {
   await using cleanUp = new AsyncDisposableStack();
   const { before, after } = makeFolders(cleanUp);

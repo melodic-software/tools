@@ -37,13 +37,23 @@ function picturesIn(folder: string, side: Side): ReadonlyMap<string, string> {
   if (files.length === 0) {
     throw wrongRequest(`There are no pictures in ${folder}.`);
   }
-  return new Map(
-    files.flatMap((file) => {
-      const name = relative(folder, file).replaceAll(sep, "/");
-      const [, said] = /-(before|after)\.\w+$/.exec(name) ?? [];
-      return said && said !== side ? [] : [[name.replace(/-(?:before|after)(\.\w+)$/, "$1"), file]];
-    }),
-  );
+  const pictures = new Map<string, string>();
+  for (const file of files) {
+    const own = relative(folder, file).replaceAll(sep, "/");
+    const [, said] = /-(before|after)\.\w+$/.exec(own) ?? [];
+    if (said && said !== side) {
+      continue;
+    }
+    const name = own.replace(/-(?:before|after)(\.\w+)$/, "$1");
+    const other = pictures.get(name);
+    if (other) {
+      throw wrongRequest(
+        `${other} and ${file} are both the picture ${name} ${side} the change. Keep one of them.`,
+      );
+    }
+    pictures.set(name, file);
+  }
+  return pictures;
 }
 const addressOf = (side: string, name: string): string =>
   [side, ...name.split("/")].map(encodeURIComponent).join("/");

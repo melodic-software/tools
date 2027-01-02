@@ -9,6 +9,16 @@ export interface Step {
   readonly text: string;
   readonly comment?: string;
 }
+/**
+ * The presence of the agent: what a person sees of it, and of what was sent to it.
+ *
+ * - available: the agent is ready for comments.
+ * - sent: the agent has not yet read what was sent.
+ * - read: the agent has read what was sent.
+ * - working: the agent is busy. Its current step is shown.
+ * - not-responding: the agent has open work and has given no sign for 5 minutes.
+ * - offline: the agent is not listening and has shown no progress.
+ */
 export type AgentNow =
   | { readonly is: "available" }
   | { readonly is: "sent"; readonly since: string; readonly lastActive?: string }

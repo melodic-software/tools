@@ -56,3 +56,22 @@ test("pictures with words come first, in their order, also when they are the sam
 test("words for a picture that is not there are refused", () => {
   assert.throws(() => plan([{ picture: "dor" }]), { message: /picture dor\./, exitCode: 2 });
 });
+
+test("the second caption of a picture gave a second step with the same address", () => {
+  const captions = [{ picture: "door" }, { picture: "window" }, { picture: "door" }];
+  assert.throws(() => plan(captions), { message: /picture door has 2 captions/, exitCode: 2 });
+});
+
+test("the second of two pictures in the same colors could never be seen", () => {
+  const planOf = (...after: readonly string[]) =>
+    planReview({
+      before: ["door.png"],
+      after,
+      captions: [],
+      isSame: () => false,
+      addressOf: (side, name) => `${side}/${name}`,
+    });
+  const planned = () => planOf("dark-lamp.png", "dark-lamp.jpg");
+  assert.throws(planned, { message: /dark-lamp\.jpg and dark-lamp\.png.*lamp/, exitCode: 2 });
+  assert.throws(() => planOf("door.jpg"), { message: /door\.jpg and door\.png/, exitCode: 2 });
+});

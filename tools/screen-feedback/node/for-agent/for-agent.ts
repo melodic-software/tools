@@ -81,8 +81,8 @@ export function forAgent(
   const keyOf = (comment: string): string => keys.get(comment) ?? comment;
 
   function tellName(comment: string) {
-    const { key, number, page } = names.get(comment) ?? {};
-    return { comment: key, number, page };
+    const { key, number } = names.get(comment) ?? {};
+    return { comment: key, number, page: known.get(comment)?.page };
   }
   function tellFiles(item: Comment | Reply) {
     const files = attachmentsOf(item).map(({ id, format, label: name }) => ({
@@ -261,7 +261,10 @@ export function forAgent(
     idOf,
     idToReplyTo: (key: string): string | undefined =>
       requestsOldestFirst(state).findLast(
-        (thread) => thread.request["sf:request"].id === key && openQuestionIn(thread).length > 0,
+        (thread) =>
+          isOwn(thread) &&
+          thread.request["sf:request"].id === key &&
+          openQuestionIn(thread).length > 0,
       )?.request.id ?? idOf(key),
     keyOf,
   };

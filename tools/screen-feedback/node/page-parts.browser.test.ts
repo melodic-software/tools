@@ -49,7 +49,7 @@ async function useGame({ page, person, ask }: Seat): Promise<void> {
   const { about, details } = (await ask({ word: "comments", comment: "c1" })).comment;
   assert.deepEqual(
     [about, details.pageState.description],
-    ["a point in #field on Ball", "Ball at 400, speed 3"],
+    ['a point in #field on "Ball"', "Ball at 400, speed 3"],
   );
 }
 async function usePanel({ page, person }: Omit<Seat, "ask">): Promise<void> {
@@ -124,7 +124,7 @@ suite("parts of a page that do not know each other", () => {
       await page.keyboard.press("Control+Enter");
       await person.seesAllSent();
       const { about } = (await ask({ word: "comments", comment: "c1" })).comment;
-      assert.equal(about, "a point in #game on Birds");
+      assert.equal(about, 'a point in #game on "Birds"');
       await happens("Boats went on", "Birds went on");
       await person.press("Point");
       await happens("Boats held", "Birds held");

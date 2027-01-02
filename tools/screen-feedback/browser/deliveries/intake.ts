@@ -37,6 +37,7 @@ const mostLettersOfMessage = 4000;
 const lettersForName = 40;
 const endsInHalfOfALetter = /\p{Surrogate}$/u;
 
+const withoutQuery = (url: string): string => url.replace(/[?#].*$/s, "");
 const sizeOf = (body: string): number => new TextEncoder().encode(body).length;
 
 interface Pictures {
@@ -67,7 +68,7 @@ export function intake(given: Intake, { attach, parted }: Pictures): Delivery {
       keepsState = false;
       reportError(
         new Error(
-          `${endpoint} took a comment and did not answer "pageState": true, so the data of the state are lost there.`,
+          `${withoutQuery(endpoint)} took a comment and did not answer "pageState": true, so the data of the state are lost there.`,
         ),
       );
     }
@@ -138,6 +139,14 @@ export function intake(given: Intake, { attach, parted }: Pictures): Delivery {
     }
     return sendText(one, attachments.length + leftOut);
   }
+  async function postState(one: Waiting): Promise<Arrival> {
+    const entryWith = (note: string): Entry => ({
+      id: `${idOf(one)}-state`,
+      message: [`State for ${nameOf(one.item)}`, note].join("\n"),
+    });
+    const arrival = await postOnce({ ...entryWith(stateIsHere), ...stateIn(one) });
+    return arrival.status === "refused" ? postOnce(entryWith(stateIsMissing)) : arrival;
+  }
   async function sendParted(one: Waiting): Promise<Arrival> {
     const isStateLater = keepsState && !isSmall(one);
     const text = isStateLater
@@ -152,12 +161,7 @@ export function intake(given: Intake, { attach, parted }: Pictures): Delivery {
     const said = [`Pictures for ${nameOf(item)}`, ...missing(leftOut)];
     const entry = { id: `${idOf(one)}-pictures`, message: said.join("\n"), attachments };
     const screenshots = attachments.length > 0 ? await postOnce(entry) : text;
-    const state = {
-      ...stateIn(one),
-      id: `${idOf(one)}-state`,
-      message: [`State for ${nameOf(item)}`, stateIsHere].join("\n"),
-    };
-    const last = isSettled(screenshots) && isStateLater ? await postOnce(state) : screenshots;
+    const last = isSettled(screenshots) && isStateLater ? await postState(one) : screenshots;
     if (!isSettled(last)) {
       return last;
     }

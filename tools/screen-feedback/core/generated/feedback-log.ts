@@ -15,6 +15,7 @@ export type Context = [
       "@type": "@id";
     };
     "sf:marked": { "@id": "https://melodicsoftware.com/ns/screen-feedback#marked"; "@type": "@id" };
+    "sf:covers": { "@id": "https://melodicsoftware.com/ns/screen-feedback#covers"; "@type": "@id" };
     "sf:target": { "@id": "https://melodicsoftware.com/ns/screen-feedback#target"; "@type": "@id" };
   },
 ];
@@ -100,6 +101,9 @@ type CommentsForQuestion = [string, ...string[]];
  * What an agent calls itself when several work on one page. Left out, it is the one without a name.
  */
 type AgentName = string;
+/**
+ * What the agent adds to a comment. It has a status: in progress, done, declined, or a question.
+ */
 export type AgentReply = Progress | Objection;
 /**
  * Only explains or asks, so it has no evidence that would make it look like a checked claim. Its links are for whoever wants to read more.
@@ -204,7 +208,7 @@ interface Sent {
   batch: Batch;
 }
 /**
- * What was sent in one go.
+ * The comments and replies that a person sends to the agent in one step. Answers to a request go with them.
  */
 export interface Batch {
   "@context": Context;
@@ -224,7 +228,7 @@ export interface Batch {
   };
 }
 /**
- * Begins a thread.
+ * What a person says about one or more targets, or about a whole page. It begins a thread.
  */
 export interface Comment {
   "@context": Context;
@@ -254,7 +258,7 @@ export interface Comment {
   body: (CommentText | Choice | ValueChanges | SuggestedEdit | Attachment | Origin)[];
 }
 /**
- * One mark, or the whole document when it has no selector. That of a callout has none when nothing fitted what the agent named, or several things did.
+ * What a comment or a callout is about: a thing, a point, an area, a drawing or words on a page, or a callout whose own target is not on the page. Without a selector it is the whole document. That of a callout has none when nothing fitted what the agent named, or several things did.
  */
 export interface Target {
   type: "SpecificResource";
@@ -337,7 +341,7 @@ export interface Snapshot {
   "sf:snapshot": Circumstances;
 }
 /**
- * How the application was when the person marked something.
+ * The state of a page when the person marked a target: URL, viewport, browser, and what went before: the last actions, page errors and failed requests.
  */
 interface Circumstances {
   url: string;
@@ -531,6 +535,9 @@ export interface Origin {
   "sf:covers"?: Covers;
   "sf:target": Iri;
 }
+/**
+ * What the person adds to a comment, or asks about a request.
+ */
 export interface Reply {
   "@context": Context;
   id: Iri;
@@ -568,7 +575,7 @@ interface Message {
   value: string;
 }
 /**
- * What the person answers to a request.
+ * The answers: what a person says to the questions of a request.
  */
 export interface Response {
   "@context": ContextOfRequests;
@@ -694,7 +701,7 @@ export interface CalloutsReplaced {
   callouts: Callout[];
 }
 /**
- * What the agent says about one target: a note, or a finding with its evidence.
+ * What the agent says about one target on a page: a finding, which is any judgment of the target and has its evidence, or a note, which only explains or asks.
  */
 export interface Callout {
   "@context": Context;
@@ -769,7 +776,7 @@ export interface Requested {
   request: Request;
 }
 /**
- * What the agent wants from the person beside a page. Begins a thread, as a comment does.
+ * What an agent asks of a person on a page: a choice, an approval, values or a guided walk. It begins a thread, as a comment does.
  */
 export interface Request {
   "@context": ContextOfRequests;

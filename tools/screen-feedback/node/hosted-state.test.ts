@@ -37,7 +37,11 @@ const attachments = [
 function deliveryWith({ pictures = 0 } = {}) {
   const parted = new Set<string>();
   const delivery = intake(
-    { endpoint: "https://example.org/v1/intake", repository: "example/app", kind: "new-issue" },
+    {
+      endpoint: "https://example.org/v1/intake?key=3f9",
+      repository: "example/app",
+      kind: "new-issue",
+    },
     { attach: async () => ({ attachments: attachments.slice(0, pictures), leftOut: 0 }), parted },
   );
   return { delivery, parted };
@@ -115,6 +119,16 @@ test("a service that does not take the state gets the words and is told", async 
   const [{ message, pageState } = assert.fail("Nothing came.")] = service.entries;
   assert.equal(pageState, undefined);
   assert.match(message, /\nState: Lap 2\nThe data of its state are missing here\.$/);
+});
+
+test("a service refused a large state that was promised, and nobody was told", async () => {
+  const { delivery } = deliveryWith();
+  const one = { id: id(9), item: seenAt({ all: "x".repeat(70_000) }) };
+  service.takes.state = "refused";
+  assert.equal((await delivery.send(one, true)).status, "accepted");
+  const { message, pageState } = service.entries.at(-1) ?? assert.fail("Nothing came.");
+  assert.equal(pageState, undefined);
+  assert.match(message, /^State for .*\nThe data of its state are missing here\.$/);
 });
 
 test("when the page is left, the words go first and a large state follows", async () => {

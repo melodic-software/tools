@@ -104,9 +104,8 @@ test(
     const texts = join(tool, "browser", "screen-feedback.en.json");
     const old = readFileSync(texts, "utf8");
     const after = await save(page, texts, old.replace('": "Offline"', '": "Nobody is here"'));
-    await after.seesKey("Board");
-    await after.press("Board");
-    assert.equal(await valueAtLast(layout, "board"), "board");
+    await after.seesKey("Keep 12 px");
+    assert.equal(await layout(), "cards");
     await ask({ word: "withdraw", request: "cards-1" });
     assert.equal(await valueAtLast(layout, null), null);
   },

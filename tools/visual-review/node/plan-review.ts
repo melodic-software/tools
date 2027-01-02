@@ -12,6 +12,7 @@ interface Given {
   readonly addressOf: (side: "before" | "after", name: string) => string;
 }
 interface Taken {
+  readonly file: string;
   readonly name: string;
   readonly picture: string;
   readonly isSame: boolean;
@@ -25,14 +26,35 @@ const pictureOf = (name: string): string => withoutEnding(name).replace(scheme, 
 
 const rankOf = ({ scheme }: Pair): number => (scheme ? schemes.indexOf(scheme) : 0);
 
+function refuseSecondCaption(captions: readonly Caption[]): void {
+  for (const [picture, { length }] of Map.groupBy(captions, (one) => one.picture)) {
+    if (length > 1) {
+      throw wrongRequest(`The picture ${picture} has ${length} captions. Keep one of them.`);
+    }
+  }
+}
+function pairsOf(picture: string, taken: readonly Taken[]): Pair[] {
+  for (const [colors = "the same", files] of Map.groupBy(taken, ({ pair }) => pair.scheme)) {
+    if (files.length > 1) {
+      const names = files.map(({ file }) => file).join(" and ");
+      throw wrongRequest(
+        `${names} are both the picture ${picture} in ${colors} colors. Keep one of them.`,
+      );
+    }
+  }
+  return taken.map(({ pair }) => pair).toSorted((one, other) => rankOf(one) - rankOf(other));
+}
+
 /** One change for each picture, those with a caption first. Pictures that are the same are left out. */
 export function planReview({ before, after, captions, isSame, addressOf }: Given): Change[] {
+  refuseSecondCaption(captions);
   const [old, now] = [new Set(before), new Set(after)];
   const all = [...old.union(now)]
     .toSorted((one, other) => one.localeCompare(other))
     .map((name): Taken => {
       const isInBoth = old.has(name) && now.has(name);
       return {
+        file: name,
         name: withoutEnding(name),
         picture: pictureOf(name),
         isSame: isInBoth && isSame(name),
@@ -61,6 +83,6 @@ export function planReview({ before, after, captions, isSame, addressOf }: Given
     .map(([picture, taken]) => ({ picture, title: picture, words: "", area: undefined, taken }));
   return [...told, ...untold].map(({ taken, ...about }) => ({
     ...about,
-    pairs: taken.map(({ pair }) => pair).toSorted((one, other) => rankOf(one) - rankOf(other)),
+    pairs: pairsOf(about.picture, taken),
   }));
 }

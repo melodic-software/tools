@@ -115,7 +115,7 @@ for (const kind of kinds) {
       await using cleanUp = new AsyncDisposableStack();
       const { page, person, read } = await commentInPage(cleanUp);
       const { about, target } = await read();
-      assert.equal(about, "a point in #view on Left door");
+      assert.equal(about, 'a point in #view on "Left door"');
       const [object] = coveredBy(target[0]).objects;
       const kept: number[] = JSON.parse(object?.anchor ?? "");
       for (const [index, one] of spot.entries()) {
@@ -180,7 +180,7 @@ for (const kind of kinds) {
       const { text, about, details } = await read();
       assert.deepEqual(
         { text, about, version: details.pageState.description },
-        { text: "Too dark", about: "a point in #view on Left door", version: "Wagon, version 1" },
+        { text: "Too dark", about: 'a point in #view on "Left door"', version: "Wagon, version 1" },
       );
     });
   });

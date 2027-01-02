@@ -36,6 +36,7 @@ import {
   sentWithId,
   threadIdOf,
 } from "./log.ts";
+import { keyOfPage } from "./names.ts";
 import type { OpenSettings } from "./open-settings.ts";
 import { type WaitingBatch, waitingBatches } from "./query.ts";
 import type { Happened } from "./recent.ts";
@@ -195,7 +196,7 @@ export async function openSession(
     if (numberedComments.some(({ comment }) => comment === item.id)) {
       return undefined;
     }
-    const numbered = { comment: item.id, page: pageOf(item) };
+    const numbered = { comment: item.id, pageKey: keyOfPage(pageOf(item)) };
     await storage.giveNumber(numbered);
     numberedComments = [...numberedComments, numbered];
     return numbered;
@@ -384,6 +385,10 @@ export async function openSession(
       waiting: () => waitingFor(name),
       acknowledge: (batch) =>
         inOrder(async () => {
+          const waiting = waitingBatches(state).find(({ id }) => id === batch);
+          if (waiting && !isFor(waiting.agents, name)) {
+            throw new Refused("batch-of-another-agent", batch);
+          }
           const by = name !== undefined && { agent: name };
           await record({ type: "acknowledged", batch, at: timeAfter(state.latest), ...by });
           wasHere();

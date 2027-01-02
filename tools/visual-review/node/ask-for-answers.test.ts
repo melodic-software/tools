@@ -48,6 +48,16 @@ test("the same pictures are the same review, and other pictures another one", ()
   assert.notEqual(ids[0], ids[2]);
 });
 
+test("an approval was used again after the explanation or the marked area had changed", () => {
+  const { changes, ...about } = reviewOf("door");
+  const [door = assert.fail()] = changes;
+  const area = { x: 1, y: 2, width: 3, height: 4 };
+  const ids = [door, { ...door, words: "It is wider." }, { ...door, area }].map(
+    (change) => requestFor({ ...about, changes: [change] }, "").id,
+  );
+  assert.equal(new Set(ids).size, 3, ids.join(", "));
+});
+
 test("more changes than one review can ask about are refused", () => {
   const names = Array.from({ length: 21 }, (_, index) => `door-${index}`);
   assert.throws(() => requestFor(reviewOf(...names), ""), { message: /21 changes/, exitCode: 2 });
