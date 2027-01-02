@@ -555,7 +555,7 @@ export const sessionSuite = (place: string, newStorage: () => Promise<Storage>):
       );
       assert.deepEqual(
         heard.map((batches) => batches.map((batch) => batch.items.map((item) => item.id))),
-        [[[id(4)], [id(1)]], [[id(3), id(2)], [id(4)]], [[id(4)]]],
+        [[[id(4)], [id(1)]], [[id(2), id(3)], [id(4)]], [[id(4)]]],
       );
 
       for (const { id: batch } of heard[0] ?? []) {
