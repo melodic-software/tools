@@ -9,6 +9,7 @@ export function withFallback(first: Storage, tellNotKept: (what: NotKept) => voi
   const memory = memoryStorage();
   const undelivered = new Map<string, readonly string[]>();
   let isWorking = true;
+  let hasOpened = false;
 
   function giveUp(): void {
     isWorking = false;
@@ -17,7 +18,9 @@ export function withFallback(first: Storage, tellNotKept: (what: NotKept) => voi
   async function on<Result>(act: (storage: Storage) => Promise<Result>): Promise<Result> {
     if (isWorking) {
       try {
-        return await act(first);
+        const result = await act(first);
+        hasOpened = true;
+        return result;
       } catch {
         giveUp();
       }
@@ -83,7 +86,13 @@ export function withFallback(first: Storage, tellNotKept: (what: NotKept) => voi
     load: () => on((storage) => storage.load()),
     append,
     async clearLog(named) {
-      await on((storage) => storage.clearLog(named));
+      try {
+        await first.clearLog(named);
+      } catch (error) {
+        if (hasOpened) {
+          throw error;
+        }
+      }
       await memory.clearLog(named);
     },
     keep: (item) => on((storage) => storage.keep(item)),
