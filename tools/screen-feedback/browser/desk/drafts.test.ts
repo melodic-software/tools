@@ -69,6 +69,30 @@ test("A comment went without the picture that was still being read.", async () =
   }
 });
 
+test("A comment that another window had changed kept a different one from being sent.", async () => {
+  const sent: string[] = [];
+  const answer = Promise.withResolvers<void>();
+  const drafts = draftsOver({
+    async keep({ item }) {
+      if (item.id === id(1)) {
+        await answer.promise;
+        throw new Refused("changed-elsewhere", item.id);
+      }
+    },
+    keepFile: async () => undefined,
+    send: async (ids) => void sent.push(...ids),
+  });
+  drafts.begin({ item: comment(1, "") });
+  drafts.write("One");
+  drafts.begin({ item: comment(2, "") });
+  drafts.write("Two");
+  const done = drafts.send();
+  await settled();
+  answer.resolve();
+  await done;
+  assert.deepEqual(sent, [id(2)]);
+});
+
 test("What was opened again on its way out closed as soon as it had arrived.", async () => {
   const stored = new Map<string, Comment | Reply>();
   const cases = [

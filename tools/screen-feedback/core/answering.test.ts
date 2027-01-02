@@ -38,6 +38,17 @@ test("nothing said in a step is missing, and one answer is enough to go on", () 
   ]);
 });
 
+test("A request of one step could not be sent once it was skipped.", () => {
+  for (const request of [approve, choose, guide]) {
+    for (const step of request.steps) {
+      assert.equal(missingIn(step, skipped(step, []), words), undefined);
+    }
+  }
+  const last = stepOf(guide, 2);
+  const [first] = skipped(last, []);
+  assert.deepEqual(missingIn(last, first ? [first] : [], words), { is: "everything" });
+});
+
 test("an option that needs words asks for them, and a comment brings them too", () => {
   const step = stepOf(approve, 0);
   const chosen = withSaid([], "sign-off", { answer: "request-changes" });

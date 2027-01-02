@@ -1,10 +1,9 @@
 import type { FrameStyle } from "../../core/contracts.ts";
-import { type Lines, lookOn } from "../../core/look.ts";
+import { type Lines, lookOn, setLines } from "../../core/look.ts";
 import type { Look } from "../../core/look-rules.ts";
 import { type PageStyle, type Scheme, schemeOf } from "../../core/page-colors.ts";
 import { readSelectors } from "../../core/selectors.ts";
 import type { PageSeen } from "../../core/theme-colors.ts";
-import { setLines } from "../set-lines.ts";
 import { describeFrame } from "../surface/describe.ts";
 import { type Reading, readPageStyle, watchPageStyle } from "../surface/page-style.ts";
 import type { PageTrial } from "../surface/page-trial.ts";
