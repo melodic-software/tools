@@ -137,6 +137,17 @@ test("a pulled edge moves, and the one across from it stays", () => {
   assert.deepEqual(right, { ...middle, width: 260 });
 });
 
+test("An edge that was pulled past the smallest or largest size moved the whole window.", () => {
+  const limits = { least: { width: 200, height: 100 }, room };
+  const corner = { across: -1, down: -1 } as const;
+  const smallest = pulled(middle, corner, { x: 280, y: 190 }, limits);
+  assert.deepEqual(smallest, { x: 600, y: 400, width: 200, height: 100 });
+  const largest = pulled(middle, corner, { x: -600, y: -600 }, limits);
+  assert.deepEqual(largest, { x: 12, y: 12, width: 788, height: 488 });
+  const wide = pulled(middle, { across: 1, down: 0 }, { x: 900, y: 0 }, limits);
+  assert.deepEqual(wide, { ...middle, width: 768 });
+});
+
 test("only the pulled measure is kept, by its name at that position and in units of the text", () => {
   const box = { x: 10.2, y: 20, width: 330, height: 164 };
   const [wider, higher] = [{ across: 1, down: 0 } as const, { across: 0, down: -1 } as const];
@@ -146,4 +157,14 @@ test("only the pulled measure is kept, by its name at that position and in units
   assert.deepEqual(sizeToKeep("bottom", box, higher, 16), { bottomHeight: 10.3 });
   assert.deepEqual(sizeToKeep("sheet", box, higher, 16), { sheetHeight: 10.3 });
   assert.deepEqual(sizeToKeep("floating", box, wider, 16), { width: 20.6, x: 10, y: 20 });
+});
+
+test("A key that sizes the panel kept the height of the whole window for its next corner.", () => {
+  const box = { x: 0, y: 0, width: 330, height: 800 };
+  const [wider, higher] = [{ across: 1, down: 0 } as const, { across: 0, down: 1 } as const];
+  const kept = [
+    ...(["left", "right"] as const).map((form) => sizeToKeep(form, box, higher, 16)),
+    ...(["bottom", "sheet"] as const).map((form) => sizeToKeep(form, box, wider, 16)),
+  ];
+  assert.deepEqual(kept, [{}, {}, {}, {}]);
 });
