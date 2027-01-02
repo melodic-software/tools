@@ -5,18 +5,18 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: measure-press-after
+  group: measure-review-2
   cancel-in-progress: true
 jobs:
   test:
-    name: Test Again (${{ matrix.turn }})
+    name: Test ${{ matrix.turn }}
     if: ${{ vars.WORKFLOWS_DISABLED != 'true' }}
     runs-on: ${{ vars.RUNNER_ROLE_HOSTED_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        turn: [1, 2, 3, 4, 5, 6]
+        turn: [repaired, before]
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,13 +32,13 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Install the browser
         run: npx playwright-core install --with-deps --no-shell chromium firefox webkit
-      - name: Repeat
+      - name: Take the source from before the repair
+        if: matrix.turn == 'before'
+        run: |
+          git fetch --depth 1 origin f07c646cbf117209a0b8a30f2c2564a7f8e257aa
+          git checkout f07c646cbf117209a0b8a30f2c2564a7f8e257aa -- tools/screen-feedback/browser tools/screen-feedback/core
+      - name: Test the pages
         working-directory: tools/screen-feedback
-        timeout-minutes: 15
         env:
           NEEDS_ALL_BROWSERS: "true"
-        run: |
-          failed=0
-          for n in 1 2 3 4 5 6 7 8 9 10; do node --test --test-name-pattern="at 200 % no key of the conversation" node/near-edges.browser.test.ts > out.txt 2>&1 || { failed=$((failed+1)); grep -E "✖|PRESSLOG|Error" out.txt | head -40; }; done
-          grep -E "^ℹ (tests|skipped|pass)" out.txt
-          echo "failed $failed of 10"; test "$failed" = 0
+        run: node --test --test-name-pattern="half-given|no answer names|was given up, Escape" --test-name-pattern="no picture shows" --test-name-pattern="privateSlot" --test-name-pattern="sends at once|Escape" node/answer-request.browser.test.ts node/own-windows.browser.test.ts node/docking.browser.test.ts node/pictures.browser.test.ts node/ordinary-browsers.browser.test.ts
