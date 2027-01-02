@@ -72,6 +72,6 @@ export function lookOn(page: PageSeen, look: Look): Lines {
     "--lift": `calc(${(0.1875 * buttonDepth) / percent} * var(--u))`,
     "--afloat": `inset 0 1px 0 var(--paint-shine), 0 0 0 ${border}px var(--paint-edge), ${shadowFor(shadow, colorScheme)}`,
     "--solid": `${opacity}%`,
-    "color-scheme": `${colorScheme} !important`,
+    "color-scheme": colorScheme,
   };
 }
