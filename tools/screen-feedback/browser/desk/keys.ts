@@ -38,9 +38,9 @@ export function openKeys(given: Given) {
     }
   }
   root.addEventListener("keydown", (event) => {
-    const { key, isComposing } = event as KeyboardEvent;
+    const { key, isComposing, defaultPrevented } = event as KeyboardEvent;
     const isOpen = isOn() || desk?.drafts.now() !== undefined;
-    if (key === "Escape" && !isComposing && isOpen) {
+    if (key === "Escape" && !isComposing && !defaultPrevented && isOpen) {
       closeInnermost();
     }
   });
