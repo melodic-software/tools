@@ -15,8 +15,10 @@ export interface Offered {
 
 const mayBeWritten = (css: string): boolean =>
   /^(?:--[a-z][a-z0-9-]{0,47}|data-control-[a-z0-9-]{1,40})$/.test(css);
-type ValueOfRequest = NonNullable<FeedbackRequest["values"]>[string];
-const mistakesInValue = (place: string, value: ValueOfRequest): Mistake[] => [
+const mistakesInValue = (
+  place: string,
+  value: PageValue & { readonly start: Setting; readonly css: string },
+): Mistake[] => [
   ...placed(`${place}.min`, whyEmpty(value)),
   ...placed(`${place}.start`, whyUnfit(value, value.start)),
   ...placed(
