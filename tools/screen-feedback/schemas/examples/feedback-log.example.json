@@ -24,6 +24,10 @@
                 "@id": "https://melodicsoftware.com/ns/screen-feedback#marked",
                 "@type": "@id"
               },
+              "sf:covers": {
+                "@id": "https://melodicsoftware.com/ns/screen-feedback#covers",
+                "@type": "@id"
+              },
               "sf:target": {
                 "@id": "https://melodicsoftware.com/ns/screen-feedback#target",
                 "@type": "@id"
@@ -91,6 +95,10 @@
               "@id": "https://melodicsoftware.com/ns/screen-feedback#marked",
               "@type": "@id"
             },
+            "sf:covers": {
+              "@id": "https://melodicsoftware.com/ns/screen-feedback#covers",
+              "@type": "@id"
+            },
             "sf:target": {
               "@id": "https://melodicsoftware.com/ns/screen-feedback#target",
               "@type": "@id"
@@ -122,6 +130,10 @@
                   },
                   "sf:marked": {
                     "@id": "https://melodicsoftware.com/ns/screen-feedback#marked",
+                    "@type": "@id"
+                  },
+                  "sf:covers": {
+                    "@id": "https://melodicsoftware.com/ns/screen-feedback#covers",
                     "@type": "@id"
                   },
                   "sf:target": {
@@ -393,6 +405,10 @@
                     "@id": "https://melodicsoftware.com/ns/screen-feedback#marked",
                     "@type": "@id"
                   },
+                  "sf:covers": {
+                    "@id": "https://melodicsoftware.com/ns/screen-feedback#covers",
+                    "@type": "@id"
+                  },
                   "sf:target": {
                     "@id": "https://melodicsoftware.com/ns/screen-feedback#target",
                     "@type": "@id"
@@ -444,6 +460,10 @@
               "@id": "https://melodicsoftware.com/ns/screen-feedback#marked",
               "@type": "@id"
             },
+            "sf:covers": {
+              "@id": "https://melodicsoftware.com/ns/screen-feedback#covers",
+              "@type": "@id"
+            },
             "sf:target": {
               "@id": "https://melodicsoftware.com/ns/screen-feedback#target",
               "@type": "@id"
@@ -480,6 +500,10 @@
             },
             "sf:marked": {
               "@id": "https://melodicsoftware.com/ns/screen-feedback#marked",
+              "@type": "@id"
+            },
+            "sf:covers": {
+              "@id": "https://melodicsoftware.com/ns/screen-feedback#covers",
               "@type": "@id"
             },
             "sf:target": {
@@ -519,6 +543,10 @@
               "@id": "https://melodicsoftware.com/ns/screen-feedback#marked",
               "@type": "@id"
             },
+            "sf:covers": {
+              "@id": "https://melodicsoftware.com/ns/screen-feedback#covers",
+              "@type": "@id"
+            },
             "sf:target": {
               "@id": "https://melodicsoftware.com/ns/screen-feedback#target",
               "@type": "@id"
@@ -550,6 +578,10 @@
                   },
                   "sf:marked": {
                     "@id": "https://melodicsoftware.com/ns/screen-feedback#marked",
+                    "@type": "@id"
+                  },
+                  "sf:covers": {
+                    "@id": "https://melodicsoftware.com/ns/screen-feedback#covers",
                     "@type": "@id"
                   },
                   "sf:target": {
@@ -588,6 +620,10 @@
                   },
                   "sf:marked": {
                     "@id": "https://melodicsoftware.com/ns/screen-feedback#marked",
+                    "@type": "@id"
+                  },
+                  "sf:covers": {
+                    "@id": "https://melodicsoftware.com/ns/screen-feedback#covers",
                     "@type": "@id"
                   },
                   "sf:target": {
@@ -647,6 +683,10 @@
               "@id": "https://melodicsoftware.com/ns/screen-feedback#marked",
               "@type": "@id"
             },
+            "sf:covers": {
+              "@id": "https://melodicsoftware.com/ns/screen-feedback#covers",
+              "@type": "@id"
+            },
             "sf:target": {
               "@id": "https://melodicsoftware.com/ns/screen-feedback#target",
               "@type": "@id"
@@ -681,6 +721,10 @@
             },
             "sf:marked": {
               "@id": "https://melodicsoftware.com/ns/screen-feedback#marked",
+              "@type": "@id"
+            },
+            "sf:covers": {
+              "@id": "https://melodicsoftware.com/ns/screen-feedback#covers",
               "@type": "@id"
             },
             "sf:target": {

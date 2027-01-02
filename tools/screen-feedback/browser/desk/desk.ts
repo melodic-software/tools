@@ -272,7 +272,10 @@ export function openDesk({
     if (known?.status === "withdrawn") {
       session.pass({ type: "go-to", target: known.comment.target[0].id });
     } else if (known) {
-      drafts.begin({ item: known.drafts.at(-1) ?? newReply(id), ...placeOf(known.comment) });
+      const last = known.drafts.at(-1);
+      const isGoingOut = last?.motivation === "replying" && drafts.isBeingSent(last.id);
+      const item = last && !isGoingOut ? last : newReply(id);
+      drafts.begin({ item, ...placeOf(known.comment) });
     }
   }
   function followWriting(): { readonly isOver: boolean } {
