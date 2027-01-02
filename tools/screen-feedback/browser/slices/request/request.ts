@@ -258,13 +258,17 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
     }
   };
 
-  const keepOpenComment = async (): Promise<void> => {
+  async function keepsOpenCommentHere(): Promise<boolean> {
+    const answering = asked;
     if (drafts.now()) {
       await drafts.add();
     }
-  };
+    return asked === answering;
+  }
   async function goOn(): Promise<void> {
-    await keepOpenComment();
+    if (!(await keepsOpenCommentHere())) {
+      return;
+    }
     const missing = missingNow();
     if (missing) {
       demand(missing);
@@ -308,7 +312,9 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
     }
   }
   async function send(): Promise<void> {
-    await keepOpenComment();
+    if (!(await keepsOpenCommentHere())) {
+      return;
+    }
     const missing = missingNow();
     const now = here();
     if (missing || !now) {
@@ -327,7 +333,8 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
     if (!asked || !thread) {
       return;
     }
-    const { kept } = asked;
+    const withdrawing = asked;
+    const { kept } = withdrawing;
     const answers = kept.now();
     past.keepOpen(thread.request.id);
     try {
@@ -339,7 +346,9 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
       return;
     }
     kept.change(answers);
-    moveTo(isShort() ? 0 : lastStep() + 1);
+    if (asked === withdrawing) {
+      moveTo(isShort() ? 0 : lastStep() + 1);
+    }
   }
 
   async function close(): Promise<void> {
