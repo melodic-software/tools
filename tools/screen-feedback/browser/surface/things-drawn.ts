@@ -5,11 +5,10 @@ import { type Box, boxAround, cornersOf, type Point, type Shape } from "../../co
 import type { DrawnThing } from "../adapters/check-handed-over.ts";
 import type { ObjectsHere } from "../adapters/hear-adapter.ts";
 import { elementAt } from "./describe.ts";
-import { isMarkedPrivate } from "./private.ts";
+import { isPrivate } from "./private.ts";
 import { seenBoxOf } from "./things.ts";
 
-const showsThings = (element: Element): boolean =>
-  element.matches("canvas") && !isMarkedPrivate(element);
+const showsThings = (element: Element): boolean => element.matches("canvas") && !isPrivate(element);
 export const thingDrawnAt = (things: ObjectsHere, element: Element, point: Point) =>
   showsThings(element) ? things.hitTest(point) : undefined;
 

@@ -59,6 +59,8 @@ const parts: Readonly<Record<string, string>> = {
   closedRoot: `<div>${rootWith(`${field}<div>${rootWith(ann, "closed")}</div>`, "closed")}</div>`,
   closedRootInFrame: frameWith(`<div>${rootWith(field, "closed")}</div>`),
   slotted: `<div>${rootWith(`<slot></slot>`)}${ann}</div>`,
+  privateSlot: `<div>${rootWith("<slot data-private></slot>")}<p class="secret" style="${stays}">Ann</p></div>`,
+  privateSlotOfWords: `<div style="font: 20px monospace; color: #f00">${rootWith("<slot data-private></slot>")}&#9608;&#9608;&#9608;</div>`,
   slotInPrivate: `<div>${rootWith("<div data-private><slot></slot></div>")}<p class="secret" style="${stays}">Ann</p></div>`,
   inPrivateHost: `<div data-private>${rootWith('<p class="secret">Ann</p>')}</div>`,
   custom: `<my-field data-private></my-field><script>customElements.define("my-field", class extends HTMLElement {

@@ -3,6 +3,8 @@ import test from "node:test";
 
 import {
   type Answers,
+  commentsIn,
+  firstGap,
   missingIn,
   onlyNew,
   progressIn,
@@ -45,6 +47,18 @@ test("an option that needs words asks for them, and a comment brings them too", 
   assert.deepEqual(missingIn(step, silent, words), needed);
   const said = withSaid(chosen, "sign-off", { comments: ["spoken"] });
   assert.equal(missingIn(step, said, words), undefined);
+});
+
+test("An option without the words that it needs was sent from the check.", () => {
+  const steps = [stepOf(guide, 0), stepOf(approve, 0)];
+  const half = withSaid(skipped(stepOf(guide, 0), []), "sign-off", { answer: "request-changes" });
+  assert.deepEqual(firstGap(steps, half, words), {
+    step: 1,
+    missing: { is: "text", question: "sign-off", option: "Request changes" },
+  });
+  const whole = withSaid(half, "sign-off", { comments: ["spoken"] });
+  assert.equal(firstGap(steps, whole, words), undefined);
+  assert.deepEqual(commentsIn(whole), ["spoken"]);
 });
 
 test("too few options are told with the least number", () => {

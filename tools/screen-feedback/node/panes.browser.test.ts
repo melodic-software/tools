@@ -147,6 +147,8 @@ suite("the panes of a whole side", () => {
     const moved = await edge(person);
     assert.ok(near(moved.middle.y, pulled.middle.y + 24), JSON.stringify([pulled, moved]));
     assert.ok(moved.value > pulled.value);
+    await page.keyboard.press("Control+ArrowDown");
+    assert.deepEqual(await edge(person), moved, "a shortcut of the browser moves no edge");
     await person.press("Collapse Files");
     await shows(person, "comments");
     const isCollapsed = (): boolean => keptIn(loop).files.isCollapsed === true;
@@ -213,5 +215,22 @@ suite("the panes of a whole side", () => {
     assert.ok(near((await edge(person, 1)).middle.x, before.middle.x - 24));
     await page.setViewportSize({ width: 700, height: 800 });
     await shows(person, "conversation");
+  });
+
+  test("A pane changed places with one that nobody saw.", inBrowser, async () => {
+    await using cleanUp = new AsyncDisposableStack();
+    const { person } = await openAt(cleanUp, "bottom");
+    await shows(person, "comments", "files");
+    const placesNow = (): Promise<string[]> =>
+      person.look((root) =>
+        [...root.querySelectorAll<HTMLElement>(".pane")]
+          .filter((pane) => pane.checkVisibility())
+          .toSorted((one, other) => one.offsetLeft - other.offsetLeft)
+          .map((pane) => (pane.querySelector(".all-files") ? "files" : "comments")),
+      );
+    assert.deepEqual(await placesNow(), ["comments", "files"]);
+    await person.press("Move Files to the left");
+    const moved = ["files", "comments"];
+    assert.deepEqual(await valueAtLast(placesNow, moved), moved);
   });
 });

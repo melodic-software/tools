@@ -206,6 +206,10 @@ suite("the positions of the panel", () => {
     const moved = await windowNow(person);
     assert.equal(moved.position, "floating");
     assert.ok(near(moved.x, before.x - 12) && near(moved.y, before.y - 48));
+    await page.keyboard.press("Control+ArrowLeft");
+    await page.keyboard.press("Meta+ArrowLeft");
+    const { x, y } = await windowNow(person);
+    assert.deepEqual({ x, y }, { x: moved.x, y: moved.y }, "a shortcut moves no window");
     await page.keyboard.press("Alt+Shift+ArrowRight");
     assert.ok(near((await windowNow(person)).width, before.width + 48));
     await page.keyboard.press("Alt+Shift+ArrowDown");

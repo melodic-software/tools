@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { stageAt } from "./fixtures/callouts.ts";
 import { comment, inBrowser, stageWith } from "./fixtures/stage.ts";
 import { valueAtLast } from "./fixtures/value-at-last.ts";
 
@@ -260,4 +261,18 @@ test("a row that gets the words of another one loses its mark to that one", inBr
   const { y } = (await page.locator("button").last().boundingBox()) ?? assert.fail();
   const isThere = async (): Promise<boolean> => Math.abs((await person.pinAt("1")).y - y) < 2;
   assert.equal(await valueAtLast(isThere, true), true);
+});
+
+test("words that stand directly in a web component are found", inBrowser, async () => {
+  await using cleanUp = new AsyncDisposableStack();
+  const { page, person, showCallouts } = await stageAt(cleanUp, "/next");
+  await page.evaluate(() => {
+    const gate = document.createElement("x-gate");
+    gate.style.display = "block";
+    gate.attachShadow({ mode: "open" }).append("The west gate opens late.");
+    document.body.replaceChildren(gate);
+  });
+  const { notFound = [] } = await showCallouts({ quote: "west gate", text: "Since when?" });
+  assert.deepEqual(notFound, []);
+  await person.sees("Since when?");
 });

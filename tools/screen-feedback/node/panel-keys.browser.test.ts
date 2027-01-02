@@ -118,6 +118,8 @@ suite("keys of the panel", { concurrency: 3 }, () => {
     assert.equal(await person.focused(), "Whole page");
     await keyboard.press("ArrowRight");
     assert.equal(await person.focused(), "Point");
+    await keyboard.press("Control+End");
+    assert.equal(await person.focused(), "Point", "a shortcut of the browser moves no focus");
     await keyboard.press("Tab");
     assert.equal(await person.focused(), "", "nothing can be sent, so the page follows");
     await keyboard.press("Shift+Tab");

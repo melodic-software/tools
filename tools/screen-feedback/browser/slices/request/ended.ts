@@ -67,6 +67,7 @@ export function endedRequests({
     }
     try {
       await how(ended.draft);
+      say(failed, "");
       dismiss();
     } catch (error) {
       say(failed, explain(error));
@@ -78,12 +79,13 @@ export function endedRequests({
     );
     const isReady = (item: View["drafts"][number]): boolean =>
       view !== undefined && !whyNotSent(item, view.state, view.drafts);
-    return drafts.sendAll(() => [
+    const ready = (): readonly string[] => [
       id,
       ...(view?.drafts ?? [])
         .filter((one) => named.has(one.id) && isReady(one))
         .map((one) => one.id),
-    ]);
+    ];
+    return drafts.sendAll(ready, "stay");
   }
 
   function wordsAbout({ now }: Ended): string {
@@ -111,7 +113,11 @@ export function endedRequests({
     );
   }
   function redraw(): void {
+    const before = ended?.now.request.id;
     ended = view && endedIn(view);
+    if (ended?.now.request.id !== before) {
+      say(failed, "");
+    }
     const { draft, lines = [] } = ended ?? {};
     const what = ended ? wordsAbout(ended) : "";
     const said = draft ? word("request.notSent", { what }) : what;

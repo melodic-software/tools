@@ -4,6 +4,7 @@ import { attachmentsOf } from "#core/files.ts";
 import type { AgentReply, Comment, Reply } from "#core/generated/feedback-log.ts";
 import type { State } from "#core/log.ts";
 import type { KnownComment } from "#core/query.ts";
+import { inOneLine } from "#core/quoted.ts";
 import { readSelectors } from "#core/selectors.ts";
 import { boxAround } from "#core/shapes.ts";
 import { textOf } from "#core/text.ts";
@@ -33,6 +34,9 @@ function positionIn(target: Comment["target"][number]): string[] {
       : word("copy.area", { left, right: across(x + width), top, bottom: down(y + height) }),
   ];
 }
+const further = "\n      ";
+const indented = (text: string): string => text.split(/\r?\n/).map(inOneLine).join(further);
+
 function linesOf(
   { number, comment, status, thread, drafts }: KnownComment,
   claims: Claims,
@@ -45,11 +49,12 @@ function linesOf(
   const isMarked = comment.target.some(({ selector }) => selector !== undefined);
   const place = [aboutOf(comment, claims), ...comment.target.flatMap(positionIn)].join("; ");
   return [
-    `${number}. ${nameOfMark(comment)}: ${saidIn(comment)} (${word(`status.${status}`)})`,
-    ...(isMarked ? [`   ${word("copy.place")}: ${place}`] : []),
-    ...(files.length > 0 ? [`   ${word("files.title")}: ${files.join(", ")}`] : []),
+    `${number}. ${indented(`${nameOfMark(comment)}: ${saidIn(comment)}`)} (${word(`status.${status}`)})`,
+    ...(isMarked ? [`   ${word("copy.place")}: ${indented(place)}`] : []),
+    ...(files.length > 0 ? [`   ${word("files.title")}: ${indented(files.join(", "))}`] : []),
     ...[...replies.values()].map(
-      ({ by, item }) => `   ${word(by === "agent" ? "thread.agent" : "said.you")}: ${textOf(item)}`,
+      ({ by, item }) =>
+        `   ${word(by === "agent" ? "thread.agent" : "said.you")}: ${indented(textOf(item))}`,
     ),
   ];
 }

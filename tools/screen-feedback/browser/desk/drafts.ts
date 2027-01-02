@@ -779,7 +779,10 @@ export function openDrafts(given: Given): OwnDrafts {
         return;
       }
       steps = steps.filter((one) => one !== step);
-      undone = [...undone, step];
+      const now = current(step.item.id);
+      const isKnown = now?.motivation === "commenting";
+      const after = step.after && isKnown ? withSameLeftOut(step.after, now) : step.after;
+      undone = [...undone, { ...step, after }];
       await turn(step.item.id, step.after, step.before);
     },
     canRedo: () => lastUndone() !== undefined,
@@ -865,18 +868,20 @@ export function openDrafts(given: Given): OwnDrafts {
       bringBack();
     },
     send: sendDraft,
-    async sendAll(sendable) {
-      const all = (): readonly string[] => [...sendable(), ...unsaved.keys()];
+    async sendAll(sendable, others) {
       const closing = draft && close();
       const isOpen = draft !== undefined;
-      const ids = all();
+      const named = (): readonly string[] =>
+        others === "stay" ? sendable() : [...sendable(), ...unsaved.keys()];
+      const ids = named();
+      const all = (): readonly string[] => named().filter((id) => ids.includes(id));
       wishesToSend.add(all);
       changed();
       try {
         await Promise.all([closing, isOpen || untilMaySend(ids)]);
         if (wishesToSend.has(all)) {
           const isOnlyHere = (id: string): boolean => unsaved.has(id) || draft?.item.id === id;
-          const closed = sendable().filter((id) => !isOnlyHere(id));
+          const closed = sendable().filter((id) => ids.includes(id) && !isOnlyHere(id));
           for (const one of closed) {
             sentFromHere.set(one, contentOf(kept(one)));
           }

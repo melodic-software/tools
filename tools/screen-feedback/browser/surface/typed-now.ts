@@ -1,7 +1,8 @@
 import { rootsIn } from "./private.ts";
 
 const fewestLetters = 4;
-const mostKept = 50;
+const mostFields = 50;
+const mostTextsOfField = 1000;
 const mostLettersTold = 2000;
 const written =
   'input:not([type=hidden i], [type=checkbox i], [type=radio i]), textarea, [contenteditable]:not([contenteditable="false" i])';
@@ -15,7 +16,9 @@ function textsOf(field: Element): string[] {
     return [...field.selectedOptions].flatMap(({ label, value }) => [label, value]);
   }
   const isEditor = (field as HTMLElement).isContentEditable;
-  return isEditor ? piecesOf(field) : (field as HTMLInputElement).value.split("\n");
+  return isEditor
+    ? piecesOf(field)
+    : ((field as Partial<HTMLInputElement>).value?.split("\n") ?? []);
 }
 const wordsIn = (field: Element): string[] =>
   textsOf(field)
@@ -34,8 +37,8 @@ export function watchTyped(
   signal: AbortSignal,
   tell?: (words: readonly string[]) => void,
 ): () => string[] {
-  let kept: readonly { readonly field: Element; readonly text: string }[] = [];
-  const textsKept = (): string[] => [...new Set(kept.map(({ text }) => text))];
+  const kept = new Map<Element, readonly string[]>();
+  const textsKept = (): string[] => [...new Set([...kept.values()].flat())];
   addEventListener(
     "input",
     (event) => {
@@ -43,10 +46,12 @@ export function watchTyped(
       if (!field) {
         return;
       }
-      kept = [
-        ...kept.filter((one) => one.field !== field),
-        ...wordsIn(field).map((text) => ({ field, text })),
-      ].slice(-mostKept);
+      kept.delete(field);
+      kept.set(field, wordsIn(field).slice(-mostTextsOfField));
+      const [oldest] = kept.keys();
+      if (oldest && kept.size > mostFields) {
+        kept.delete(oldest);
+      }
       tell?.(textsKept().filter(({ length }) => length <= mostLettersTold));
     },
     { capture: true, passive: true, signal },

@@ -19,6 +19,13 @@ test("The state of a page was offered to a page of another origin.", () => {
     others.filter((one) => haveSameOrigin(page, one)),
     [],
   );
+  const local = "file:///home/a/orders.html";
+  const strangers = ["file:///home/b/other.html", "data:text/html,a", "about:srcdoc"];
+  assert.deepEqual(
+    strangers.filter((one) => haveSameOrigin(local, one) || haveSameOrigin("about:srcdoc", one)),
+    [],
+  );
+  assert.equal(haveSameOrigin(local, `${local}?tab=2`), true);
 });
 
 test("a URL keeps what names the page, and loses what opens it", () => {
@@ -41,6 +48,9 @@ test("a URL keeps what names the page, and loses what opens it", () => {
       "http://localhost/a?oobCode=hidden&postSid=hidden&barcode=2",
     "http://localhost/a?next=%2Fcb%3Ftoken%3Dabc%26name%3DJos%E9":
       "http://localhost/a?next=%2Fcb%3Ftoken%3Dhidden%26name%3DJos%25E9",
+    "http://localhost/app;sid=abc/list": "http://localhost/app;sid=hidden/list",
+    "http://localhost/a?a=1;code=abc": "http://localhost/a?a=1;code=hidden",
+    "http://localhost/a?a=1;token=ab;cd&tab=2": "http://localhost/a?a=1;token=hidden&tab=2",
     "http://localhost/app;jsessionid=1A2B3C/list": "http://localhost/app;jsessionid=hidden/list",
     "http://localhost/go/https%3A%2F%2Fanna%3Apw%40h%2Fcb%3Ftoken%3Dabc":
       "http://localhost/go/https:%2F%2Fh%2Fcb%3Ftoken=hidden",

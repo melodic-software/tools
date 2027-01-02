@@ -3,13 +3,17 @@ import { countBadge, make, say } from "@melodic-software/design-system";
 import { newReply } from "#core/annotation.ts";
 import {
   type Answers,
+  commentsIn,
+  firstGap,
   type Missing,
   missingIn,
   progressIn,
+  questionsByComment,
   type Settings,
   settingsOnPage,
   skipped,
   stepToGoOn,
+  withComment,
   withComments,
   withoutComments,
   withRestSkipped,
@@ -51,6 +55,7 @@ interface Asked {
   isBefore: boolean;
   isOpen: boolean;
   known: ReadonlySet<string>;
+  gone: ReadonlyMap<string, string>;
 }
 
 const threadOf = ({ state }: View, id: string): RequestThread | undefined => {
@@ -226,7 +231,20 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
 
   function missingNow(): Missing | undefined {
     const now = here();
-    return phaseNow() === "step" && now ? missingIn(now.step, now.answers, textIn) : undefined;
+    const phase = phaseNow();
+    if (phase === "check" && asked && now) {
+      return firstGap(asked.request.steps, now.answers, textIn)?.missing;
+    }
+    return phase === "step" && now ? missingIn(now.step, now.answers, textIn) : undefined;
+  }
+  function goToGap(): boolean {
+    const answers = here()?.answers ?? [];
+    const gap = firstGap(asked?.request.steps ?? [], answers, textIn);
+    if (gap) {
+      changeStep(gap.step);
+      demand(gap.missing);
+    }
+    return gap !== undefined;
   }
   function demand(missing: Missing): void {
     trouble = shownStep?.hintFor(missing) ?? "";
@@ -258,15 +276,15 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
     }
   };
 
-  async function keepsOpenCommentHere(): Promise<boolean> {
-    const answering = asked;
+  const keepOpenComment = async (): Promise<"same-step" | "other-step"> => {
+    const [answering, before] = [asked, drawn];
     if (drafts.now()) {
       await drafts.add();
     }
-    return asked === answering;
-  }
+    return asked === answering && drawn === before ? "same-step" : "other-step";
+  };
   async function goOn(): Promise<void> {
-    if (!(await keepsOpenCommentHere())) {
+    if ((await keepOpenComment()) === "other-step") {
       return;
     }
     const missing = missingNow();
@@ -304,7 +322,16 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
       return false;
     }
     try {
-      await drafts.sendAll(() => [response, ...sendable().map(({ id }) => id)]);
+      const answers = asked.kept.now();
+      const isGoingOut = ({ id }: View["drafts"][number]): boolean =>
+        isFinished || commentsIn(answers).includes(id);
+      const ready = (): readonly string[] => [
+        response,
+        ...sendable()
+          .filter(isGoingOut)
+          .map(({ id }) => id),
+      ];
+      await drafts.sendAll(ready, isFinished ? undefined : "stay");
       return true;
     } catch (error) {
       acts.tell(explain(error));
@@ -312,7 +339,10 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
     }
   }
   async function send(): Promise<void> {
-    if (!(await keepsOpenCommentHere())) {
+    if ((await keepOpenComment()) === "other-step") {
+      return;
+    }
+    if (phaseNow() === "check" && goToGap()) {
       return;
     }
     const missing = missingNow();
@@ -333,20 +363,15 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
     if (!asked || !thread) {
       return;
     }
-    const withdrawing = asked;
-    const { kept } = withdrawing;
-    const answers = kept.now();
+    const { kept } = asked;
     past.keepOpen(thread.request.id);
     try {
-      for (const { id } of responsesThatCount(thread)) {
-        await session.withdraw(id);
-      }
+      await kept.withdraw(responsesThatCount(thread));
     } catch (error) {
       acts.tell(explain(error));
       return;
     }
-    kept.change(answers);
-    if (asked === withdrawing) {
+    if (asked?.kept === kept) {
       moveTo(isShort() ? 0 : lastStep() + 1);
     }
   }
@@ -371,9 +396,16 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
     const fresh = [...comments.values()].filter(
       ({ comment, page }) => !now.known.has(comment.id) && isHere(page),
     );
-    now.known = new Set(comments.keys());
     const before = now.kept.now();
-    const kept = withoutComments(before, (id) => !comments.has(id));
+    now.known = new Set([...now.known, ...comments.keys()]);
+    const back = [...now.gone].filter(([id]) => comments.has(id));
+    const kept = back.reduce<Answers>(
+      (answers, [id, question]) => withComment(answers, question, id),
+      withoutComments(before, (id) => !comments.has(id)),
+    );
+    now.gone = new Map(
+      [...now.gone, ...questionsByComment(before)].filter(([id]) => !comments.has(id)),
+    );
     const step = phaseNow() === "step" ? now.request.steps[stepNow()] : undefined;
     const marks = fresh.map(({ comment }) => ({ id: comment.id, isOnPage: hasMark(comment) }));
     const answers = step ? withComments(step, kept, marks) : kept;
@@ -404,7 +436,8 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
     if (!step) {
       return;
     }
-    shownStep = stepView({ screen, request: now.request, step, isFirst: at === 0, acts });
+    const { page } = now.now;
+    shownStep = stepView({ screen, request: now.request, page, step, isFirst: at === 0, acts });
     say(title, shownStep.title);
     say(about, shownStep.about);
     core.replaceChildren(...shownStep.small);
@@ -603,6 +636,7 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
       isBefore: false,
       isOpen: false,
       known: new Set(comments),
+      gone: new Map(),
     };
   }
   function follow(now: RequestNow, next: View): void {
@@ -619,7 +653,11 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
       session,
       responses: desk.responses,
       request: id,
-      failed: (error) => acts.tell(word(error ? "request.changedElsewhere" : "request.notSaved")),
+      failed(error) {
+        if (asked?.kept === kept) {
+          acts.tell(word(error ? "request.changedElsewhere" : "request.notSaved"));
+        }
+      },
     });
     kept.follow(now.answers, stored);
     asked = begin(now, kept);

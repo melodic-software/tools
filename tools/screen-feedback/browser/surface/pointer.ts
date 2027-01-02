@@ -26,6 +26,7 @@ const restOfPress: readonly string[] = [
   "contextmenu",
   "touchend",
 ];
+const endsOfPress: readonly string[] = ["pointerdown", "pointerup", "pointercancel"];
 const inWindow = ({ x, y }: Point): Point => ({
   x: Math.min(innerWidth - 1, Math.max(0, x)),
   y: Math.min(innerHeight - 1, Math.max(0, y)),
@@ -229,6 +230,17 @@ export function openPointer({
     }
   }
 
+  function takesRestOfPress(event: Event): boolean {
+    const isRelease = isPressed && event.type === "pointerup";
+    isPressEnding ||= isRelease;
+    isPressed &&= !endsOfPress.includes(event.type);
+    const isTaken = isRelease || (isPressEnding && restOfPress.includes(event.type));
+    if (isTaken) {
+      stopDefault(event);
+    }
+    return isTaken;
+  }
+
   function pressByKey(isHolding: boolean): void {
     if (stroke) {
       finish();
@@ -283,11 +295,7 @@ export function openPointer({
     takesPointer(event: Event): boolean {
       isPressEnding &&= event.type !== "pointerdown";
       if (!tool) {
-        const isTaken = isPressEnding && restOfPress.includes(event.type);
-        if (isTaken) {
-          stopDefault(event);
-        }
-        return isTaken;
+        return takesRestOfPress(event);
       }
       if (event instanceof PointerEvent && /^pointer/.test(event.type)) {
         followPointer(event);
