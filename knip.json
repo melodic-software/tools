@@ -9,7 +9,8 @@
       "entry": ["{commands,node}/*.ts", "node/fixtures/*.js"]
     },
     "libraries/browser-launcher": {
-      "entry": ["node/{,browsers/}*.ts"]
+      "entry": ["node/{,browsers/}*.ts", "node/persistent-profile/{drag-out,who-listens}.ts"],
+      "ignoreBinaries": ["ss"]
     },
     "tools/image-generation": {
       "entry": ["commands/*/*.ts", "node/**/*.ts", "browser/*/*.ts"]
