@@ -81,13 +81,13 @@ export const startGame = (page: Page): Promise<void> =>
         state: {
           read: () => ({
             description: `Ball at ${game.ballX}, speed ${game.speed}`,
-            now: { ballX: game.ballX, speed: game.speed },
+            data: { ballX: game.ballX, speed: game.speed },
           }),
-          restore(now) {
-            if (typeof now !== "object" || now === null || !("ballX" in now)) {
+          restore(data) {
+            if (typeof data !== "object" || data === null || !("ballX" in data)) {
               throw new Error("This state is from another version.");
             }
-            change(now as unknown as Saved);
+            change(data as unknown as Saved);
           },
         },
         values: {

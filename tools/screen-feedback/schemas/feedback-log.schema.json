@@ -852,10 +852,10 @@
       "type": "object",
       "description": "The state of the application, as the page itself handed it over.",
       "additionalProperties": false,
-      "required": ["description", "now"],
+      "required": ["description", "data"],
       "properties": {
         "description": { "type": "string", "description": "One sentence in plain words." },
-        "now": {
+        "data": {
           "type": "string",
           "description": "JSON text: what the page needs to stand there again."
         }

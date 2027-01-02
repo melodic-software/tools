@@ -462,7 +462,7 @@ interface PageState {
   /**
    * JSON text: what the page needs to stand there again.
    */
-  now: string;
+  data: string;
 }
 export interface CommentText {
   type: "TextualBody";

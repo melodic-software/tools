@@ -27,14 +27,14 @@ export const waysIntoPage = `How the tool gets into a page:
       one, with cookies and the header content-type (CORS).
         {"id":"<uuid>","repository":"example/app","message":"Wider","pagePath":"/","viewport":"1280x720",
          "targetNumber":12,"attachments":[{"filename":"picture-1.png","mimeType":"image/png","bytesBase64":"..."}],
-         "pageState":{"level":3}}
+         "pageState":{"description":"Level 3","data":"{\\"level\\":3}"}}
       "id", "repository" and "message" are always there, "targetNumber" with data-issue-number="12",
-      "pageState" when the page hands over its state (browser/adapter.ts),
+      "pageState" when the page hands over its state (browser/adapter.ts), as the log has it,
       and at most ${pictureLimits.most} pictures of ${pictureLimits.mostBytes / 1024 / 1024} MB each, as PNG or WebP. What a
       camera wrote into a photo, such as its location data, is gone. The same "id" can come again: store it once. Any JSON with
       a status of 200 to 299 accepts it; 400, 413 or 422 refuses it, and everything else is tried again.
       "pageState" leads back to the moment of the comment: open the page at "pagePath" and run
-        globalThis.screenFeedback.state.restore(pageState)
+        globalThis.screenFeedback.state.restore(JSON.parse(pageState.data))
       A service that keeps it says so in its answer: {"pageState":true}. Without that the console shows
       one error, and the comments after it come without the data and say so. A service that refuses
       "pageState" gets the comment without it. Of a page that is left, large

@@ -539,7 +539,7 @@ test("the service gets what the page and the browser say about themselves", asyn
       viewport: { width: 1280, height: 800, pixelRatio: 1 },
       title: "Parcels of Ann",
       scroll: { x: 0, y: 300 },
-      pageState: { description: "Step 2 of 3", now: '{"step":2}' },
+      pageState: { description: "Step 2 of 3", data: '{"step":2}' },
       browser: {
         name: "Browser 1",
         platform: "Linux",

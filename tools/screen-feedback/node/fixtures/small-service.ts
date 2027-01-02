@@ -22,7 +22,7 @@ export interface Entry {
   readonly pagePath?: string;
   readonly viewport?: string;
   readonly attachments?: readonly Attachment[];
-  readonly pageState?: unknown;
+  readonly pageState?: { readonly description: string; readonly data: string };
 }
 export interface Answer {
   readonly status: number;

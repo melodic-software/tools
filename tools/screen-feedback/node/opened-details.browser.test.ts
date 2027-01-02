@@ -56,7 +56,10 @@ const isBarInsideAnother = (person: Person): Promise<boolean> =>
   });
 const handOverState = (page: Page): Promise<void> =>
   page.evaluate(() => {
-    const state = { read: () => ({ description: "Warmth 21", now: 21 }), restore: () => undefined };
+    const state = {
+      read: () => ({ description: "Warmth 21", data: 21 }),
+      restore: () => undefined,
+    };
     Object.assign(globalThis, { screenFeedback: { state } });
   });
 async function writeMore(

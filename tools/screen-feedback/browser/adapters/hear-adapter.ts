@@ -28,7 +28,7 @@ export interface AdapterHere {
   readonly objects: ObjectsHere;
   offers(part: OfferedPart): boolean;
   readState(): PageState | undefined;
-  restoreState(now: PageState["now"]): Promise<void>;
+  restoreState(data: PageState["data"]): Promise<void>;
   values(): Values | undefined;
   setValue(id: string, to: Setting): void;
   lists(): readonly ListOfPage[];
@@ -119,8 +119,8 @@ export function hearAdapter(): AdapterHere {
       const part = partWith("state");
       return part?.attempt(() => part.adapter.state && checkedState(part.adapter.state.read()));
     },
-    async restoreState(now) {
-      await partWith("state")?.adapter.state?.restore(JSON.parse(now));
+    async restoreState(data) {
+      await partWith("state")?.adapter.state?.restore(JSON.parse(data));
     },
     values() {
       const part = partWith("values");
