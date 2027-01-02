@@ -68,6 +68,12 @@ export async function startHeadedBrowser(
   return { browser, context, name, addressOf };
 }
 
+/** The address that the window will show, for a program that needs it before the window is open. */
+export async function addressInHeadedBrowser(address: string): Promise<string> {
+  const [first] = await chosenHeadedBrowsers(readHeadedBrowserSettings());
+  return first?.addressOf(address) ?? address;
+}
+
 const isPlaywrightLogging = (): boolean => /\*|pw/.test(process.env["DEBUG"] ?? "");
 
 function makesPlaywrightLog(): boolean {

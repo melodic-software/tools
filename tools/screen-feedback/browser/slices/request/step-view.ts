@@ -5,10 +5,11 @@ import { saidTo } from "#core/answering.ts";
 import type { FeedbackRequest, Question, Step } from "#core/generated/feedback-request.ts";
 import type { Setting } from "#core/page-value.ts";
 import { pageOfStep } from "#core/request-now.ts";
+import { sameForEachSystem } from "#core/url.ts";
 
 import type { Desk } from "../../slice.ts";
 import { word } from "../../strings.ts";
-import { isHere } from "../../surface/describe.ts";
+import { urlHere } from "../../surface/describe.ts";
 import { listToPickIn } from "./keyboard.ts";
 import { viewOf } from "./kinds.ts";
 import { tunesOf } from "./tunes.ts";
@@ -54,6 +55,7 @@ function compareRadioGroup(compare: StepActs["compare"]) {
     look: "small",
   });
 }
+const isHere = (url: string): boolean => sameForEachSystem(url) === sameForEachSystem(urlHere());
 function linkTo(step: Step, page: string) {
   const face = { class: "button small", title: word("request.openPageHelp") };
   const link = make("a", face, make("span", {}, word("request.openPage")));

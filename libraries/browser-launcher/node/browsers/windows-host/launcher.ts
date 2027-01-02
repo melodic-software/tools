@@ -28,17 +28,18 @@ export const convertPath = (direction: "-u" | "-w", file: string): string =>
     ? file
     : execFileSync("wslpath", [direction, file], { encoding: "utf8" }).trim();
 
+const isOnWindows = ({ protocol, host, pathname }: URL): boolean =>
+  protocol === "file:" && (host !== "" || /^\/[a-z]:/i.test(pathname));
 export function addressOnWindows(address: string): string {
-  const { protocol, search, hash } = new URL(address);
-  if (protocol !== "file:") {
+  const url = new URL(address);
+  const { protocol, search, hash } = url;
+  if (protocol !== "file:" || isOnWindows(url)) {
     return address;
   }
   const file = convertPath("-w", fileURLToPath(address));
   return pathToFileURL(file, { windows: true }).href + search + hash;
 }
 
-const isOnWindows = ({ protocol, host, pathname }: URL): boolean =>
-  protocol === "file:" && (host !== "" || /^\/[a-z]:/i.test(pathname));
 export function addressOnLinux(address: string): string {
   const url = new URL(address);
   if (!isOnWindows(url)) {

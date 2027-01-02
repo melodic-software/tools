@@ -7,10 +7,20 @@ import {
   type Mark,
   withMark,
   withMarkChanged,
+  withoutMarks,
   withoutStep,
 } from "./compose.ts";
-import { at, comment, id, page, reply, target, withdrawn } from "./fixtures/conversation.ts";
-import type { Comment, Origin, Snapshot } from "./generated/feedback-log.ts";
+import {
+  at,
+  comment,
+  id,
+  page,
+  reply,
+  savePath,
+  target,
+  withdrawn,
+} from "./fixtures/conversation.ts";
+import type { Comment, Origin, Snapshot, Target } from "./generated/feedback-log.ts";
 
 const next = { isJoining: false };
 const joining = { isJoining: true };
@@ -45,6 +55,18 @@ test("say, click gives one comment, with the mark in place of the whole page", (
   const marked = withMark(said, mark(31), next);
   assert.deepEqual([marked.id, targetsOf(marked)], [id(1), [id(31)]]);
   assert.deepEqual(marked.body, said.body);
+});
+
+test("A comment whose marks were cleared moved to the page of a frame, of a callout or of the tool.", () => {
+  const frame = { type: "SpecificResource", source: page, selector: savePath } as const;
+  for (const place of [
+    { source: "https://example.com/frame", scope: [frame] },
+    { source: "urn:uuid:callout", scope: page },
+  ] satisfies Partial<Target>[]) {
+    const marked = withMark(undefined, { target: { ...target(31), ...place } }, next);
+    assert.equal(withoutMarks(marked).target[0].source, page);
+    assert.equal(withoutStep(marked, { before: undefined, after: marked }).target[0].source, page);
+  }
 });
 
 test("until there are words every mark joins, and undo takes only the last one", () => {

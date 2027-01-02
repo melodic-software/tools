@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { type Item, newRequest, type Some } from "./annotation.ts";
+import { type Item, newRequest, newResponse, type Some } from "./annotation.ts";
 import {
   acknowledged,
   at,
+  calloutsReplaced,
   cards,
   comment,
   id,
@@ -182,4 +183,55 @@ test("a receipt covers what its batch brought about a request", () => {
   assert.deepEqual(waitingBatches(read), []);
   assert.equal(batchToReplyTo(read, id(1)), id(10));
   assert.throws(() => batchToReplyTo(after(asked), id(1)), { reason: "nothing-said" });
+});
+
+test("An open request could not be reached behind a later one that was put away.", () => {
+  const answeredTo = (request: number) =>
+    newResponse(id(request), { isFinished: true, answers: [chosen("cards")] });
+  const state = after(requested(1, "cards-1"));
+  const steps = [{ id: "look", text: "Look.", page: "/parcels" }];
+  const later = {
+    type: "requested",
+    request: {
+      ...newRequest(
+        "https://example.org/other",
+        { ...cards, id: "both", steps } as unknown as FeedbackRequest,
+        at(4),
+      ),
+      id: id(4),
+    },
+  } as const;
+  const both = merge(state, [later, sent(5, answeredTo(4))]);
+  const isAway = (one: { readonly request: { readonly id: string } }): boolean =>
+    one.request.id === id(4);
+  assert.equal(requestOn(both, page)?.request.id, id(4));
+  assert.equal(requestOn(both, page, isAway)?.request.id, id(1));
+  const answered = merge(both, [sent(6, answeredTo(1))]);
+  assert.equal(requestOn(answered, page, isAway)?.request.id, id(1), "what was sent is told");
+  assert.equal(requestOn(answered, page, () => true)?.request.id, id(4));
+});
+
+test("A request for a file was not shown in a browser of the other system.", () => {
+  const ofLinux = "file:///home/me/a%20page.html?tab=2";
+  for (const ofWindows of [
+    "file://wsl.localhost/Ubuntu/home/me/a%20page.html?tab=2",
+    "file://wsl$/Ubuntu/home/me/a%20page.html?tab=2",
+  ]) {
+    const first = requested(1, "first", ofLinux);
+    assert.equal(requestOn(after(first), ofWindows)?.request.id, id(1));
+    assert.equal(requestOn(after(requested(1, "first", ofWindows)), ofLinux)?.request.id, id(1));
+    const both = after(first, requested(2, "second", ofWindows));
+    assert.deepEqual(
+      requestsNow(both).map(({ isReplaced }) => isReplaced),
+      [true, false],
+    );
+    const { calloutsByPage } = after(
+      calloutsReplaced(1, ofLinux, "Old"),
+      calloutsReplaced(2, ofWindows, "New"),
+    );
+    assert.equal(calloutsByPage.size, 1);
+  }
+  const onDrive = after(requested(1, "first", "file:///mnt/c/a.html"));
+  assert.equal(requestOn(onDrive, "file:///C:/a.html")?.request.id, id(1));
+  assert.equal(requestOn(onDrive, "file:///mnt/d/a.html"), undefined);
 });

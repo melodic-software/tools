@@ -129,7 +129,7 @@ const pressing: readonly string[] = [
   "click",
   "dblclick",
 ];
-const mostPixelsBetweenClicks = 5;
+export const mostPixelsBetweenClicks = 5;
 interface Pressed {
   readonly control: Element | null;
   readonly uniqueName?: string | undefined;
