@@ -147,7 +147,8 @@ function isToggle(target: EventTarget): boolean {
   const control = namedBy(target) ?? target;
   return control instanceof HTMLInputElement && ["checkbox", "radio"].includes(control.type);
 }
-const nameOf = (control: Element): string => control.ariaLabel ?? control.textContent;
+const nameOf = (control: Element): string =>
+  control.getAttribute("data-comment") ?? control.ariaLabel ?? control.textContent;
 const isSameControl = (one: Pressed, other: Pressed): boolean =>
   one.control === other.control ||
   (one.uniqueName !== undefined && one.uniqueName === other.uniqueName);

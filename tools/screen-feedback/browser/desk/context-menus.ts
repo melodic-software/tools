@@ -34,10 +34,13 @@ export function openContextMenus({ root, actions, onPage, view, signal }: Given)
   let close = (): void => undefined;
   let menu: Element | null = null;
 
-  function keyOfThing({ about, id }: ContextThing): HTMLElement | undefined {
+  function keyOfThing({ about, id, target }: ContextThing, like: Element): HTMLElement | undefined {
     const place = `[data-context-menu="${about}"][data-context-id="${CSS.escape(id)}"]`;
-    const element = root.querySelector<HTMLElement>(place);
-    return element ? keyOf(element) : undefined;
+    const ofTarget = `${place}[data-context-target="${CSS.escape(target ?? "")}"]`;
+    const all = [ofTarget, place].flatMap((one) => [...root.querySelectorAll<HTMLElement>(one)]);
+    const keys = all.flatMap((one) => [...one.querySelectorAll("button")]);
+    const [first] = all;
+    return keys.find(({ className }) => className === like.className) ?? (first && keyOf(first));
   }
   function open(thing: ContextThing, beside: HTMLElement, at?: PointInWindow): boolean {
     const now = view();
@@ -57,7 +60,7 @@ export function openContextMenus({ root, actions, onPage, view, signal }: Given)
       (one) => one.about.includes(thing.about) && one.nameOf?.(thing, now),
     );
     onPage.letGo();
-    const context = { at, findAgain: () => keyOfThing(thing) };
+    const context = { at, findAgain: () => keyOfThing(thing, beside) };
     close = openMenu(beside, names.find(Boolean) || "", rows, { context });
     menu = root.querySelector("[role=menu]");
     return true;

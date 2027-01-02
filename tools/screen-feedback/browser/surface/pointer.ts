@@ -342,6 +342,8 @@ export function openPointer({
     if (type === "pointerdown") {
       isRightPressOnThing = button === 2 && contextMenus?.isOnThing({ x, y }) === true;
     }
+    const isByKey = type === "contextmenu" && button !== 2;
+    isRightPressOnThing &&= !isByKey;
     if (isRightPressOnThing && type === "contextmenu") {
       contextMenus?.closes();
       contextMenus?.openAt({ x, y });
@@ -403,6 +405,7 @@ export function openPointer({
     },
     noteKey({ shiftKey }: KeyboardEvent): void {
       isPressEnding = false;
+      isRightPressOnThing = false;
       noteShift(shiftKey);
     },
     rowsAt: (point: Point, view: Pick<View, "settings">): readonly MenuRow[] =>

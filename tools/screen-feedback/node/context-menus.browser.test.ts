@@ -9,7 +9,7 @@ import { kinds, newProfile, whyNot } from "./fixtures/ordinary-browsers.ts";
 import { type Person, personAt } from "./fixtures/person.ts";
 import type { Point } from "./fixtures/places.ts";
 import { serveWithTool } from "./fixtures/served-site.ts";
-import { comment, middle, useTool } from "./fixtures/stage.ts";
+import { cards, comment, middle, stageWith, useTool } from "./fixtures/stage.ts";
 import { lastValue, valueAtLast } from "./fixtures/value-at-last.ts";
 
 const rowsOf = (person: Person) => (): Promise<(string | null)[]> =>
@@ -87,14 +87,19 @@ const writtenNow = (person: Person): Promise<string | undefined> =>
     const { activeElement } = root;
     return activeElement instanceof HTMLTextAreaElement ? activeElement.value : undefined;
   });
-const rowInList = (person: Person, number: number): Promise<Point> =>
-  person.look((root, wanted) => {
-    const row = [...root.querySelectorAll(".thread")].find((one) =>
-      one.textContent.startsWith(wanted),
-    );
-    const { x, y, width } = row?.getBoundingClientRect() ?? new DOMRect();
-    return { x: x + width / 2, y: y + 12 };
-  }, String(number));
+const drawAnew = (person: Person, selector: string, words?: string): Promise<void> =>
+  person.look(
+    (root, wanted) => {
+      const last = root.querySelector(wanted.selector);
+      const next = last?.cloneNode(true) as HTMLElement;
+      const says = next.querySelector(".words");
+      if (says && wanted.words !== undefined) {
+        says.textContent = wanted.words;
+      }
+      last?.replaceWith(next);
+    },
+    { selector, words },
+  );
 const ofNew = ["Hide this mark", "Delete"];
 async function stoppedOn(page: Page): Promise<() => Promise<boolean[]>> {
   await page.addInitScript(() => {
@@ -312,15 +317,41 @@ for (const kind of kinds) {
     test("a press on the comment whose menu is open closes the menu", limits, async () => {
       await using cleanUp = new AsyncDisposableStack();
       const { page, person } = await openWithComment(cleanUp);
-      const row = await rowInList(person, 1);
+      const row = await person.rowAt(1);
       const isOpen = isMenuOpen(person);
+      const isNew = (): Promise<boolean> =>
+        person.look((root) => {
+          const menu = root.querySelector("[role=menu]");
+          return menu !== null && menu.ariaDescription !== "seen";
+        });
       for (let times = 0; times < 2; times += 1) {
         await rightClick(page, row);
-        assert.equal(await valueAtLast(isOpen, true), true, "each right-click opens it");
+        assert.equal(await valueAtLast(isNew, true), true, "each right-click opens it");
+        await person.look((root) => {
+          const menu = root.querySelector("[role=menu]");
+          if (menu) {
+            menu.ariaDescription = "seen";
+          }
+        });
       }
       await page.mouse.click(row.x, row.y);
       assert.equal(await valueAtLast(isOpen, false), false);
     });
+
+    test(
+      "a press on a comment whose row got other words since the last press did nothing",
+      limits,
+      async () => {
+        await using cleanUp = new AsyncDisposableStack();
+        const { page, person } = await openWithComment(cleanUp);
+        const row = await person.rowAt(1);
+        await rightClick(page, row);
+        await valueAtLast(isMenuOpen(person), true);
+        await drawAnew(person, ".thread-row", "Other words");
+        await page.mouse.click(row.x, row.y);
+        assert.equal(await valueAtLast(isMenuOpen(person), false), false);
+      },
+    );
 
     test(
       "a mark under the number of another is opened from its menu, wherever it is pressed",
@@ -418,7 +449,7 @@ for (const kind of kinds) {
       const rows = rowsOf(person);
       const places = [
         [onMark, () => person.pinAt("1")],
-        [inList, () => rowInList(person, 1)],
+        [inList, () => person.rowAt(1)],
       ] as const;
       for (const [wanted, placeOf] of places) {
         await rightClick(page, await placeOf());
@@ -669,6 +700,87 @@ for (const kind of kinds) {
   });
 }
 
+const inChromium = { skip: whyNot("chromium"), timeout: 60_000 };
+async function drawBox(page: Page, from: Point, to: Point): Promise<void> {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 4 });
+  await page.mouse.up();
+}
+
+test("the menu of the page offered what the settings turn off", inChromium, async () => {
+  await using cleanUp = new AsyncDisposableStack();
+  const { page, person, ask } = await stageWith(cleanUp, cards);
+  await comment(page, person, "h1");
+  await useTool(page, person, "Rectangle");
+  for (const control of ["point", "wholePage", "sendAll", "marks"]) {
+    await ask({ word: "set", scope: "user", name: `controls.${control}`, value: "off" });
+  }
+  const isOff = (): Promise<boolean> =>
+    person.look((root) => root.querySelector("[data-control=marks]")?.ariaDisabled === "true");
+  await valueAtLast(isOff, true);
+  await rightClick(page, await middle(page, "#south"));
+  assert.deepEqual(await lastValue(rowsOf(person), ["Undo"]), ["Undo"]);
+});
+
+test('a row of the menu did nothing while "About this tool" is on', inChromium, async () => {
+  await using cleanUp = new AsyncDisposableStack();
+  const { page, person } = await stageWith(cleanUp, cards);
+  await person.press("Settings");
+  await person.press("About this tool");
+  await person.mayMark();
+  await rightClick(page, await middle(page, "#south"));
+  await valueAtLast(isMenuOpen(person), true);
+  await restAfterChoosing(page, person, "Comment here");
+  await person.sees("Add");
+});
+
+test(
+  "after a right-click on a drawing the menu key of the page opened the menu of the tool",
+  inChromium,
+  async () => {
+    await using cleanUp = new AsyncDisposableStack();
+    const { url } = await serveWithTool(cleanUp);
+    const page = await (await newProfile("chromium", cleanUp)).newPage();
+    const isStopped = await stoppedOn(page);
+    await page.goto(`${url}page`);
+    const person = await personAt(page);
+    await useTool(page, person, "Rectangle");
+    await drawBox(page, { x: 300, y: 300 }, { x: 420, y: 380 });
+    await person.sees("Add");
+    await person.press("Add");
+    await person.seesNoLonger("Send now");
+    await rightClick(page, { x: 360, y: 380 });
+    await valueAtLast(isMenuOpen(person), true);
+    await page.focus("#note");
+    await isStopped();
+    await page.keyboard.press("Shift+F10");
+    assert.deepEqual(await valueAtLast(isStopped, [false]), [false]);
+  },
+);
+
+test("Escape led back to another corner when the corners were drawn anew", inChromium, async () => {
+  await using cleanUp = new AsyncDisposableStack();
+  const { page, person } = await stageWith(cleanUp, cards);
+  await useTool(page, person, "Rectangle");
+  await drawBox(page, { x: 200, y: 200 }, { x: 300, y: 260 });
+  await person.sees("Add");
+  await person.press("Mark");
+  await person.mayMark();
+  await drawBox(page, { x: 200, y: 400 }, { x: 300, y: 460 });
+  const second = ".handles > [role=group]:nth-of-type(3)";
+  const isThere = (): Promise<boolean> =>
+    person.look((root, one) => root.querySelector(one) !== null, second);
+  await valueAtLast(isThere, true);
+  const corner = `${second} .bottom-right`;
+  await person.look((root, one) => root.querySelector<HTMLElement>(one)?.focus(), corner);
+  await page.keyboard.press("Shift+F10");
+  await valueAtLast(isMenuOpen(person), true);
+  await drawAnew(person, second);
+  await page.keyboard.press("Escape");
+  assert.equal(await person.look((root, one) => root.activeElement?.matches(one), corner), true);
+});
+
 const sameInPanel: Readonly<Record<string, string>> = {
   "Delete comment": "Delete",
   "Delete draft": "Delete",
@@ -706,7 +818,7 @@ test("each action of a menu is also a key of the panel, except to delete one of 
   }
   async function keysOfPanel(): Promise<string[]> {
     const ofList = await keysThatWork(person);
-    const row = await rowInList(person, 1);
+    const row = await person.rowAt(1);
     await page.mouse.click(row.x, row.y);
     await person.seesKey("Close");
     const ofComment = await keysThatWork(person);
@@ -717,7 +829,7 @@ test("each action of a menu is also a key of the panel, except to delete one of 
   async function compare(what: string, wanted: readonly string[], except: readonly string[] = []) {
     const keys = await keysOfPanel();
     const pin = await rowsAt(await person.pinAt("1"));
-    const missing = notAmong(keys, [...pin, ...(await rowsAt(await rowInList(person, 1)))]);
+    const missing = notAmong(keys, [...pin, ...(await rowsAt(await person.rowAt(1)))]);
     const isShown = wanted.every((row) => pin.includes(row));
     assert.ok(isShown, `${what}: ${pin.join(", ")}`);
     assert.deepEqual(missing, except, `${what}: ${keys.join(", ")}`);
@@ -725,7 +837,7 @@ test("each action of a menu is also a key of the panel, except to delete one of 
   await comment(page, person, "#save");
   await compare("a draft", ["Send now", "Hide this mark", "Copy as text", "Delete"]);
 
-  const row = await rowInList(person, 1);
+  const row = await person.rowAt(1);
   await page.mouse.click(row.x, row.y);
   await person.seesKey("Close");
   await person.press("Mark");
