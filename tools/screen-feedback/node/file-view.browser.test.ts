@@ -113,13 +113,13 @@ test("one file has no keys to the next", inBrowser, async () => {
   assert.deepEqual(keys, ["Close the file"]);
 });
 
-async function openTwoFiles(cleanUp: AsyncDisposableStack) {
+async function openTwoFiles(cleanUp: AsyncDisposableStack, words = "long ".repeat(500)) {
   const { open, folder } = await openLoop(cleanUp);
   const page = await open("/page");
   const person = await personAt(page);
   const paths = ["one.txt", "two.txt"].map((name) => {
     const path = join(folder, name);
-    writeFileSync(path, `${name} ${"long ".repeat(500)}`);
+    writeFileSync(path, `${name} ${words}`);
     return path;
   });
   await person.press("Whole page");
@@ -130,6 +130,17 @@ async function openTwoFiles(cleanUp: AsyncDisposableStack) {
   await person.sees("1 of 2");
   return { page, person };
 }
+
+test("arrow keys scroll a long line of text and leave the file open", inBrowser, async () => {
+  await using cleanUp = new AsyncDisposableStack();
+  const { page, person } = await openTwoFiles(cleanUp);
+  await person.look((root) => root.querySelector<HTMLElement>(".file-view pre")?.focus());
+  await page.keyboard.press("ArrowRight");
+  const isScrolled = (): Promise<boolean> =>
+    person.look((root) => (root.querySelector(".file-view pre")?.scrollLeft ?? 0) > 0);
+  assert.equal(await valueAtLast(isScrolled, true), true);
+  assert.equal((await seen(person)).name, "one.txt");
+});
 
 test("turning to and fro quickly leaves no file in memory", inBrowser, async () => {
   await using cleanUp = new AsyncDisposableStack();

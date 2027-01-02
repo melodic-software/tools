@@ -141,7 +141,9 @@ export function openFileView({ whole }: Pick<Files, "whole">) {
   }
   node.addEventListener("close", letGo);
   node.addEventListener("keydown", (event) => {
-    const by = event.target instanceof HTMLInputElement ? undefined : steps[event.key];
+    const isScrolled = event.target === text && text.scrollWidth > text.clientWidth;
+    const isTurned = !(isScrolled || event.target instanceof HTMLInputElement);
+    const by = isTurned ? steps[event.key] : undefined;
     event.stopPropagation();
     if (event.key === "Escape") {
       node.close();
