@@ -12,7 +12,7 @@ const showsThings = (element: Element): boolean => element.matches("canvas") && 
 export const thingDrawnAt = (things: ObjectsHere, element: Element, point: Point) =>
   showsThings(element) ? things.hitTest(point) : undefined;
 
-const withThing = (mark: Mark, { name, anchor }: DrawnThing): Mark => ({
+export const withThing = (mark: Mark, { name, anchor }: DrawnThing): Mark => ({
   ...mark,
   target: { ...mark.target, "sf:covers": [objectNamed({ name, anchor })] },
 });

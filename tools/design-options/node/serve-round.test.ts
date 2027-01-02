@@ -38,8 +38,10 @@ test("Only the page, its pictures and the file for the game can be fetched", asy
   const { plan } = await openRound(home);
   const picture = plan.questions[0]?.options[0]?.shows[0]?.address.slice(1) ?? "";
   assert.deepEqual(
-    await Promise.all(["", "main.ts", "core/plan.ts", picture, "in-game.ts"].map(statusOf)),
-    [200, 200, 200, 200, 200],
+    await Promise.all(
+      ["", "main.ts", "core/plan.ts", picture, "in-game.ts", "screen-feedback.js"].map(statusOf),
+    ),
+    [200, 200, 200, 200, 200, 200],
   );
   assert.deepEqual(
     await Promise.all(

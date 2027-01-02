@@ -7,8 +7,8 @@ import { slicesWithAgent } from "./slices.ts";
 import { word } from "./strings.ts";
 import { watchPasswords } from "./surface/shown-passwords.ts";
 
-const { src } = ownScript() ?? { src: location.href };
-const beside = (name: string): string => new URL(name, src).href;
+const script = ownScript();
+const beside = (name: string): string => new URL(name, script?.src ?? location.href).href;
 const takePicture = pictureFrom(screenshotModuleAt(beside("screenshot.js")), {
   wasPassword: watchPasswords(new AbortController().signal),
 });
@@ -19,7 +19,9 @@ openFeedback({
   slices: slicesWithAgent,
   hasAgent: true,
   hasReplies: true,
+  hasReceiver: true,
   hasRepository: true,
+  sharesKeyboard: script?.tag.sharesKeyboard !== undefined,
   marksFrames: true,
   details: ["breadcrumbs", "browser"],
   files: {},

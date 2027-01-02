@@ -60,12 +60,14 @@ test("A script of the page could call any method of the object that opens the to
     open: () => void called.push("open"),
     close: () => void called.push("close"),
     keepClear: () => void called.push("keepClear"),
+    startComment: () => void called.push("startComment"),
     valueOf: () => void called.push("valueOf"),
   } as Parameters<ReturnType<typeof pageWorld>["connect"]>[0]);
   tell({ feedback: "valueOf" });
-  tell({ feedback: "open" });
-  tell({ feedback: "keepClear" });
-  assert.deepEqual(called, ["open", "keepClear"]);
+  tell({ feedback: "open", given: [] });
+  tell({ feedback: "keepClear", given: [] });
+  tell({ feedback: "startComment", given: ["Bay"] });
+  assert.deepEqual(called, ["open", "keepClear", "startComment"]);
 });
 
 test("A page with a Promise of its own was told at once that an action had been done.", async () => {

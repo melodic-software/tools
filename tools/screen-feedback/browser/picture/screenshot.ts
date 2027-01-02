@@ -130,10 +130,21 @@ function hideSecrets(copy: Document): void {
     style.setProperty("animation", "none", "important");
     style.setProperty("opacity", "0", "important");
   }
-  const isSeen = (one: Element): boolean => copy.defaultView?.getComputedStyle(one).opacity !== "0";
+  const isSeen = (one: Element): boolean =>
+    copy.defaultView?.getComputedStyle(one).opacity !== "0" && !isOutsideEverySlot(one);
   if (hidden.some(isSeen)) {
     throw new StillSeen();
   }
+}
+
+function isOutsideEverySlot(one: Element): boolean {
+  const { parentElement: parent } = one;
+  if (parent?.shadowRoot && one.assignedSlot === null) {
+    return true;
+  }
+  const root = one.getRootNode();
+  const around = parent ?? (root instanceof ShadowRoot ? root.host : undefined);
+  return around !== undefined && isOutsideEverySlot(around);
 }
 
 const inPrivateSlots = (): Node[] =>
@@ -153,14 +164,17 @@ function whileCopied<Result>(wasPassword: WasPassword, copyPage: () => Result): 
     ...[...root.querySelectorAll("canvas")]
       .filter(isEmptied)
       .map((one) => [one, callEmptied] as const),
+    ...[...root.querySelectorAll("*")]
+      .filter(isOrdinaryHost)
+      .map((one) => [one, openRoot] as const),
   ]);
-  const kept = new Map<Element, (copy: Element) => Element>(changed);
-  for (const one of slotted.filter((node) => node instanceof Element)) {
-    const change = kept.get(one);
-    kept.set(one, (copy) => markPrivate(change?.(copy) ?? copy));
-  }
-  for (const [one, change] of kept) {
-    one.cloneNode = () => change(Element.prototype.cloneNode.call(one) as Element);
+  const all = [
+    ...changed,
+    ...slotted.filter((node) => node instanceof Element).map((one) => [one, markPrivate] as const),
+  ];
+  for (const [one, change] of all) {
+    const { cloneNode } = one;
+    one.cloneNode = () => change(cloneNode.call(one) as Element);
   }
   for (const one of texts) {
     const words = one.data.replaceAll(/\S/g, blank);
@@ -169,7 +183,7 @@ function whileCopied<Result>(wasPassword: WasPassword, copyPage: () => Result): 
   try {
     return copyPage();
   } finally {
-    for (const one of kept.keys()) {
+    for (const [one] of all) {
       Reflect.deleteProperty(one, "cloneNode");
     }
     for (const one of texts) {
@@ -192,6 +206,13 @@ function markPrivate(copy: Element): Element {
   return copy;
 }
 const callPrivate = (copy: Element): Element => takeLife(markPrivate(copy));
+const isOrdinaryHost = (one: Element): boolean =>
+  one.shadowRoot !== null && !one.localName.includes("-");
+function openRoot(copy: Element): Element {
+  const root = copy.shadowRoot ?? copy.attachShadow({ mode: "open" });
+  root.replaceChildren();
+  return copy;
+}
 
 function nonceHere(): { readonly cspNonce?: string } {
   const nonce = document.querySelector<HTMLScriptElement>("script[nonce], style[nonce]")?.nonce;

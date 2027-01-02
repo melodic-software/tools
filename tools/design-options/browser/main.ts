@@ -17,7 +17,6 @@ const styles = [
   "media/images",
   "media/zoomed-image",
   "media/pages",
-  "answer/annotations",
   "answer/answer",
   "live-preview/live-preview",
   "summary/summary",

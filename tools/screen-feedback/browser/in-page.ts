@@ -1,17 +1,39 @@
 import { mistakesIn } from "../core/check-request.ts";
+import type { Comment } from "../core/generated/feedback-log.ts";
+import { commentAtPlace as commentOn, type MarkedPlace } from "../core/marked-place.ts";
 import { lineFor } from "../core/mistake.ts";
 import type { FromPage } from "./from-page.ts";
+import { type KeptByPage, openKeptByPage } from "./kept-by-page.ts";
+import { urlHere } from "./surface/describe.ts";
 import { watchPasswords } from "./surface/shown-passwords.ts";
 import { unlessToolAround } from "./tool-around.ts";
 import { type Destination, openWithDelivery } from "./with-delivery.ts";
 
 export { type DeliveredReply, isResponse } from "../core/annotation.ts";
+export { kindOf } from "../core/comment-kind.ts";
 export type { Arrival, Delivery } from "../core/deliver.ts";
 export { picturesOf } from "../core/files.ts";
 export type { Comment, Reply, Response } from "../core/generated/feedback-log.ts";
+export { type MarkedPlace, markedPlaceOf } from "../core/marked-place.ts";
+export type { CommentsOfPage } from "../core/storage-of-page.ts";
 export { textOf } from "../core/text.ts";
 export type { FromPage } from "./from-page.ts";
+export type { KeptByPage } from "./kept-by-page.ts";
 export type { Destination, ReadFile } from "./with-delivery.ts";
+
+interface SentByPage extends Destination, FromPage {
+  readonly storageName: string;
+}
+type Said = Parameters<typeof commentOn>[2];
+
+/** Makes a comment of what the page kept of it. */
+export const commentAtPlace = (object: MarkedPlace, said: Said): Comment =>
+  commentOn(urlHere(), object, said);
+
+const around = () => ({
+  wasPassword: watchPasswords(new AbortController().signal),
+  isPointing: false,
+});
 
 /**
  * Opens the tool in a page that sends the comments itself. Call it once for each page. "delivery"
@@ -25,19 +47,26 @@ export type { Destination, ReadFile } from "./with-delivery.ts";
  * "loadScreenshotModule" is () => import("@melodic-software/screen-feedback/screenshot.ts"). Without it
  * the page is smaller, and the only screenshots are those of its own "screenshot" in
  * browser/adapter.ts.
+ *
+ * With "comments" in place of "delivery", the page keeps the comments itself, such as with its own
+ * answer, and nothing is sent. Then the person sees only the marks and the comment that is open, and
+ * the page begins each comment with "startComment" of browser/adapter.ts. "markedPlaceOf", "kindOf"
+ * and "textOf" read a comment, and "commentAtPlace" makes one again for "read".
  */
-export const openInPage = ({
-  storageName,
-  request,
-  callouts,
-  ...destination
-}: Destination & FromPage & { readonly storageName: string }): void => {
-  const wasPassword = watchPasswords(new AbortController().signal);
+export function openInPage(given: SentByPage | KeptByPage): void {
+  if ("comments" in given) {
+    openKeptByPage(given, { ...around(), isAsked: false });
+  } else {
+    openSentByPage(given);
+  }
+}
+
+function openSentByPage({ storageName, request, callouts, ...destination }: SentByPage): void {
+  const aroundNow = around();
   unlessToolAround(() =>
     openWithDelivery(destination, {
+      ...aroundNow,
       storageName: `screen-feedback ${storageName}`,
-      wasPassword,
-      isPointing: false,
       isAsked: true,
       async fromPage(offered) {
         const mistakes = request ? mistakesIn(request, offered) : [];
@@ -48,4 +77,4 @@ export const openInPage = ({
       },
     }),
   );
-};
+}

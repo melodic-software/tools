@@ -1,5 +1,7 @@
 import { resolve } from "node:path";
 
+import { ignoreBrokenPipe } from "@melodic-software/command-runtime/ignore-broken-pipe.ts";
+
 import { settingsInUse } from "../browser/settings-in-use.ts";
 import { slicesWithAgent } from "../browser/slices.ts";
 import { WrongRequest } from "../core/mistake.ts";
@@ -115,6 +117,7 @@ async function main(): Promise<number> {
   return exitCode;
 }
 
+ignoreBrokenPipe();
 try {
   process.exitCode = await main();
 } catch (error) {

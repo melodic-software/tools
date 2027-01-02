@@ -79,6 +79,7 @@ export const showsAddress = "/shows/";
 /** Says whether a page is still one of the running round. */
 export const hereAddress = "/here/";
 export const inGameAddress = "/in-game.ts";
+export const spotsAddress = "/screen-feedback.js";
 /** How it goes with the server of the game. */
 export interface GameState {
   readonly isStarting: boolean;

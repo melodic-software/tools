@@ -1,5 +1,4 @@
 import { newIdAlsoOnPlainHttp } from "../../core/annotation.ts";
-import type { Box } from "../../core/shapes.ts";
 import type { Feedback } from "../adapter.ts";
 import { fromBase64 } from "../base64.ts";
 import {
@@ -26,7 +25,13 @@ export type ToldByWorld =
   | { readonly id: string; readonly value?: unknown }
   | { readonly id: string; readonly refused: string }
   | { readonly isChanged: true }
-  | { readonly feedback: keyof Feedback; readonly box?: Box | undefined };
+  | FeedbackTold;
+type FeedbackTold = {
+  [Call in keyof Feedback]: {
+    readonly feedback: Call;
+    readonly given: Partial<Parameters<Feedback[Call]>>;
+  };
+}[keyof Feedback];
 export const answerOf = (name: string): string => `${name}-answer`;
 
 export function pageWorld(name: string): AdapterHere {
@@ -35,11 +40,17 @@ export function pageWorld(name: string): AdapterHere {
   let feedback: Feedback | undefined;
   let answered: { readonly id: string; readonly value?: unknown } | undefined;
 
-  function hearPage({ feedback: act, box }: Extract<ToldByWorld, { feedback: unknown }>): void {
-    if (act === "keepClear") {
+  function hearPage(told: FeedbackTold): void {
+    if (told.feedback === "keepClear") {
+      const [box] = told.given;
       feedback?.keepClear(box && checkedBox(box));
-    } else if (act === "open" || act === "close") {
-      feedback?.[act]();
+    } else if (told.feedback === "startComment") {
+      const [on] = told.given;
+      if (on) {
+        feedback?.startComment(on);
+      }
+    } else if (told.feedback === "open" || told.feedback === "close") {
+      feedback?.[told.feedback]();
     }
   }
   addEventListener(answerOf(name), (event) => {

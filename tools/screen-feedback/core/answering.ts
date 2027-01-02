@@ -189,12 +189,31 @@ const placesIn = (step: Step): string[] => [
   ...questionsIn(step).map(({ id }) => `question ${id}`),
   ...tunesIn(step).map((value) => `value ${value}`),
 ];
-export function stepToGoOn({ steps }: FeedbackRequest, answers: Answers): number {
+const isOnlyComments = (one: AnswerToRequest): boolean =>
+  "question" in one && !("isSkipped" in one) && one.answer === undefined && one.text === undefined;
+export function stepToGoOn({ steps }: FeedbackRequest, answers: Answers, textIn: TextIn): number {
   const known = alone(answers);
   if (known.size === 0) {
     return 0;
   }
-  const next = steps.findIndex((step) => placesIn(step).some((place) => !known.has(place)));
+  const isBegun = (place: string): boolean => {
+    const one = known.get(place);
+    return one !== undefined && !isOnlyComments(one);
+  };
+  const last = steps.findLastIndex((step) => placesIn(step).some(isBegun));
+  const isOpen = (question: Question, isPassed: boolean): boolean => {
+    const one = known.get(`question ${question.id}`);
+    if (one === undefined || "isSkipped" in one) {
+      return one === undefined;
+    }
+    const waits = isOnlyComments(one) && question.kind !== "mark" && !isPassed;
+    return waits || !isAnswered(answers, question, textIn);
+  };
+  const next = steps.findIndex(
+    (step, index) =>
+      questionsIn(step).some((question) => isOpen(question, index < last)) ||
+      tunesIn(step).some((value) => !known.has(`value ${value}`)),
+  );
   return next < 0 ? steps.length : next;
 }
 

@@ -12,7 +12,9 @@ export const waysIntoPage = `How the tool gets into a page:
       nothing of it. Another server in Node gives the answers of node/http-handler.ts to
       serveLocally(), and its pages load ${scriptOfTool} with the first script tag, only while
       developing. serveLocally() lets a page run no scripts until the Response of that page has a
-      "content-security-policy" of its own; "" allows all. It works on this computer, over http: no other device reaches it.
+      "content-security-policy" of its own; "" allows all. With data-shares-keyboard on that tag, the page hears
+      the keys that the tool has no use for, except while the person writes in it.
+      It works on this computer, over http: no other device reaches it.
       .shared-files/tools is a part of https://github.com/melodic-software/tools that shared-files.json
       fetches: "package.json", "package-lock.json", "libraries" and "tools/screen-feedback" are its
       "paths". A whole checkout does as well. It needs Node 24, and its packages once:
@@ -81,6 +83,10 @@ export const waysIntoPage = `How the tool gets into a page:
       A rectangle, an ellipse, an arrow and a free drawing ask for several points and follow them all.
       A box of no width and height is a point. The tool takes away the mark of a place that is hidden,
       and calls "show" when a person asks for one that is not in sight.
+      A page can also begin a comment itself, such as with a button "Comment on this" in a game:
+          onReady: (feedback) => { begin = () => feedback.startComment({ name: "Ship", box }); },
+      A page that is built with a bundler can keep the comments itself, such as with an answer that it
+      has anyway. Nothing is sent then: browser/in-page.ts says how, at openInPage({ comments }).
       A page can also hand over its state, its values and its lists: browser/adapter.ts says how.
       The last one who writes globalThis.screenFeedback replaces the one before. A part that does not
       know the rest of the page sends itself instead, and goes away with its signal:

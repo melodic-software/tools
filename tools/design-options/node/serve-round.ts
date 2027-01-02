@@ -9,9 +9,10 @@ import {
   preloadPages,
   serveLocally,
 } from "@melodic-software/local-web-server";
+import { inPageScript } from "@melodic-software/screen-feedback/in-page-script.ts";
 
 import { filesAddress, replacedAddress } from "../core/blind-round.ts";
-import { hereAddress, inGameAddress, showsAddress } from "../core/plan.ts";
+import { hereAddress, inGameAddress, showsAddress, spotsAddress } from "../core/plan.ts";
 import { withTwin } from "../core/twin-host.ts";
 import type { OpenedRound, ShowFile } from "./plan-round.ts";
 import { canBeRead } from "./round-mistakes.ts";
@@ -49,6 +50,7 @@ export async function serveRound({
   const notePages = () => pages.push(...pagesIn(round).filter((page) => !pages.includes(page)));
   notePages();
 
+  const scriptOfSpots = await inPageScript();
   async function fileOf(show: ShowFile | undefined, asked: URLSearchParams) {
     if (!show?.size) {
       return show?.file;
@@ -99,6 +101,8 @@ export async function serveRound({
         }
         return { isHere: show?.kind === "page", ...(isMissing && { isMissing }) };
       },
+      [`GET ${spotsAddress}`]: () =>
+        new Response(scriptOfSpots, { headers: { "content-type": "text/javascript" } }),
       "GET /game": () => game?.state(),
       [`GET ${replacedAddress}`]: ({ rest }) => round.replaced?.(rest),
       [`GET ${filesAddress}`]: () => round.files?.(),

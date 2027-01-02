@@ -5,15 +5,26 @@ import type { Look, Spot } from "./view-modes/lens.ts";
 export const closest = 8;
 const whole: Look = { x: 0.5, y: 0.5, zoom: 1 };
 const pace = 0.3;
+const usualLimits = { farthest: 1, closest };
 const nearEnough = 0.0008;
 const stillWholeBelow = 1.001;
 const zoomLikeOneShift = 10;
 
-function kept({ x, y, zoom }: Look, isLoose: boolean): Look {
-  const near = clamp(zoom, 1, closest);
-  const half = isLoose ? 0 : 0.5 / near;
-  return { x: clamp(x, half, 1 - half), y: clamp(y, half, 1 - half), zoom: near };
+/** How far out and in the pictures may be looked at. At 1 the whole picture fits. */
+export interface ZoomLimits {
+  readonly farthest: number;
+  readonly closest: number;
 }
+
+function kept({ x, y, zoom, isOverscrolled }: Look, isLoose: boolean, limits: ZoomLimits): Look {
+  const near = clamp(zoom, limits.farthest, limits.closest);
+  const half = isLoose || isOverscrolled ? 0 : Math.min(0.5, 0.5 / near);
+  const spot = { x: clamp(x, half, 1 - half), y: clamp(y, half, 1 - half) };
+  return { ...spot, zoom: near, isOverscrolled };
+}
+
+/** What the pictures need of the screen around them: its host, and a way to wear their styles. */
+export type Surroundings = Pick<PartsScreen, "host" | "wear">;
 
 /** One look shared by all pictures, so that zooming one zooms every other at the same spot. */
 export class Looking {
@@ -22,12 +33,15 @@ export class Looking {
   #isMoving = false;
   readonly #listeners: ((look: Look) => void)[] = [];
   /** Where these pictures are looked at. */
-  readonly screen: PartsScreen;
+  readonly screen: Surroundings;
   /** Things that turn may be dragged without coming closer first. */
   isLoose = false;
 
-  constructor(screen: PartsScreen) {
+  readonly #limits: () => ZoomLimits;
+
+  constructor(screen: Surroundings, limits = (): ZoomLimits => usualLimits) {
     this.screen = screen;
+    this.#limits = limits;
   }
 
   get now(): Look {
@@ -51,14 +65,14 @@ export class Looking {
 
   /** Follows the hand at once. */
   put(look: Look): void {
-    this.#goal = kept(look, this.isLoose);
+    this.#goal = kept(look, this.isLoose, this.#limits());
     this.#now = this.#goal;
     this.#tell();
   }
 
   /** Glides there. */
   moveTo(look: Look): void {
-    this.#goal = kept(look, this.isLoose);
+    this.#goal = kept(look, this.isLoose, this.#limits());
     if (isStill(this.screen.host)) {
       this.#now = this.#goal;
       this.#tell();
@@ -70,15 +84,17 @@ export class Looking {
 
   /** Zooms and keeps this spot of the picture under the hand. */
   zoomAt(factor: number, held: Spot = this.#goal): void {
-    const { x, y, zoom } = this.#goal;
-    const next = clamp(zoom * factor, 1, closest);
+    const { x, y, zoom, isOverscrolled } = this.#goal;
+    const limits = this.#limits();
+    const next = clamp(zoom * factor, limits.farthest, limits.closest);
     const share = zoom / next;
-    this.moveTo({ x: held.x + (x - held.x) * share, y: held.y + (y - held.y) * share, zoom: next });
+    const spot = { x: held.x + (x - held.x) * share, y: held.y + (y - held.y) * share };
+    this.moveTo({ ...spot, zoom: next, isOverscrolled: isOverscrolled && next > 1 });
   }
 
-  slide(right: number, down: number): void {
-    const { x, y, zoom } = this.#goal;
-    this.moveTo({ x: x + right / zoom, y: y + down / zoom, zoom });
+  slide(right: number, down: number, start = this.#goal): void {
+    const { x, y, zoom } = start;
+    this.moveTo({ ...start, x: x + right / zoom, y: y + down / zoom });
   }
 
   get isWhole(): boolean {
@@ -105,6 +121,7 @@ export class Looking {
       x: now.x + (goal.x - now.x) * share,
       y: now.y + (goal.y - now.y) * share,
       zoom: now.zoom + (goal.zoom - now.zoom) * share,
+      isOverscrolled: goal.isOverscrolled,
     };
     this.#isMoving = share < 1;
     this.#tell();

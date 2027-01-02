@@ -20,7 +20,7 @@ const named = (one: Blob): File =>
   one instanceof File ? one : new File([one], one.type.replace("/", "."), { type: one.type });
 
 export function wordsField(desk: Desk<"useTool">, name: string): WordsField {
-  const { screen, session, drafts, files, settings } = desk;
+  const { screen, session, drafts, files, settings, hasReceiver } = desk;
   let inBox = new Map<string, Blob>();
   let shown: string | undefined;
   let inField = "";
@@ -72,7 +72,7 @@ export function wordsField(desk: Desk<"useTool">, name: string): WordsField {
     if (areIn && !(await areIn)) {
       return;
     }
-    const sending = drafts.send();
+    const sending = hasReceiver ? drafts.send() : drafts.close().then(() => undefined);
     if (!drafts.now()) {
       closed();
     }

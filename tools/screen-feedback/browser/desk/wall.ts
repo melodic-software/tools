@@ -1,3 +1,5 @@
+import { focusIn } from "@melodic-software/design-system";
+
 import { passiveEvents } from "../passive-events.ts";
 import { longestDoubleTapMilliseconds } from "../second-tap.ts";
 
@@ -167,6 +169,7 @@ interface Given {
   readonly takesKey: (event: KeyboardEvent) => boolean;
   readonly takesPointer: (event: Event) => boolean;
   readonly letsGo: (event: Event) => boolean;
+  readonly sharesKeyboard?: boolean | undefined;
   readonly signal: AbortSignal;
 }
 
@@ -179,6 +182,7 @@ export function buildWall({
   takesKey,
   takesPointer,
   letsGo,
+  sharesKeyboard = false,
   signal,
 }: Given) {
   door.pressedInTool ??= new Set();
@@ -347,6 +351,19 @@ export function buildWall({
       event.preventDefault();
     }
   }
+  function takeIn(event: Event, isInside: boolean): void {
+    const isShared =
+      sharesKeyboard && isInside && event.type === "keydown" && focusIn(root) !== "writing";
+    if (!isShared) {
+      event.stopImmediatePropagation();
+    }
+    if (isInside && !onlyStopped.includes(event.type)) {
+      passOn(event);
+    }
+    if (isShared && event.defaultPrevented) {
+      event.stopImmediatePropagation();
+    }
+  }
   function guard(event: Event): void {
     if (!event.isTrusted) {
       return;
@@ -363,12 +380,8 @@ export function buildWall({
       takeAway(event);
       return;
     }
-    if (!isForTool(event, isInside)) {
-      return;
-    }
-    event.stopImmediatePropagation();
-    if (isInside && !onlyStopped.includes(event.type)) {
-      passOn(event);
+    if (isForTool(event, isInside)) {
+      takeIn(event, isInside);
     }
   }
   door.guard = guard;
