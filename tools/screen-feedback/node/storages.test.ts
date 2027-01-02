@@ -125,6 +125,21 @@ test("A file whose id was two dots took the place of the whole store.", async ()
   }
 });
 
+test("what was cleared or dropped can no longer be found in the store", async () => {
+  const path = newPath();
+  const isFound = (words: string): boolean =>
+    [path, `${path}-journal`].some(
+      (file) => existsSync(file) && readFileSync(file).includes(words),
+    );
+  using storage = folderStorage(path);
+  await storage.append([sent(10, comment(1, "Much wider"))]);
+  await storage.keep(comment(2, "Much smaller"));
+  assert.deepEqual([isFound("Much wider"), isFound("Much smaller")], [true, true]);
+  await storage.clearLog([]);
+  await storage.drop(id(2));
+  assert.deepEqual([isFound("Much wider"), isFound("Much smaller")], [false, false]);
+});
+
 test("only the person can read the store", () => {
   const path = newPath();
   using _store = folderStorage(path);
