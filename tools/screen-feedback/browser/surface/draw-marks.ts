@@ -99,6 +99,7 @@ export function markLayer({
   let frame: Element | undefined;
   let frameWas = "";
   let wanted: string | undefined;
+  let timesAsked = 0;
   let later: ReturnType<typeof setTimeout> | undefined;
   const following = follow(() => {
     handles.settle();
@@ -305,9 +306,14 @@ export function markLayer({
       if (!one || !found) {
         return;
       }
+      timesAsked += 1;
+      const time = timesAsked;
       await goTo(found);
       if (lookAt(one.mark, finder, host)?.state === "hidden") {
         await found.show?.();
+      }
+      if (time !== timesAsked) {
+        return;
       }
       if (withoutFlash) {
         placeAnew();

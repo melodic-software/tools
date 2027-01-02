@@ -2,7 +2,6 @@ import type { ServerResponse } from "node:http";
 
 export const isHeld = 202;
 
-/** Programs that keep the session open without a page, each with a request that stays open. */
 export function holders(changed: () => void) {
   const all = new Set<ServerResponse>();
   return {

@@ -1,7 +1,6 @@
 const rate = 8000;
 const silence = 128;
 
-/** A sound file of so many seconds, in which nothing is heard. */
 export function silentSound(seconds: number): Buffer {
   const head = Buffer.alloc(44);
   const length = rate * seconds;

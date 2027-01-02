@@ -43,7 +43,6 @@ const showingWords: Readonly<Record<Showing, string>> = {
 };
 export const wordsOf = (scheme: Scheme | undefined): string => (scheme ? schemeWords[scheme] : "");
 
-/** What is compared, and the keys that move from one change to the next and closer to the pictures. */
 export function openBar({ viewer, count, step, chooseScheme }: Given) {
   const { looking } = viewer;
   const title = make("h1", { class: "title" });

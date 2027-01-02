@@ -21,7 +21,6 @@ const whoWaits = (next: RequestNow, others: number): string =>
     ? word("request.hasQuestion", { agent: nameOf(next) })
     : word("request.haveQuestions", { agent: nameOf(next), count: others });
 
-/** Says who asks, or after sending who still waits, and leads to the question of another agent. */
 export function otherRequests(turnTo: (request: string) => void) {
   let next: RequestNow | undefined;
   const who = make("p", { class: "request-who" });

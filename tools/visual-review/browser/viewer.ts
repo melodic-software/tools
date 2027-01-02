@@ -47,10 +47,6 @@ async function pictureAt(name: string, address: string): Promise<ComparedPicture
   return { name, address, width: image.naturalWidth, height: image.naturalHeight };
 }
 
-/**
- * The pictures of one pair side by side. They lie in the page itself and not in the shadow of the
- * screen, so that a feedback tool finds each of them, and its marks move with them.
- */
 export function openViewer({ screen, changed }: Given) {
   const looking = new Looking({ host: screen.host, wear: wearOnPage });
   const table = new PictureTable({

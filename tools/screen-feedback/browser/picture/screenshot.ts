@@ -78,13 +78,17 @@ const nextFrame = (): Promise<void> =>
   });
 function isEmptied(canvas: HTMLCanvasElement): boolean {
   const pen = new OffscreenCanvas(sideOfSample, sideOfSample).getContext("2d");
-  if (!pen || canvas.width === 0 || canvas.height === 0 || canvas.getContext("2d")) {
+  try {
+    if (!pen || canvas.width === 0 || canvas.height === 0 || canvas.getContext("2d")) {
+      return false;
+    }
+    pen.imageSmoothingQuality = "high";
+    pen.drawImage(canvas, 0, 0, sideOfSample, sideOfSample);
+    const { data } = pen.getImageData(0, 0, sideOfSample, sideOfSample);
+    return data.every((one, at) => one === 0 || at % 4 === 3);
+  } catch {
     return false;
   }
-  pen.imageSmoothingQuality = "high";
-  pen.drawImage(canvas, 0, 0, sideOfSample, sideOfSample);
-  const { data } = pen.getImageData(0, 0, sideOfSample, sideOfSample);
-  return data.every((one, at) => one === 0 || at % 4 === 3);
 }
 function sayWhatIsMissing(copy: Document, words: string): void {
   const emptied = rootsIn(copy).flatMap((root) => [

@@ -22,7 +22,6 @@ const boxIn = (corner: Corner, size: Size, room: Size): Box => ({
   y: corner.startsWith("top") ? 0 : room.height - size.height,
 });
 
-/** How far a thing that lies along the foot has to rise, so that it leaves "clear" free. */
 export function riseAbove(clear: Box | undefined, height: number, room: Box): number {
   const foot = { ...room, y: room.y + room.height - height, height };
   if (clear === undefined || commonArea(foot, clear) === 0) {

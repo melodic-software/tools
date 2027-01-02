@@ -624,6 +624,16 @@ export const sessionSuite = (place: string, newStorage: () => Promise<Storage>):
       assert.equal(later("Painter").waiting().length, 1, "it waits in the next session too");
     });
 
+    test("of two agents that acknowledge at the same moment, one learns that it was first", async () => {
+      const session = await openWithOneTab(await newStorage());
+      const batch = await sentBatch(session, comment(1, "Wider"));
+      const agents = ["Planner", "Painter"].map(session.agentNamed);
+      assert.deepEqual(await Promise.all(agents.map((agent) => agent.acknowledge(batch))), [
+        true,
+        false,
+      ]);
+    });
+
     test("each agent replaces its own question, its own listener and its own step only", async () => {
       const session = await openWithOneTab(await newStorage());
       const { agent, agentNamed, person } = session;

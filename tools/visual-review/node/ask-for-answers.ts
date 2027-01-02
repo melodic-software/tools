@@ -20,7 +20,6 @@ const idOf = ({ picture }: Change, index: number): string =>
     .slice(0, mostLettersOfId)
     .replace(/-$/, "");
 
-/** Asks for an answer to each change. "seen" is what the pictures hold: other pictures are asked about anew. */
 export function requestFor(review: Review, seen: string): FeedbackRequest {
   const { title, isCompared, changes } = review;
   if (changes.length > mostSteps) {

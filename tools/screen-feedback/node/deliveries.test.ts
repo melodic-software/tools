@@ -797,7 +797,7 @@ test("of what other pages have on the way, the one that is free first goes out f
             requests: new Map(),
             agents: new Set(),
           })),
-      acknowledge: async () => undefined,
+      acknowledge: async () => true,
     },
     delivery: {
       send: async ({ id: batch }) => {

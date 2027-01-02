@@ -92,7 +92,6 @@ export interface Ways {
   readonly pictureGaps?: string;
   readonly takesOnePicture?: boolean;
   readonly takesFocus?: boolean;
-  /** The page hears the keys that the tool has no use for, except while a person writes in the tool. */
   readonly sharesKeyboard?: boolean;
   readonly isExpanded?: boolean;
   readonly shown?: () => void;

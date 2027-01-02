@@ -11,7 +11,6 @@ function pagesAround(): readonly Window[] {
   return around;
 }
 
-/** Lets each frame in this page know that the tool is here, also a frame of another site. */
 export function tellFrames(signal?: AbortSignal): void {
   addEventListener(
     "message",
@@ -24,7 +23,6 @@ export function tellFrames(signal?: AbortSignal): void {
   );
 }
 
-/** A page that brings the tool itself has it, unless it stands in a page that has the tool. */
 export function unlessToolAround(open: () => void): void {
   const around = pagesAround();
   if (around.length === 0) {

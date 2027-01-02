@@ -161,10 +161,6 @@ const placesIn = (step: Step): string[] => [
 ];
 const isOnlyComments = (one: AnswerToRequest): boolean =>
   "question" in one && !("isSkipped" in one) && one.answer === undefined && one.text === undefined;
-/**
- * The first step that the person has not passed. An answer is stored as soon as it is begun, so this
- * is also the step where words are missing, or where only a comment was written so far.
- */
 export function stepToGoOn({ steps }: FeedbackRequest, answers: Answers, textIn: TextIn): number {
   const known = alone(answers);
   if (known.size === 0) {
