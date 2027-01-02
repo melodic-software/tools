@@ -37,6 +37,9 @@ export class FakeElement extends EventTarget {
 }
 
 export function fakeElements(): void {
-  const document = { createElement: (localName: string) => new FakeElement(localName) };
+  const document = {
+    createElement: (localName: string) => new FakeElement(localName),
+    createElementNS: (_space: string, localName: string) => new FakeElement(localName),
+  };
   Object.assign(globalThis, { document });
 }
