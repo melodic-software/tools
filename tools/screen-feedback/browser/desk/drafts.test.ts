@@ -8,9 +8,10 @@ import { hasBody } from "../../core/annotation.ts";
 import type { FrameMark } from "../../core/contracts.ts";
 import { type Edit, whatIsNewer } from "../../core/edit.ts";
 import { filesOf, type NoScreenshot, snapshotsOf } from "../../core/files.ts";
-import { comment, id, snapshot, target } from "../../core/fixtures/conversation.ts";
+import { comment, id, reply, snapshot, target } from "../../core/fixtures/conversation.ts";
 import { openWithOneTab, windowIn } from "../../core/fixtures/window.ts";
 import type { Comment, Reply, Snapshot } from "../../core/generated/feedback-log.ts";
+import { threadIdOf } from "../../core/log.ts";
 import { memoryStorage } from "../../core/memory-storage.ts";
 import { Refused } from "../../core/refused.ts";
 import { textOf, withText } from "../../core/text.ts";
@@ -60,6 +61,37 @@ test("words are safe while a file is still on its way", async () => {
   await setImmediate();
   await setImmediate();
   assert.equal(kept.at(-1), "One and two");
+});
+
+test("What was opened again on its way out closed as soon as it had arrived.", async () => {
+  const stored = new Map<string, Comment | Reply>();
+  for (const isOpenedAgain of [true, false]) {
+    const arrives = Promise.withResolvers<void>();
+    const drafts = draftsOver(
+      {
+        keep: async ({ item }) => void stored.set(item.id, item),
+        keepFile: async () => undefined,
+        async send() {
+          await arrives.promise;
+          stored.clear();
+        },
+      },
+      (one) => stored.get(one),
+    );
+    drafts.begin({ item: reply(2, 1) });
+    drafts.write("Two beds wide");
+    const done = drafts.send();
+    await settled();
+    const onItsWay = stored.get(id(2));
+    if (isOpenedAgain && onItsWay) {
+      drafts.begin({ item: onItsWay });
+    }
+    arrives.resolve();
+    await done;
+    const { item } = drafts.now() ?? {};
+    const now = item && [item.motivation, threadIdOf(item), textOf(item), item.id === id(2)];
+    assert.deepEqual(now, isOpenedAgain ? ["replying", id(1), "", false] : undefined);
+  }
 });
 
 test("words that are deleted while they are saved do not come back", async () => {
@@ -202,7 +234,12 @@ test("words that go with a comment while it is sent do not stay in its field", a
   stored = undefined;
   arrives.resolve();
   await sending;
-  assert.equal(drafts.now(), undefined);
+  const { item } = drafts.now() ?? {};
+  assert.deepEqual(item && [item.motivation, threadIdOf(item), textOf(item)], [
+    "replying",
+    id(1),
+    "",
+  ]);
 });
 
 const settled = async (): Promise<void> => {

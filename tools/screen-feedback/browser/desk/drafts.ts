@@ -1,4 +1,4 @@
-import { asNew } from "../../core/annotation.ts";
+import { asNew, newReply } from "../../core/annotation.ts";
 import {
   hasMark,
   isWorthKeeping,
@@ -26,6 +26,7 @@ import {
   withoutFiles,
 } from "../../core/files.ts";
 import type { Comment, Reply, Snapshot, Target } from "../../core/generated/feedback-log.ts";
+import { threadIdOf } from "../../core/log.ts";
 import { Refused } from "../../core/refused.ts";
 import { textOf, withText } from "../../core/text.ts";
 import type { DocumentSession, LeftBehind, UnstoredFile } from "../../core/wire.ts";
@@ -97,6 +98,7 @@ export function openDrafts(given: Given): OwnDrafts {
   const dropsToCome = new Set<string>();
   const wishesToSend = new Set<Wish>();
   const wishOf = new Map<string, Wish>();
+  const sentFromHere = new Map<string, string | undefined>();
   let steps: readonly Step[] = [];
   let undone: readonly Step[] = [];
   const filesOfUndone = new Map<string, UnstoredFile>();
@@ -399,7 +401,11 @@ export function openDrafts(given: Given): OwnDrafts {
     const stored = own ?? sent(item);
     const wasSent = !own && contentOf(sent(item)) !== sentBefore;
     if (!stored || wasSent || stored["sf:status"] === "withdrawn") {
-      set(undefined);
+      if (wasSent) {
+        goOnAfter(draft);
+      } else {
+        set(undefined);
+      }
       bringBack();
     } else if (isChanged(stored)) {
       learnIfAdded(own);
@@ -676,11 +682,20 @@ export function openDrafts(given: Given): OwnDrafts {
   async function sendForOther(ids: readonly string[]): Promise<void> {
     await onceSaved(ids, sendSaved).catch(() => undefined);
   }
+  function goOnAfter(last: Draft): void {
+    const { item } = last;
+    const isOpenedAgain = sentFromHere.get(item.id) === contentOf(item);
+    set(isOpenedAgain ? { ...last, item: newReply(threadIdOf(item)) } : undefined);
+  }
   async function sendSaved(ids: readonly string[]): Promise<void> {
     await session.send(ids);
-    const open = draft?.item.id;
-    if (open !== undefined && ids.includes(open) && !unsaved.has(open) && !kept(open)) {
-      set(undefined);
+    if (
+      draft &&
+      ids.includes(draft.item.id) &&
+      !unsaved.has(draft.item.id) &&
+      !kept(draft.item.id)
+    ) {
+      goOnAfter(draft);
     }
   }
   async function sendDraft(): Promise<string | undefined> {
@@ -703,6 +718,7 @@ export function openDrafts(given: Given): OwnDrafts {
       changed();
     } else {
       lastClosed = last;
+      sentFromHere.set(item.id, contentOf(item));
       set(undefined);
     }
     return done;
@@ -722,6 +738,7 @@ export function openDrafts(given: Given): OwnDrafts {
     try {
       await sendSaved([item.id]);
     } catch (error) {
+      sentFromHere.delete(item.id);
       if (!draft) {
         set({ ...last, item: unsaved.get(item.id) ?? kept(item.id) ?? item });
       }
@@ -937,7 +954,11 @@ export function openDrafts(given: Given): OwnDrafts {
         await Promise.all([closing, isOpen || untilMaySend(ids)]);
         if (wishesToSend.has(all)) {
           const isOnlyHere = (id: string): boolean => unsaved.has(id) || draft?.item.id === id;
-          await session.send(sendable().filter((id) => !isOnlyHere(id)));
+          const closed = sendable().filter((id) => !isOnlyHere(id));
+          for (const one of closed) {
+            sentFromHere.set(one, contentOf(kept(one)));
+          }
+          await session.send(closed);
         }
       } finally {
         wishesToSend.delete(all);
