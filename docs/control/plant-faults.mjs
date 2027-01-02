@@ -25,7 +25,12 @@ for (const { fault, edits, older, tests } of faults.filter(
   if (older) {
     run("git", ["checkout", "a08dea3819b896f8220a586c3587248e13ef36e9", "--", older]);
   }
-  const { stdout, status } = run("node", ["--test", "--test-reporter=spec", ...tests]);
+  const { stdout, status } = run("node", [
+    "--test",
+    "--test-reporter=spec",
+    "--test-concurrency=1",
+    ...tests,
+  ]);
   const failing = stdout.slice(stdout.indexOf("failing tests:")).split("\n").slice(0, 150);
   tell(`FAULT ${fault}: ${status === 0 ? "NOT NOTICED" : "noticed"}`);
   tell(status === 0 ? stdout.slice(-500) : failing.join("\n"));

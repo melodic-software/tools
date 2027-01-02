@@ -46,40 +46,11 @@ jobs:
       - name: Install packages
         working-directory: draft
         run: npm ci --ignore-scripts
-      - name: Install the browser
+      - name: Install the browsers
         working-directory: draft
-        run: npx playwright-core install --with-deps --no-shell chromium
+        run: npx playwright-core install --with-deps --no-shell chromium firefox webkit
       - name: Plant one fault after the other
         env:
+          NEEDS_ALL_BROWSERS: "true"
           NUMBER: ${{ matrix.number }}
         run: node docs/control/plant-faults.mjs draft "$NUMBER"
-
-  measure-shards:
-    name: Measure Shards (${{ matrix.shard }}/17)
-    if: ${{ vars.WORKFLOWS_DISABLED != 'true' }}
-    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_BUILD || 'ubuntu-24.04' }}
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
-    steps:
-      - name: Check out all drafts together
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ea5b55dfd94779d537283fcf7fc52bb7d912c997
-          persist-credentials: false
-      - name: Set up Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: package.json
-          cache: npm
-      - name: Install packages
-        run: npm ci --ignore-scripts
-      - name: Install the browser
-        run: npx playwright-core install --no-shell chromium
-      - name: Measure the tests
-        working-directory: tools/screen-feedback
-        env:
-          SHARD: ${{ matrix.shard }}/17
-        run: time node --test --test-concurrency=4 --test-shard="$SHARD" --test-reporter=junit --test-reporter-destination=stdout
