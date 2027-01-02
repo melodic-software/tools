@@ -237,12 +237,28 @@ else
 fi
 
 if command -v python3 >/dev/null 2>&1; then
-  pty_out="$(HOST_GATE_MINUTES=0.1 python3 "$SCRIPT_DIR/pty-check.py" "$ENGINE")"
+  pty_out="$(python3 "$SCRIPT_DIR/pty-check.py" read "$ENGINE")"
   rc_pty=$?
   if ((rc_pty == 0)) && [[ "$pty_out" == *"got:hello"* ]]; then
     pass "a command on an interactive terminal reads from the terminal"
   else
     fail "an interactive terminal command should read without SIGTTIN" "rc=$rc_pty out=$pty_out"
+  fi
+
+  python3 "$SCRIPT_DIR/pty-check.py" timeout "$ENGINE" "$WORK/pty-timeout.pid" >/dev/null 2>&1
+  rc_pty_timeout=$?
+  if ((rc_pty_timeout == 124)); then
+    pass "a terminal command reaching the time limit ends its descendants and exits 124"
+  else
+    fail "a terminal timeout should end descendants and exit 124" "rc=$rc_pty_timeout"
+  fi
+
+  python3 "$SCRIPT_DIR/pty-check.py" stop "$ENGINE" "$WORK/pty-stop.pid" >/dev/null 2>&1
+  rc_pty_stop=$?
+  if ((rc_pty_stop == 143)); then
+    pass "stopping a terminal gate ends its descendants and exits 143"
+  else
+    fail "stopping a terminal gate should end descendants and exit 143" "rc=$rc_pty_stop"
   fi
 fi
 

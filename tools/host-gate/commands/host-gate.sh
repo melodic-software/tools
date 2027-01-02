@@ -7,6 +7,7 @@ shopt -s inherit_errexit
 
 name="${0##*/}"
 self="${BASH_SOURCE[0]}"
+script_dir="$(cd "$(dirname "$self")" && pwd)"
 lock_dir="${XDG_RUNTIME_DIR:-/tmp}/host-gate-$(id -u)"
 meminfo=/proc/meminfo
 locks_table=/proc/locks
@@ -20,7 +21,6 @@ headroom_delays=(1 2 4 8 16)
 slot_busy=75
 ticket=""
 gate_pid=""
-use_job_control=0
 stopped=0
 interrupted=0
 
@@ -159,48 +159,39 @@ await_headroom() {
 }
 
 start_in_slot() {
-  local own="$2" idle=(nice -n 19) timeout_args=("--kill-after=$kill_after_seconds")
+  local own="$2" idle=(nice -n 19) seconds
   printf '%d' "$$" >"$1"
   shift 2
   await_headroom "$own"
   if ionice -c3 true 2>/dev/null; then
     idle+=(ionice -c3)
   fi
-  if [[ -t 0 ]]; then
-    timeout_args=(--foreground "${timeout_args[@]}")
-  fi
   export UseSharedCompilation=false HOST_GATE_HELD="$lock_dir"
-  exec "${idle[@]}" timeout "${timeout_args[@]}" "${minutes}m" "$@"
+  if [[ -t 0 ]] && command -v python3 >/dev/null 2>&1; then
+    seconds="$(awk "BEGIN { printf \"%.6f\", $minutes * 60 }")"
+    exec "${idle[@]}" python3 "$script_dir/tty-run.py" "$seconds" "$kill_after_seconds" "$@"
+  fi
+  exec "${idle[@]}" timeout "--kill-after=$kill_after_seconds" "${minutes}m" "$@"
 }
 
 # shellcheck disable=SC2329 # false-positive: the signal trap calls it
 stop() {
-  local running="" target
+  local running=""
   stopped=1
   interrupted=1
   [[ -n "$gate_pid" ]] || exit 143
   running="$(<"$ticket")"
-  target="${running:-$gate_pid}"
-  if [[ -z "$running" ]] && ((use_job_control == 1)); then
-    target="-$gate_pid"
-  fi
-  kill -TERM -- "$target" 2>/dev/null || true
+  kill -TERM -- "${running:--$gate_pid}" 2>/dev/null || true
 }
 
 try_slot() {
   local slot="$1" patience="$2" lock code
   shift 2
   lock="$(lock_of "$slot")"
-  if [[ -t 0 ]]; then
-    use_job_control=0
-    flock -o "$patience" -E "$slot_busy" "$lock" "$BASH" "$self" --in-slot "$ticket" "$lock" "$@" <&0 &
-  else
-    use_job_control=1
-    set -m
-    flock -o "$patience" -E "$slot_busy" "$lock" "$BASH" "$self" --in-slot "$ticket" "$lock" "$@" &
-    set +m
-  fi
+  set -m
+  flock -o "$patience" -E "$slot_busy" "$lock" "$BASH" "$self" --in-slot "$ticket" "$lock" "$@" &
   gate_pid=$!
+  set +m
   while :; do
     interrupted=0
     code=0
