@@ -9,14 +9,17 @@ const page = {
   children: [{ backendNodeId: 2, shadowRoots: [{ backendNodeId: 3, shadowRootType: "closed" }] }],
 };
 
-function handOver(answerOfPage: object): Promise<void> {
+function handOver(answerOfPage: object, asked: string[] = []): Promise<void> {
   const answers: Readonly<Record<string, object>> = {
     "DOM.getDocument": { root: page },
     "DOM.resolveNode": { object: { objectId: "root" } },
     "Runtime.callFunctionOn": answerOfPage,
   };
   const protocol: Protocol = {
-    send: async <Answer>(method: string) => (answers[method] ?? {}) as Answer,
+    async send<Answer>(method: string) {
+      asked.push(method);
+      return (answers[method] ?? {}) as Answer;
+    },
     end: async () => undefined,
     on: () => undefined,
   };
@@ -31,4 +34,10 @@ function handOver(answerOfPage: object): Promise<void> {
 test("A picture was taken although the tool had not got a closed shadow root.", async () => {
   await handOver({});
   await assert.rejects(handOver({ exceptionDetails: { text: "Uncaught" } }), /not handed over/);
+});
+
+test("Each picture kept the closed shadow roots of the page in memory.", async () => {
+  const asked: string[] = [];
+  await handOver({}, asked);
+  assert.equal(asked.at(-1), "Runtime.releaseObject");
 });

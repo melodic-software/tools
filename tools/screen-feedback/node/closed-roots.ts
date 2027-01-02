@@ -41,6 +41,7 @@ export async function handOverClosedRoots({ protocol, root, tools }: Part): Prom
           functionDeclaration: `function () { ${nameOfTool}.addClosedRoot(this); }`,
         },
       );
+      await protocol.send("Runtime.releaseObject", { objectId: object.objectId });
       if (exceptionDetails) {
         throw new Error(`A closed shadow root was not handed over. ${exceptionDetails.text}`);
       }
