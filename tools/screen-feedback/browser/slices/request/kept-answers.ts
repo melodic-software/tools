@@ -76,10 +76,10 @@ export function keepAnswers({ session, responses, request, failed }: Given) {
     return own;
   }
   function change(answers: Answers): void {
-    if (going) {
-      changedMeanwhile = answers;
-    } else {
+    if (going === undefined) {
       write(answers, false);
+    } else {
+      changedMeanwhile = answers;
     }
   }
   function goOnWith(answers: Answers, arrived: Response | undefined): void {
@@ -110,7 +110,7 @@ export function keepAnswers({ session, responses, request, failed }: Given) {
     }
   }
   async function hasGone(): Promise<void> {
-    while (going) {
+    while (going !== undefined) {
       await going.catch(() => undefined);
     }
   }
@@ -137,7 +137,7 @@ export function keepAnswers({ session, responses, request, failed }: Given) {
       send: (response: Response) => Promise<boolean>,
     ): Promise<boolean> {
       let last: Outcome | undefined;
-      while (going) {
+      while (going !== undefined) {
         last = await going.catch(() => undefined);
       }
       if (last?.isSent && last.isComplete) {

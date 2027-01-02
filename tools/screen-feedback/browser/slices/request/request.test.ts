@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 
-import { newRequest } from "#core/annotation.ts";
+import { newRequest, newResponse } from "#core/annotation.ts";
 import { changedRequest, questions } from "#core/fixtures/changed-request.ts";
-import { at, comment, id, page } from "#core/fixtures/conversation.ts";
+import { at, comment, id, page, sent, withdrawn } from "#core/fixtures/conversation.ts";
 import type { LogEvent, Response } from "#core/generated/feedback-log.ts";
 import { emptyState, merge } from "#core/log.ts";
 import { Refused } from "#core/refused.ts";
@@ -58,12 +58,12 @@ test("A request that came while a comment was being kept was answered unseen.", 
   const { key } = fakeNodes(page);
   const { request } = await import("./request.ts");
   const kept = Promise.withResolvers<boolean>();
-  const sent: string[][] = [];
+  const gone: string[][] = [];
   const show = showing(request, {
     drafts: {
       now: () => ({}),
       add: () => kept.promise,
-      sendAll: async (ids: () => string[]) => void sent.push(ids()),
+      sendAll: async (ids: () => string[]) => void gone.push(ids()),
     },
   });
   const first = requestedAs(1, "first");
@@ -73,7 +73,7 @@ test("A request that came while a comment was being kept was answered unseen.", 
   kept.resolve(true);
   await setImmediate();
   await setImmediate();
-  assert.deepEqual(sent, []);
+  assert.deepEqual(gone, []);
 });
 
 test("An older comment that was deleted and brought back became an answer.", async () => {
@@ -191,6 +191,30 @@ test("What was answered while the answers went out took their place.", async () 
   const last = stored.at(-1);
   assert.notEqual(last?.id, name);
   assert.deepEqual(last?.["sf:response"].answers, [{ question: "a", comments: [id(5), id(6)] }]);
+});
+
+test("A comment that was made after sending became an answer when they were taken back.", async () => {
+  fakeNodes(page);
+  const { request } = await import("./request.ts");
+  const stored: Response[] = [];
+  const show = showing(request, {
+    session: {
+      keep: async ({ item }: { readonly item: Response }) => void stored.push(item),
+      drop: async () => undefined,
+    },
+  });
+  const asked = requestedAs(1, "first", [{ id: "why", questions: [questions.text] }]);
+  const answers = [{ question: "a", text: "No" }];
+  const answer = { ...newResponse(id(1), { isFinished: true, answers }), created: at(2) };
+  const made = comment(5, "Too dark");
+  const comments = new Map([[made.id, { comment: made, page, number: 1 }]]);
+  const after = (...events: LogEvent[]): View =>
+    ({ ...viewAfter(asked, sent(2, answer), ...events), comments }) as unknown as View;
+  show(viewAfter(asked, sent(2, answer)));
+  show(after());
+  show(after(sent(3, { ...answer, ...withdrawn })));
+  await setImmediate();
+  assert.deepEqual(stored, []);
 });
 
 test("A comment that was open when a step was left joined the answer of another one.", async () => {

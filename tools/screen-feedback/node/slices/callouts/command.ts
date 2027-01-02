@@ -48,17 +48,20 @@ async function framesOf(
   }
   return { frames };
 }
+const waysToOpen = ({ url, canLookIn }: PageFor): readonly string[] | undefined =>
+  canLookIn || withoutSecrets(url) !== url ? undefined : ["open", url];
+
 async function show(
   { callouts: written, page: wanted }: CalloutsRequest,
   session: SessionForCommand,
 ): Promise<Response> {
-  const page = pageFor(session, wanted);
+  const page = await pageFor(session, wanted);
   const { url, canLookIn, isOpen } = page;
   const framed = await framesOf(written, page, session);
   if ("unknownFrame" in framed) {
     return refusal(
       `The page that is shown has no frame "${framed.unknownFrame}". A callout in a frame needs its page open in the window of this tool. Nothing was stored.`,
-      ["open", withoutSecrets(url)],
+      waysToOpen(page),
     );
   }
   const found = canLookIn ? await thingsOf(written, session) : [];

@@ -334,7 +334,9 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
         return gone.includes(response);
       });
     } catch (error) {
-      acts.tell(explain(error));
+      if (asked?.kept === kept) {
+        acts.tell(explain(error));
+      }
       return false;
     }
   }
@@ -389,10 +391,14 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
   }
 
   function takeComments(now: Asked): void {
-    if (!view || phaseNow() === "sent") {
+    if (!view) {
       return;
     }
     const { comments } = view;
+    if (phaseNow() === "sent") {
+      now.known = new Set([...now.known, ...comments.keys()]);
+      return;
+    }
     const fresh = [...comments.values()].filter(
       ({ comment, page }) => !now.known.has(comment.id) && isHere(page),
     );
