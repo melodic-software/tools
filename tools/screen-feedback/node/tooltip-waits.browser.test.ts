@@ -51,6 +51,7 @@ const recordTooltips = (person: Person): Promise<void> =>
   });
 const recorded = (page: Page): Promise<Seen[]> =>
   page.evaluate(() => Reflect.get(globalThis, "seenTooltips"));
+const seenInAll = async (page: Page): Promise<number> => (await recorded(page)).length;
 
 for (const kind of kinds) {
   suite(`the tooltips in ${kind}`, { skip: whyNot(kind), timeout: 90_000 }, () => {
@@ -97,9 +98,9 @@ for (const kind of kinds) {
       await recordTooltips(person);
       await moveTo("Sort");
       await page.waitForTimeout(longerThanAnyWait);
-      const [name, whole, ...others] = await recorded(page);
+      assert.equal(await valueAtLast(() => seenInAll(page), 2), 2);
+      const [name, whole] = await recorded(page);
       assert.ok(name && whole);
-      assert.deepEqual(others, []);
       assert.equal(name.says, "Sort");
       assert.match(whole.says, /^Sort: Number: /);
       assert.ok(name.after >= nameMilliseconds, `${name.after}`);
@@ -112,9 +113,9 @@ for (const kind of kinds) {
       await recordTooltips(person);
       await moveTo("Resolved");
       await page.waitForTimeout(longerThanAnyWait);
-      const [only, ...others] = await recorded(page);
+      assert.equal(await valueAtLast(() => seenInAll(page), 1), 1);
+      const [only] = await recorded(page);
       assert.ok(only);
-      assert.deepEqual(others, []);
       assert.equal(only.says, "Done, declined and withdrawn");
       assert.ok(only.after >= explanationMilliseconds, `${only.after}`);
     });
@@ -149,5 +150,31 @@ for (const kind of kinds) {
       const says = "Show marks: Shows or hides all marks on the page";
       assert.equal(await valueAtLast(() => seenTooltip(person), says), says);
     });
+
+    for (const [part, selector] of [
+      ["the state in the head", ".desk .presence"],
+      ["the free part of the head", ".desk .grip"],
+    ] as const) {
+      test(`after a drag of ${part} none comes until the mouse has left`, async () => {
+        await using cleanUp = new AsyncDisposableStack();
+        const { page, person } = await openPanel(cleanUp);
+        const from = await person.look((root, wanted) => {
+          const { right, top, height } =
+            root.querySelector(wanted)?.getBoundingClientRect() ?? new DOMRect();
+          return { x: right - 10, y: top + height / 2 };
+        }, selector);
+        const to = { x: from.x - 300, y: from.y - 150 };
+        await page.mouse.move(from.x, from.y);
+        await page.mouse.down();
+        await page.mouse.move(to.x, to.y, { steps: 8 });
+        await page.mouse.up();
+        await page.waitForTimeout(longerThanAnyWait);
+        assert.equal(await seenTooltip(person), "");
+        await page.mouse.move(away.x, away.y);
+        await page.mouse.move(to.x, to.y);
+        const isSeen = async (): Promise<boolean> => (await seenTooltip(person)) !== "";
+        assert.equal(await valueAtLast(isSeen, true), true);
+      });
+    }
   });
 }

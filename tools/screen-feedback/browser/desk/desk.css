@@ -624,6 +624,10 @@
   .editor.own-window .talk .extras {
     flex: none;
     gap: 0;
+    margin-left: 0;
+  }
+  .editor.own-window > footer {
+    margin-top: var(--ring-room);
   }
   .editor.own-window .talk .extras .button-words {
     position: absolute;
@@ -737,6 +741,7 @@
   display: none;
 }
 @media (forced-colors: active) {
+  .agent,
   .number,
   .opens-file {
     border: 1px solid CanvasText;

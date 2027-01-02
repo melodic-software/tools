@@ -22,9 +22,11 @@
     "./without-screen.ts": "./node/without-screen.ts"
   },
   "scripts": {
-    "test": "node --test --test-concurrency=4"
+    "test": "node --test --test-concurrency=4",
+    "test:windows": "node --test node/browsers/windows-host/launcher.on-windows.ts node/persistent-profile/persistent-profile.on-windows.ts"
   },
   "dependencies": {
+    "@melodic-software/command-runtime": "*",
     "@melodic-software/process-group": "*",
     "playwright-core": "1.66.1"
   }
