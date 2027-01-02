@@ -28,7 +28,6 @@ export async function connectToOwnPages(
 ): Promise<Browser> {
   const own = new Set<string>();
   const others = new Set<string>();
-  const ownWindows = new Set<number | undefined>();
   const waiting = new Map<number, (answer: Message) => void>();
   const window = Promise.withResolvers<string>();
   let shown: string | undefined;
@@ -48,13 +47,12 @@ export async function connectToOwnPages(
   async function take(targetId: string): Promise<Message> {
     own.add(targetId);
     stdin.write(`+${targetId}\n`);
-    ownWindows.add(await windowOf(targetId));
     return ask("Target.attachToTarget", { targetId, flatten: true });
   }
   async function takeFromOwnWindow(targetId: string): Promise<void> {
     others.add(targetId);
-    const windowId = await windowOf(targetId);
-    if (windowId !== undefined && ownWindows.has(windowId) && !own.has(targetId)) {
+    const [windowId, ...ownWindows] = await Promise.all([targetId, ...own].map(windowOf));
+    if (windowId !== undefined && ownWindows.includes(windowId) && !own.has(targetId)) {
       await take(targetId);
     }
   }
