@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { Item, Some } from "./annotation.ts";
+import { type Item, newRequest, type Some } from "./annotation.ts";
 import {
   acknowledged,
   at,
@@ -17,7 +17,7 @@ import {
   sent,
   withdrawn,
 } from "./fixtures/conversation.ts";
-import type { LogEvent } from "./generated/feedback-log.ts";
+import type { FeedbackRequest, LogEvent } from "./generated/feedback-log.ts";
 import { batchToReplyTo, emptyState, merge, type State } from "./log.ts";
 import { waitingBatches } from "./query.ts";
 import { requestOn, requestsNow, requestsOpenOn, requestsOverOn } from "./request-now.ts";
@@ -76,6 +76,14 @@ test("the request of an agent replaces only its own", () => {
       [id(2)],
     );
   }
+});
+
+test("One request with an address that cannot be read hid the requests of every page.", () => {
+  const step: FeedbackRequest["steps"][0] = { ...cards.steps[0], page: "/next" };
+  const elsewhere = { ...cards, id: "broken-1", steps: [step] satisfies [typeof step] };
+  const request = { ...newRequest("nowhere", elsewhere, at(2)), id: id(2) };
+  const state = after(asked, { type: "requested", request });
+  assert.equal(requestOn(state, page)?.request.id, id(1));
 });
 
 test("a withdrawn request leaves its page, and neither it nor the one before comes back", () => {

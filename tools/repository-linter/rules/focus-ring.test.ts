@@ -17,6 +17,8 @@ const exceptions: Readonly<Record<string, string>> = {
     "It shows a place for the window that a hand moves, and is never focused.",
   "libraries/image-comparison/browser/image-comparison.css .pane-cross":
     "It shows the same spot in each picture, and is never focused.",
+  "tools/design-options/browser/blind/blind.css .round.is-blind > main":
+    "A whole view gets the focus only from a script, so that the next Tab starts there.",
   "tools/design-options/browser/navigation/navigation.css .round > :is(.overview, .beside, .stage, .playing, .result)":
     "A whole view gets the focus only from a script, so that the next Tab starts there.",
   "tools/image-generation/browser/ranking/page.css .result":
