@@ -77,7 +77,7 @@ for (const kind of kinds) {
       const [{ pageState, message } = assert.fail("Nothing came.")] = service.entries;
       const ball = '{"ballX":400,"speed":3}';
       assert.deepEqual(pageState, { description: "Ball at 400, speed 3", data: ball });
-      assert.match(message, /\nState: Ball at 400, speed 3\n/);
+      assert.match(message, /\nState: "Ball at 400, speed 3"\n/);
       await page.evaluate(() =>
         (globalThis as unknown as World).screenFeedback.lists?.act("levels", "first", "start"),
       );
