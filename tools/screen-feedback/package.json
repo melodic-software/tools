@@ -13,10 +13,13 @@
     "./adapter.ts": "./browser/adapter.ts",
     "./http-handler.ts": "./node/http-handler.ts",
     "./in-page.ts": "./browser/in-page.ts",
+    "./scenarios.ts": "./node/scenarios/scenarios.ts",
+    "./screenshot.ts": "./browser/picture/screenshot.ts",
     "./vite-plugin.ts": "./node/vite-plugin.ts"
   },
   "scripts": {
     "build:hosted": "node node/build-hosted.ts",
+    "test:scenarios": "node --test --test-concurrency=4 \"node/scenarios/*/*.test.ts\"",
     "test": "node --test --test-concurrency=4"
   },
   "dependencies": {
