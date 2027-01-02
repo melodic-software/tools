@@ -94,11 +94,17 @@ export function progressIn(step: Step, answers: Answers, textIn: TextIn): Progre
 
 export type Missing =
   | { readonly is: "text" | "mark"; readonly question: string; readonly option: string }
+  | { readonly is: "answer"; readonly question: string }
   | { readonly is: "options"; readonly question: string; readonly minItems: number }
+  | { readonly is: "fewer-options"; readonly question: string; readonly maxItems: number }
   | { readonly is: "everything" };
 
 function halfAnswered(question: Question, given: Given): Missing | undefined {
-  if (!("options" in question) || given.answer === undefined) {
+  if (!("options" in question)) {
+    const isBegun = given.answer !== undefined || given.text !== undefined;
+    return isBegun ? { is: "answer", question: question.id } : undefined;
+  }
+  if (given.answer === undefined) {
     return undefined;
   }
   const chosen = [given.answer].flat().map(String);
@@ -106,7 +112,11 @@ function halfAnswered(question: Question, given: Given): Missing | undefined {
   if (option?.needs) {
     return { is: option.needs, question: question.id, option: option.label };
   }
-  const { minItems = 1 } = "minItems" in question ? question : {};
+  const { minItems = 1, maxItems = chosen.length } =
+    question.kind === "multi-select" ? question : {};
+  if (chosen.length > maxItems) {
+    return { is: "fewer-options", question: question.id, maxItems };
+  }
   return { is: "options", question: question.id, minItems };
 }
 export function missingIn(step: Step, answers: Answers, textIn: TextIn): Missing | undefined {

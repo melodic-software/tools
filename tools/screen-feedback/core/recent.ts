@@ -1,4 +1,5 @@
 import type { Snapshot } from "./generated/feedback-log.ts";
+import { toolSource } from "./own-targets.ts";
 import { recordedUrl } from "./url.ts";
 
 type Circumstances = Snapshot["sf:snapshot"];
@@ -20,7 +21,9 @@ export type Happened = {
 const placesOfUrls = ["source", "scope", "url"];
 export const recordedBreadcrumb = (breadcrumb: Breadcrumb, typed: readonly string[]): Breadcrumb =>
   JSON.parse(JSON.stringify(breadcrumb), (name, value) =>
-    placesOfUrls.includes(name) && typeof value === "string" ? recordedUrl(value, typed) : value,
+    placesOfUrls.includes(name) && typeof value === "string" && value !== toolSource
+      ? recordedUrl(value, typed)
+      : value,
   );
 
 export const nothingRecent: Recent = { breadcrumbs: [], pageErrors: [], failedRequests: [] };

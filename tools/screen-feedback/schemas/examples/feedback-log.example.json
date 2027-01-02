@@ -170,13 +170,13 @@
                       "value": "[data-testid=\"bay\"]",
                       "refinedBy": {
                         "type": "SvgSelector",
-                        "value": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 80 40\"><path d=\"M0 0H80V40H0Z\"/></svg>"
+                        "value": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 80 40\"><path d=\"M0 0L80 0L80 40L0 40z\"/></svg>"
                       }
                     },
                     {
                       "type": "FragmentSelector",
                       "conformsTo": "https://melodicsoftware.com/ns/screen-feedback#role",
-                      "value": "role=button&name=Bay"
+                      "value": "button \"Bay\""
                     },
                     {
                       "type": "TextQuoteSelector",
@@ -363,7 +363,7 @@
                 {
                   "type": "TextualBody",
                   "purpose": "editing",
-                  "value": "[{\"value\":\"weight\",\"from\":0.8,\"to\":1.2}]",
+                  "value": "[{\"value\":\"weight\",\"label\":\"Weight\",\"from\":0.8,\"to\":1.2}]",
                   "format": "application/json"
                 },
                 {
