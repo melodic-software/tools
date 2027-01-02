@@ -19,13 +19,13 @@ suite("the questions of several agents on one page", { concurrency: 4 }, () => {
     const [planner, painter] = [ofAgent(stage, "Planner"), ofAgent(stage, "Painter")];
     await planner.ask({ word: "request", request: request("choose") });
     await person.sees(layout);
-    await person.seesNoKey("Other question");
+    await person.seesNoKey("Next question");
     await person.press("Cards");
     await painter.ask({ word: "request", request: request("approve", atRow) });
     await person.sees("Planner asks. 1 more question waits.");
     await person.sees(layout);
 
-    await person.press("Other question");
+    await person.press("Next question");
     await person.sees("Painter asks. 1 more question waits.");
     await person.sees(merge);
     await person.press("Approve");
@@ -45,7 +45,7 @@ suite("the questions of several agents on one page", { concurrency: 4 }, () => {
     await person.seesNoLonger("asks.");
     await person.press("Close");
     await person.sees("Set the space until it feels right.");
-    await person.seesNoKey("Other question");
+    await person.seesNoKey("Next question");
     const chosen = (): Promise<string | null> => attribute(page, "data-control-layout");
     assert.equal(await valueAtLast(chosen, "cards"), "cards", "what was begun is kept");
     await person.press("Details");
@@ -96,13 +96,13 @@ suite("the questions of several agents on one page", { concurrency: 4 }, () => {
     await planner.ask({ word: "request", request: request("choose") });
     await person.sees(layout);
     await stage.ask({ word: "request", request: request("approve", atRow) });
-    await person.press("Other question");
+    await person.press("Next question");
     await person.sees("An agent asks. 1 more question waits.");
-    await person.press("Other question");
+    await person.press("Next question");
     await person.sees(layout);
     await planner.ask({ word: "withdraw", request: "cards-1" });
     await person.sees(merge);
-    await person.seesNoKey("Other question");
+    await person.seesNoKey("Next question");
     await person.press("Details");
     await person.sees("The agent has withdrawn the request");
     const { requests } = await stage.ask({ word: "comments" });
