@@ -139,7 +139,7 @@ test("a page begins a comment on a thing that it draws", inBrowser, async () => 
   await person.write("Higher");
   await page.keyboard.press("Control+Enter");
   await person.sees("Sent");
-  assert.equal((await readsFrom(ask)("c1")).about, "a point in #field on Ball");
+  assert.equal((await readsFrom(ask)("c1")).about, 'a point in #field on "Ball"');
 });
 
 for (const way of ["pressSlowly", "pressByKeyboard"] as const) {
