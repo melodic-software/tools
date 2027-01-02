@@ -225,7 +225,8 @@ suite("technical details", { concurrency: 4 }, () => {
         '<h1>Ship</h1><div id="card"><p id="in-slot">Marzipan</p>Marzipan</div><p id="after">Kestrel</p>',
       );
       await page.evaluate((isPrivate) => {
-        document.body.toggleAttribute("data-private", isPrivate);
+        document.documentElement.toggleAttribute("data-private", isPrivate);
+        document.title = "Marzipan page";
         const root = document.querySelector("#card")?.attachShadow({ mode: "open" });
         root?.setHTMLUnsafe("<section data-private><slot></slot></section>");
       }, isWholePage);
@@ -233,7 +234,7 @@ suite("technical details", { concurrency: 4 }, () => {
       await page.click("#after");
       await markThing(page, person, "#after");
       const told = JSON.stringify(await sent(stage));
-      assert.doesNotMatch(told, /Marzipan/);
+      assert.doesNotMatch(told, isWholePage ? /Marzipan/ : /Marzipan(?! page)/);
       assert.equal(/Kestrel/.test(told), !isWholePage);
     }
   });

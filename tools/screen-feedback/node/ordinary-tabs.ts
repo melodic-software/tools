@@ -5,6 +5,7 @@ import { type WebSocket, WebSocketServer } from "ws";
 
 import { actForPage, type Found, outcomeOf } from "../core/asked.ts";
 import type { PersonSession, WriteCalls } from "../core/contracts.ts";
+import { withoutSecrets } from "../core/url.ts";
 import {
   type Asked,
   type FilePiece,
@@ -128,7 +129,7 @@ export function ordinaryTabs({ openTab, changed }: Given) {
   return {
     count: (): number => pages.size,
     url: (): string | undefined => outermost().at(-1)?.url,
-    isAt: (url: string): boolean => outermost().some((page) => page.url === url),
+    isAt: (url: string): boolean => outermost().some((page) => page.url === withoutSecrets(url)),
     join(incoming: IncomingMessage, socket: Duplex, head: Buffer): void {
       const address = new URL(incoming.url ?? "", "http://session.invalid");
       sockets.handleUpgrade(incoming, socket, head, (page) => open(page, address));
