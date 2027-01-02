@@ -136,8 +136,9 @@ for (const kind of kinds) {
         await pointAt(page, person, "#save");
         await person.write("Too small");
         await page.keyboard.press("Control+Enter");
-        await person.seesAllSent();
+        await person.sees("Sent");
         await person.press("1");
+        await person.isEmpty("Reply");
         await person.write("Two beds wide");
         await valueAtLast(() => asksBeforeItCloses(page), false);
         signal("SIGSTOP");

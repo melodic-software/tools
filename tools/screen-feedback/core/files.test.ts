@@ -59,7 +59,7 @@ test("a snapshot says why it has no screenshot only when none is left", () => {
 test("A reply that became a comment lost its files.", () => {
   const file = newAttachment(id(72), { name: "list.csv", type: "text/csv" });
   const lost = withAttachment(reply(2, 1, { "sf:missingFiles": ["notes.txt"] }), file);
-  const before = comment(3, "Which one?", { "sf:missingFiles": ["plan.pdf"] });
+  const before = comment(3, "Which one?", { "sf:missingFiles": ["plan.pdf", "list.csv"] });
   const kept = withFilesOf(before, lost);
   assert.deepEqual([filesOf(kept), kept["sf:missingFiles"]], [[id(72)], ["plan.pdf", "notes.txt"]]);
 });
