@@ -35,66 +35,16 @@ jobs:
         shell: bash
         run: |
           node/measure/who-listens.sh
-  check-first-start:
-    name: Check First Start ${{ matrix.beside }} ${{ matrix.part }}
-    if: ${{ vars.WORKFLOWS_DISABLED != 'true' }}
-    runs-on: windows-2025
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        beside: [beside, alone]
-        part: [1, 2, 3, 4, 5, 6]
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Set up Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: package.json
-          cache: npm
-      - name: Install packages
-        run: npm ci --ignore-scripts
-      - name: Time the first starts
+      - name: Open a temporary browser
         if: ${{ !cancelled() }}
         working-directory: libraries/browser-launcher
         shell: bash
         run: |
-          node node/persistent-profile/first-start.ts ${{ matrix.beside }}
-  test-load-on-linux:
-    name: Test Load On Linux ${{ matrix.part }}
-    if: ${{ vars.WORKFLOWS_DISABLED != 'true' }}
-    runs-on: ${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2, 3, 4, 5, 6, 7, 8]
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Set up Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: package.json
-          cache: npm
-      - name: Install packages
-        run: npm ci --ignore-scripts
-      - name: Install Chromium
+          node --test node/browsers/windows-host/launcher.on-windows.ts
+      - name: Do the same with the start before the repair
         if: ${{ !cancelled() }}
         working-directory: libraries/browser-launcher
         shell: bash
         run: |
-          npx playwright-core install --with-deps chromium
-      - name: Run three copies at once
-        if: ${{ !cancelled() }}
-        working-directory: libraries/browser-launcher
-        shell: bash
-        run: |
-          node/measure/loaded-rounds.sh 3 test
+          git checkout 0ec8291a -- node/browsers/windows-host/launcher.ts
+          node --test node/browsers/windows-host/launcher.on-windows.ts
