@@ -1,6 +1,8 @@
-import { isColor, type PageStyle } from "../../core/page-colors.ts";
+import { oklchOf, type PageStyle } from "../../core/page-colors.ts";
 
 const colors: readonly (keyof PageStyle)[] = ["ground", "text", "accent", "onAccent"];
+
+const isColor = (text: string): boolean => Number.isFinite(oklchOf(text).l);
 
 export function styleOfFrame(style: PageStyle): PageStyle {
   const isFit = (name: string, value: unknown): boolean => {
