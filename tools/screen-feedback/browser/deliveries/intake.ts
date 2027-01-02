@@ -32,6 +32,11 @@ const latestTimeOfADate = 8.64e15;
 const mostBytesToOutlive = 60_000;
 const slowestBytesPerMillisecond = 66;
 
+// https://github.com/melodic-software/ci-workflows/blob/main/packages/automation-core/src/capabilities/feedback-ingress/feedback-sanitizer.ts
+const mostLettersOfMessage = 4000;
+const lettersForName = 40;
+const endsInHalfOfALetter = /\p{Surrogate}$/u;
+
 const sizeOf = (body: string): number => new TextEncoder().encode(body).length;
 
 interface Pictures {
@@ -53,6 +58,10 @@ export function intake(given: Intake, { attach, parted }: Pictures): Delivery {
   const fits = (body: string): boolean => bytesOnTheWay + sizeOf(body) <= mostBytesToOutlive;
 
   async function post(entry: Entry): Promise<Arrival> {
+    const arrivals = await Promise.all(partsOf(entry).map(postPart));
+    return arrivals.find(({ status }) => status !== "accepted") ?? { status: "accepted" };
+  }
+  async function postPart(entry: Entry): Promise<Arrival> {
     const body = bodyOf(entry);
     const signal = AbortSignal.timeout(
       Math.max(patienceMilliseconds, Math.ceil(body.length / slowestBytesPerMillisecond)),
@@ -135,6 +144,22 @@ const textIn = (one: Waiting, notes: readonly string[] = []): Entry => ({
   id: idOf(one),
   ...tell(one, notes),
 });
+
+function partsOf(entry: Entry): readonly Entry[] {
+  const { id, message } = entry;
+  if (message.length <= mostLettersOfMessage) {
+    return [entry];
+  }
+  const pieces: string[] = [];
+  for (let from = 0; from < message.length; from += pieces.at(-1)?.length ?? 0) {
+    const piece = message.slice(from, from + mostLettersOfMessage - lettersForName);
+    pieces.push(endsInHalfOfALetter.test(piece) ? piece.slice(0, -1) : piece);
+  }
+  return pieces.map((piece, at) => ({
+    ...(at === 0 ? entry : { id: `${id}-part-${at + 1}` }),
+    message: `Part ${at + 1} of ${pieces.length}\n${piece}`,
+  }));
+}
 
 async function arrivalOf(response: Response): Promise<Arrival> {
   const { status, headers, type } = response;

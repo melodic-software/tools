@@ -33,6 +33,12 @@ export function withAttachment<One extends Item>(item: One, attachment: Attachme
     body: [...item.body, attachment],
   } as Omit<One, "sf:missingFiles"> as One;
 }
+/** The words of a reply can become a comment, and its files go along. */
+export function withFilesOf<One extends Item>(item: One, other: Item): One {
+  const all = attachmentsOf(other).reduce((one, file) => withAttachment(one, file), item);
+  const missing = other["sf:missingFiles"];
+  return missing ? { ...all, "sf:missingFiles": missing } : all;
+}
 const isSome = <One>(all: readonly One[]): all is [One, ...One[]] => all.length > 0;
 
 type Target = Comment["target"][number];

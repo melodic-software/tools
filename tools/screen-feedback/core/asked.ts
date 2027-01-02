@@ -86,8 +86,8 @@ export async function outcomeOf(
     return { isDone: true, ...(await done) };
   } catch (error) {
     if (error instanceof Refused) {
-      const { reason, about } = error;
-      return { isDone: false, refused: { reason, about } };
+      const { reason, about, others } = error;
+      return { isDone: false, refused: { reason, about, others } };
     }
     failed(error);
     return { isDone: false };
@@ -95,5 +95,7 @@ export async function outcomeOf(
 }
 
 export function errorOf({ refused }: Exclude<Outcome, Done>): Error {
-  return refused ? new Refused(refused.reason, refused.about) : new Error("It was not stored.");
+  return refused
+    ? new Refused(refused.reason, refused.about, refused.others)
+    : new Error("It was not stored.");
 }

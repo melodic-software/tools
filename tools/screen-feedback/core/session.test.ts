@@ -3,7 +3,8 @@ import { test } from "node:test";
 
 import { randomRuns } from "../node/conformance/random-runs.ts";
 import { sessionSuite } from "../node/conformance/session.ts";
-import { comment, id, reply } from "./fixtures/conversation.ts";
+import type { Storage } from "./contracts.ts";
+import { comment, id, reply, sent } from "./fixtures/conversation.ts";
 import { openWithOneTab, windowIn } from "./fixtures/window.ts";
 import { memoryStorage } from "./memory-storage.ts";
 
@@ -16,4 +17,44 @@ test("A comment and its reply were refused when the reply was named first.", asy
   await person.keep(reply(2, 1));
   await person.send([id(2), id(1)]);
   assert.deepEqual(windowIn(person)().drafts, []);
+});
+
+test("A window kept threads that another one had cleared, when that one read the first of them in again.", async () => {
+  const storage = memoryStorage();
+  const shared: Storage = {
+    ...storage,
+    sharing: { turn: async (act) => act(await storage.load()), onNews: () => undefined },
+  };
+  const [one, other] = [await openWithOneTab(shared), await openWithOneTab(shared)];
+  const events = [1, 2, 3].map((number) => sent(number, comment(number, "Slow")));
+  const [first, second, third] = events;
+  assert.ok(first && second && third);
+  await one.agent.import([first, second]);
+  const shown = windowIn(other.person);
+  await other.agent.read();
+  await one.person.clear();
+  await one.agent.import([first, third]);
+  assert.deepEqual((await other.agent.read()).events, [first, third]);
+  assert.deepEqual(shown().events, [first, third]);
+  await assert.rejects(other.person.withdraw(id(2)), { reason: "comment-unknown" });
+});
+
+test("After the numbers of a log could not be stored, the windows never heard of what was read in.", async () => {
+  const storage = memoryStorage();
+  let isFull = true;
+  const { person, agent } = await openWithOneTab({
+    ...storage,
+    async giveNumber(given) {
+      if (isFull) {
+        throw new Error("The disk is full.");
+      }
+      await storage.giveNumber(given);
+    },
+  });
+  const shown = windowIn(person);
+  const log = [sent(1, comment(1, "Slow"))];
+  await assert.rejects(agent.import(log), /The disk is full/);
+  isFull = false;
+  assert.equal(await agent.import(log), 0);
+  assert.deepEqual([shown().events.length, shown().numberedComments.length], [1, 1]);
 });

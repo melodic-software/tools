@@ -21,7 +21,7 @@ export interface Storage {
   readonly sharing?: Sharing;
   load(): Promise<Stored>;
   append(events: readonly LogEvent[]): Promise<void>;
-  clearLog(): Promise<void>;
+  clearLog(files: readonly string[]): Promise<void>;
   keep(item: Item): Promise<void>;
   drop(id: string): Promise<void>;
   giveNumber(given: NumberedComment): Promise<void>;

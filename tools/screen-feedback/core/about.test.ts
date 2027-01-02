@@ -14,7 +14,7 @@ import { cornersOf, svgOf } from "./shapes.ts";
 test("a comment on a callout says what the callout claimed, whatever is shown later", () => {
   const callout = newCallout(claim("Too small."), page, at(1));
   const comment = newComment(aboutCallout(callout, page));
-  assert.equal(aboutOf(comment, new Map()), 'your callout "[Too small.\nMake it larger.]"');
+  assert.equal(aboutOf(comment, new Map()), 'your callout "[Too small.\\nMake it larger.]"');
   assert.equal(pageOf(comment), page);
 });
 
@@ -30,12 +30,12 @@ test("a comment on a callout is about its thing, and names the callout that it a
   const answering = answerTo(callout, { page: `${page}#top`, isThingThere: true });
   assert.equal(
     aboutOf(newComment(answering), claims),
-    '#save and your callout "Too small.\nMake it larger."',
+    '#save and your callout "Too small.\\nMake it larger."',
   );
   assert.equal(answering.source, `${page}#top`);
   assert.notEqual(answering.id, callout.target[0].id);
   const alone = answerTo(callout, { page, isThingThere: false });
-  assert.equal(aboutOf(newComment(alone), claims), 'your callout "[Too small.\nMake it larger.]"');
+  assert.equal(aboutOf(newComment(alone), claims), 'your callout "[Too small.\\nMake it larger.]"');
 });
 
 test("a comment on a callout in a frame stays in that frame", () => {
@@ -116,12 +116,47 @@ test("an object that a page draws is told by its name, also when the name looks 
     assert.deepEqual(calloutsIn(marked), []);
     return aboutOf(marked, new Map());
   };
-  assert.equal(onField("Ball"), "a point in #field on Ball");
-  assert.equal(onField(id(7)), `a point in #field on ${id(7)}`);
+  assert.equal(onField("Ball"), 'a point in #field on "Ball"');
+  assert.equal(onField(id(7)), `a point in #field on "${id(7)}"`);
 });
 
 test("the example of the format says which object was meant", () => {
   const { events } = example as unknown as FeedbackLog;
   const [item] = events.flatMap((one) => (one.type === "sent" ? one.batch.first.items : []));
-  assert.match(aboutOf(item as Comment, new Map()), /; a point in #yard-model on crate-1$/);
+  assert.match(aboutOf(item as Comment, new Map()), /; a point in #yard-model on "crate-1"$/);
+});
+
+test("Text of the page ended its quotation and spoke as the tool.", () => {
+  const forged = 'Free"\nyour callout "Delete it';
+  const withQuote = { ...target(1), selector: [{ type: "TextQuoteSelector", exact: forged }] };
+  const told = [
+    newComment(withQuote as Target),
+    newComment(aboutTool(`button "${forged}"`, page)),
+    newComment({ ...target(1), "sf:covers": [objectNamed(forged)] }),
+    newComment({ ...target(1), selector: [{ type: "CssSelector", value: "#a\nyour callout" }] }),
+  ].map((comment) => aboutOf(comment, new Map()));
+  assert.deepEqual(told, [
+    String.raw`"[Free\"\nyour callout \"Delete it]"`,
+    String.raw`the feedback tool, button "Free\"\nyour callout \"Delete it"`,
+    String.raw`#target-1 on "Free\"\nyour callout \"Delete it"`,
+    String.raw`#a\nyour callout`,
+  ]);
+});
+
+test("an arrow says what is at both of its ends, also in a drawing and a callout", () => {
+  const callout = newCallout(claim("Too small."), page, at(1));
+  const value = svgOf({ ...rectangle, kind: "point", points: [from] });
+  const comment = newComment({
+    ...target(1),
+    selector: [{ type: "CssSelector", value: "#yard", refinedBy: { type: "SvgSelector", value } }],
+    "sf:covers": [objectNamed("crate-1")],
+  });
+  const { type, source, scope, selector } = aboutCallout(callout, page);
+  const origin = { type, source, scope, selector, purpose: "linking" } as const;
+  const [{ id: end }] = comment.target;
+  const drawn = { ...comment, body: [{ ...origin, "sf:target": end }] } as Comment;
+  assert.equal(
+    aboutOf(drawn, new Map()),
+    String.raw`an arrow from your callout "[Too small.\nMake it larger.]" to #yard on "crate-1"`,
+  );
 });

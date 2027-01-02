@@ -118,7 +118,9 @@ test("no typed value of four letters or more is in the record", async () => {
 });
 
 test("no typed value is in the path of a record, however the page wrote it there", async () => {
-  const typed = textOf(`${base64url} @.,&:;+=$`, 4, 30).filter((one) => one.trim() === one);
+  const typed = textOf(`${base64url} @.,&:;+=$/\\äß🙂`, 4, 30).filter(
+    (one) => one.trim() === one && !/(?:^|[/\\])\.{1,2}(?:[/\\]|$)/.test(one),
+  );
   await fc.assert(
     fc.property(typed, fc.constantFrom(String, encodeURI, encodeURIComponent), (words, write) => {
       const url = recordedUrl(`http://localhost/find/${write(words)}/edit`, [words]);
