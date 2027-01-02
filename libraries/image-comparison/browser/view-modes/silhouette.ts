@@ -5,8 +5,8 @@ const nearNeighbor = 9;
 const nearEdge = 70;
 const channelsPerDot = 4;
 const opaque = 255;
-const paper = "cap";
-const ink = "slot";
+const paper = "glass";
+const ink = "on-glass";
 
 interface Dots {
   readonly data: Uint8ClampedArray;
@@ -65,30 +65,28 @@ function backdropOf(dots: Dots): Uint8Array {
   return isBackdrop;
 }
 
-/** Paints everything black that is not backdrop. The backdrop is what can be reached from the edge. */
-export function silhouetteOf(picture: HTMLImageElement): HTMLCanvasElement {
+/** Paints everything in one color that is not backdrop. The backdrop is what can be reached from the edge. */
+export function paintSilhouette(canvas: HTMLCanvasElement, picture: HTMLImageElement): void {
   const scale = Math.min(1, tallest / picture.naturalHeight);
   const width = Math.round(picture.naturalWidth * scale);
   const height = Math.round(picture.naturalHeight * scale);
-  const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   const pen = canvas.getContext("2d", { willReadFrequently: true });
   if (!pen) {
-    return canvas;
+    return;
   }
-  const light = bytesOf(pen, tokenOf(picture, paper));
-  const dark = bytesOf(pen, tokenOf(picture, ink));
+  const ofBackdrop = bytesOf(pen, tokenOf(picture, paper));
+  const ofFigure = bytesOf(pen, tokenOf(picture, ink));
   pen.drawImage(picture, 0, 0, width, height);
   const image = pen.getImageData(0, 0, width, height);
   const { data } = image;
   const isBackdrop = backdropOf({ data, width, count: width * height });
   for (let index = 0; index < isBackdrop.length; index += 1) {
-    data.set(isBackdrop[index] ? light : dark, index * channelsPerDot);
+    data.set(isBackdrop[index] ? ofBackdrop : ofFigure, index * channelsPerDot);
     data[index * channelsPerDot + 3] = opaque;
   }
   pen.putImageData(image, 0, 0);
-  return canvas;
 }
 
 function bytesOf(pen: CanvasRenderingContext2D, color: string): Uint8ClampedArray {

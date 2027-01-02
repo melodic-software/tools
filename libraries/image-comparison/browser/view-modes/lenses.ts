@@ -2,7 +2,7 @@ import { make } from "@melodic-software/design-system";
 
 import { word } from "../strings.ts";
 import type { Framed, Layer, Lens } from "./lens.ts";
-import { silhouetteOf } from "./silhouette.ts";
+import { paintSilhouette } from "./silhouette.ts";
 
 export const placeFramed = (node: HTMLElement, { left, top, wide, high }: Framed): void => {
   Object.assign(node.style, {
@@ -14,8 +14,23 @@ export const placeFramed = (node: HTMLElement, { left, top, wide, high }: Framed
 
 async function silhouetteLayer(image: HTMLImageElement): Promise<Layer> {
   await image.decode();
-  const node = silhouetteOf(image);
-  return { node, draw: (framed) => placeFramed(node, framed) };
+  const node = make("canvas", {});
+  let hasColorsOfLook = false;
+  const repaint = (): void => {
+    hasColorsOfLook = image.isConnected;
+    paintSilhouette(node, image);
+  };
+  repaint();
+  return {
+    node,
+    draw(framed) {
+      if (!hasColorsOfLook && image.isConnected) {
+        repaint();
+      }
+      placeFramed(node, framed);
+    },
+    repaint,
+  };
 }
 
 function tiles(image: HTMLImageElement): Layer {

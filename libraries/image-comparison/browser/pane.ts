@@ -146,6 +146,15 @@ export class Pane {
     }
   }
 
+  repaint(): void {
+    for (const layer of this.#layers.values()) {
+      layer.then(
+        (drawn) => drawn?.repaint?.(),
+        () => undefined,
+      );
+    }
+  }
+
   #show(layer: Layer | undefined): void {
     if (layer !== this.#layer) {
       this.#layer?.node.remove();
