@@ -36,8 +36,10 @@ interface Drafts {
 }
 export function withDrafts(events: readonly LogEvent[], { items, state, at }: Drafts) {
   const whyNot = new Map<string, Reason>();
+  const isComment = ({ motivation }: Item): boolean => motivation === "commenting";
+  const comments = items.filter((one) => isComment(one) && !whyNotSent(one, state, items));
   const [first, ...others] = items.filter((item) => {
-    const reason = whyNotSent(item, state, items);
+    const reason = whyNotSent(item, state, comments);
     if (reason !== undefined && reason !== "nothing-said") {
       whyNot.set(item.id, reason);
     }

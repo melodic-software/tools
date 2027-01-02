@@ -11,6 +11,19 @@ import { knownComments } from "./query.ts";
 const withFile = <One extends Comment | Reply>(item: One, name: string, type: string): One =>
   withAttachment(item, newAttachment(id(500 + name.length), { name, type }));
 
+test("A file stood twice in the list while a sent comment had an unsent edit.", () => {
+  const once = withFile(comment(1, "Like this"), "sketch.png", "image/png");
+  const known = knownComments({
+    state: merge(emptyState, [sent(1, once)]),
+    drafts: [{ ...once, body: [...once.body, ...comment(1, "Wider").body] }],
+    numberedComments: numbered(1),
+  });
+  assert.deepEqual(
+    allFilesOf(known.values()).map(({ attachment }) => attachment.label),
+    ["sketch.png"],
+  );
+});
+
 test("all files of all comments and replies stand together, the newest first", () => {
   const known = knownComments({
     state: merge(emptyState, [
