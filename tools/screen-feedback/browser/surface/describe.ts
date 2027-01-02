@@ -330,7 +330,12 @@ function quoteFrom(element: Element, { page, partOf }: PageText, path: string) {
     ? { ...quoteOf(page, beginningOf(page, part)), "sf:part": "beginning" as const }
     : quoteOf(page, part, isRow ? around : part);
 }
-const beginningOf = (page: string, { start }: Part): Part => ({
-  start,
-  end: Math.max(page.lastIndexOf(" ", start + lettersOfBeginning), start + 1),
-});
+function beginningOf(page: string, { start }: Part): Part {
+  const longest = start + lettersOfBeginning;
+  const space = page.lastIndexOf(" ", longest);
+  if (space > start + lettersOfBeginning / 2) {
+    return { start, end: space };
+  }
+  const isInPair = (page.codePointAt(longest - 1) ?? 0) > 0xffff;
+  return { start, end: isInPair ? longest - 1 : longest };
+}
