@@ -138,7 +138,6 @@ export interface HostCalls {
 }
 export interface PersonSession extends PageCalls, WriteCalls, ViewCalls, RecordCalls, HostCalls {}
 
-/** "events" are all there are, "event" is one more, and "agents" are all that were here. */
 export interface Seen {
   readonly events?: readonly LogEvent[];
   readonly event?: LogEvent;

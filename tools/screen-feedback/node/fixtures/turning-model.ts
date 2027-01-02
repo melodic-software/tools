@@ -27,7 +27,6 @@ interface World {
 }
 export const firstView: View = { degrees: 20, distance: 6 };
 
-/** A wagon of four sides in perspective, turned by its camera, as a viewer of 3D models shows it. */
 export const startModel = (page: Page): Promise<void> =>
   page.evaluate((first) => {
     const world = globalThis as unknown as World;

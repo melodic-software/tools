@@ -1,6 +1,5 @@
 import type { Point } from "./shapes.ts";
 
-/** A place on something that moved: where it was, and where it is now. */
 export interface Moved {
   readonly was: Point;
   readonly now: Point;
@@ -26,10 +25,6 @@ function bestFit(places: readonly Moved[]): (point: Point) => Point {
   return (point) => plus(now, turned(minus(point, was), by));
 }
 
-/**
- * Moves points along with the places that are known. A point on such a place goes exactly with it.
- * Others go with the whole, corrected by what the places near them do differently, as in perspective.
- */
 export function movedWith(
   points: readonly Point[],
   places: readonly [Moved, ...Moved[]],
