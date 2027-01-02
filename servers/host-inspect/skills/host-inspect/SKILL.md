@@ -1,6 +1,6 @@
 ---
 name: host-inspect
-description: "Read-only, pull-on-demand host health, redacted process, Git workspace, and host hygiene inspection across local, SSH, and WSL targets."
+description: "Read-only, pull-on-demand host health, redacted process, Git workspace, host hygiene, and host tool inspection across local, SSH, and WSL targets."
 ---
 
 # Host inspection
@@ -21,6 +21,9 @@ daemons on remote hosts.
 3. Follow up only where needed with `host_inspect_get_active_processes`,
    `host_inspect_get_git_workspaces` (local Git state only; no network fetch),
    or `host_inspect_get_hygiene`.
+4. Call `host_inspect_get_host_tools` to discover the CLI tools that a host
+   declares for agents, and when to use each, instead of assuming a command or
+   path.
 
 ## Protect hosts and private data
 

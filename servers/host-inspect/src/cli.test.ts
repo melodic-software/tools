@@ -256,6 +256,46 @@ describe("host-inspect-cli", () => {
     assert.match(decoded.failures[0]?.reason ?? "", /Connection refused/);
   });
 
+  it("prints the host tools of each target and honors --target and --timeout-ms", async () => {
+    const tools = [{ command: "host-gate", purpose: "Limits heavy jobs.", useWhen: [] }];
+    const calls: { file: string; timeoutMs: number }[] = [];
+    const exec: ExecPort = {
+      async execFile(file, _args, options) {
+        calls.push({ file, timeoutMs: options.timeoutMs });
+        if (file === "ssh") {
+          return { stdout: "", stderr: "Connection refused", exitCode: 255, timedOut: false };
+        }
+        const manifest = btoa(JSON.stringify({ schema_version: "1.0", tools }));
+        return {
+          stdout: `===HOST_TOOLS=== present\n${manifest}\n`,
+          stderr: "",
+          exitCode: 0,
+          timedOut: false,
+        };
+      },
+    };
+    const run = async (...flags: string[]) => {
+      const cap = captureIo();
+      const argv = ["host-tools", ...flags];
+      assert.equal(await runCli(argv, { config: sampleConfig(), exec, io: cap.io }), 0);
+      assert.equal(cap.getStderr(), "");
+      return JSON.parse(cap.getStdout()) as { probedAt: string; results: object[] };
+    };
+
+    const all = await run();
+    assert.ok(Number.isFinite(Date.parse(all.probedAt)));
+    assert.equal(all.results.length, 2);
+    assert.partialDeepStrictEqual(all.results, [
+      { target: "dev-wsl", online: true, present: true, tools },
+      { target: "peer-box", online: false, error: "Connection refused" },
+    ]);
+
+    calls.length = 0;
+    const one = await run("--target", "DEV-WSL", "--timeout-ms", "4000");
+    assert.equal(one.results.length, 1);
+    assert.deepEqual(calls, [{ file: "wsl.exe", timeoutMs: 4000 }]);
+  });
+
   it("returns exit 2 for unknown flags, invalid format, and out-of-range bounds", async () => {
     for (const argv of [
       ["unknown"],
@@ -263,6 +303,8 @@ describe("host-inspect-cli", () => {
       ["workspaces", "--format", "yaml"],
       ["workspaces", "--timeout-ms", "10"],
       ["workspaces", "--max-repos", "9999"],
+      ["host-tools", "--repo-slug", "acme/widget"],
+      ["host-tools", "--timeout-ms", "10"],
     ]) {
       const cap = captureIo();
       const code = await runCli(argv, { config: sampleConfig(), io: cap.io });
