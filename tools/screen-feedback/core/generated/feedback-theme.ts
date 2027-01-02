@@ -156,7 +156,7 @@ type Shadow = number;
  */
 type ButtonDepth = number;
 /**
- * Of the panel. Below 100 the page shines through.
+ * Of the panel. Below 100 the page shows through.
  */
 type Opacity = number;
 

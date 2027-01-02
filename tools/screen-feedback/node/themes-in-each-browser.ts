@@ -95,7 +95,7 @@ export function testThemes(
       "Reset theme": "Settings",
     });
     await page.keyboard.press("Escape");
-    await person.seesNoLonger("Contrast: AA");
+    await person.seesNoLonger("Contrast: WCAG AA");
   });
 
   test("a look is compared with another one for as long as X is down", here, async () => {

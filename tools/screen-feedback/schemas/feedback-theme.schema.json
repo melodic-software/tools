@@ -525,7 +525,7 @@
         "opacity": {
           "title": "Opacity",
           "x-group": "Depth",
-          "description": "Of the panel. Below 100 the page shines through.",
+          "description": "Of the panel. Below 100 the page shows through.",
           "default": 100,
           "type": "integer",
           "minimum": 40,
