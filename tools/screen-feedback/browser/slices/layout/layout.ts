@@ -1,14 +1,12 @@
 import { make, unitOf } from "@melodic-software/design-system";
 
-import type { Form } from "#core/docking.ts";
+import { isAsHighAsWindow, isAsWideAsWindow } from "#core/docking.ts";
 
 import { quietButton } from "../../keys.ts";
 import type { PanelSlice } from "../../slice.ts";
 import { word } from "../../strings.ts";
 
 const step = 3;
-const asWideAsTheWindow: readonly Form[] = ["bottom", "sheet"];
-const asHighAsTheWindow: readonly Form[] = ["left", "right"];
 
 export const layout: PanelSlice<never> = ({ keepSetting, panelForm, resizePanel }) => {
   let ofUser: readonly string[] = [];
@@ -59,8 +57,8 @@ export const layout: PanelSlice<never> = ({ keepSetting, panelForm, resizePanel 
       ofUser = settings.windowsOfUser;
       reset.disabled = ofUser.length === 0;
       const form = panelForm();
-      width.show(asWideAsTheWindow.includes(form) ? word("layout.asWide") : undefined);
-      height.show(asHighAsTheWindow.includes(form) ? word("layout.asHigh") : undefined);
+      width.show(isAsWideAsWindow(form) ? word("layout.asWide") : undefined);
+      height.show(isAsHighAsWindow(form) ? word("layout.asHigh") : undefined);
     },
   };
 };

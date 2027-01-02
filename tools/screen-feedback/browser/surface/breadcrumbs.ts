@@ -4,7 +4,7 @@ import { type Breadcrumb, type Located, recordedBreadcrumb } from "../../core/re
 import { distance, type Point } from "../../core/shapes.ts";
 import { cut } from "../../core/text.ts";
 import { describeActedOn } from "./describe.ts";
-import { isPrivate } from "./private.ts";
+import { isPrivate, privatePartAround } from "./private.ts";
 import { pressed } from "./things.ts";
 
 const control = `${pressed}, input, select, textarea, label, [role=tab], [role=option], [role=checkbox], [role=radio], [role=switch], [role^=menuitem]`;
@@ -79,7 +79,9 @@ export function watchBreadcrumbs({ tell, typedNow, frames, signal }: Given): voi
 
   function located(element: Element, point?: Point): Located {
     const scope = frames();
-    return { ...describeActedOn(element, point), ...(scope && { scope }) };
+    const part = privatePartAround(element);
+    const on = part ? describeActedOn(part) : describeActedOn(element, point);
+    return { ...on, ...(scope && { scope }) };
   }
   function done(what: Done, isEachTold = true): void {
     const same = JSON.stringify(what);
