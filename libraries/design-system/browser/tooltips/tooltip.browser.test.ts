@@ -312,6 +312,60 @@ test("what a screen reader says of a control is seen too", inBrowser, async (t) 
   assert.deepEqual(await seenIn(page), ["Shines at night"]);
 });
 
+test("After a drag, a tooltip came to a mouse that rested.", inBrowser, async (t) => {
+  const page = await openWithMouse(t);
+  await page.evaluate(async () => {
+    const { make }: typeof import("../index.ts") = await import(`${location.origin}/index.ts`);
+    const state = make("span", { title: "Nobody has read it" }, "Sent");
+    const head = make("div", { class: "takes-hands", title: "Drag to move" }, state);
+    head.style.cssText = "position: absolute; left: 600px; top: 100px; width: 200px; height: 40px";
+    head.addEventListener("pointerdown", ({ pointerId }) => head.setPointerCapture(pointerId));
+    head.addEventListener("pointermove", ({ buttons, x, y }) => {
+      if (buttons !== 0) {
+        Object.assign(head.style, { left: `${x - 10}px`, top: `${y - 10}px` });
+      }
+    });
+    Reflect.get(globalThis, "root").append(head);
+  });
+  await moveTo(page, { x: 610, y: 110 });
+  await page.mouse.down();
+  await page.mouse.move(700, 300, { steps: 5 });
+  await page.mouse.up();
+  await page.clock.runFor(longAfter);
+  assert.deepEqual(await seenIn(page), []);
+  await moveTo(page, nowhere);
+  await restOn(page, { x: 700, y: 300 });
+  assert.deepEqual(await seenIn(page), ["Nobody has read it"]);
+});
+
+test("A click on the page took a title of the page and showed it.", inBrowser, async (t) => {
+  const page = await openWithMouse(t);
+  await page.evaluate(() => {
+    const key = Object.assign(document.createElement("button"), {
+      id: "own",
+      title: "Of the page",
+    });
+    key.style.cssText = "position: absolute; left: 860px; top: 580px; width: 80px; height: 40px";
+    document.body.append(key);
+  });
+  await moveTo(page, nowhere);
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.clock.runFor(longAfter);
+  assert.equal(await isOpen(page), false);
+  assert.equal(await page.locator("#own").getAttribute("title"), "Of the page");
+});
+
+test("a press that ends elsewhere has left its control", inBrowser, async (t) => {
+  const page = await openWithMouse(t);
+  await moveTo(page, save);
+  await page.mouse.down();
+  await moveTo(page, nowhere);
+  await page.mouse.up();
+  await restOn(page, save);
+  assert.deepEqual(await seenIn(page), [howItSaves]);
+});
+
 test("An empty tooltip came where nothing was left to say.", inBrowser, async (t) => {
   const page = await openWithMouse(t);
   await restOn(page, menu);

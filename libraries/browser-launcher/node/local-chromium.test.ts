@@ -50,7 +50,9 @@ const skip = process.platform !== "linux" && "The stand-in for Chromium needs Li
 for (const [how, start] of Object.entries(starts)) {
   test(`Chromium on this computer draws in software ${how}`, { skip }, () => {
     const { given } = optionsGivenBy(start);
-    assert.ok(given.includes("--use-angle=swiftshader"), given.join(" "));
+    for (const option of ["--disable-gpu", "--use-angle=swiftshader"]) {
+      assert.ok(given.includes(option), given.join(" "));
+    }
   });
 }
 

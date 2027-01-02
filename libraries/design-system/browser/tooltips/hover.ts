@@ -96,11 +96,15 @@ export function followMouse({ root, tooltip, signal }: Hover) {
   }
   function hear(
     node: EventTarget,
-    kind: "pointermove" | "pointerleave" | "pointerdown",
+    kind: "pointermove" | "pointerleave" | "pointerdown" | "pointerup",
     act: (event: PointerEvent) => void,
   ): void {
     const actForMouse = (event: Event): void => {
-      if (event instanceof PointerEvent && event.pointerType !== "touch") {
+      if (!(event instanceof PointerEvent) || event.pointerType === "touch") {
+        return;
+      }
+      const isDragging = kind !== "pointerdown" && event.buttons !== 0;
+      if (!isDragging) {
         act(event);
       }
     };
@@ -119,6 +123,10 @@ export function followMouse({ root, tooltip, signal }: Hover) {
   }
   hear(root, "pointerdown", () => {
     pressed = under && { control: under, box: under.getBoundingClientRect() };
+  });
+  hear(globalThis, "pointerup", ({ x, y }) => {
+    const found = root.elementFromPoint(x, y);
+    moveTo(found && root.contains(found) ? found : undefined, { x, y });
   });
   return { isStillOnPressed: (control: HTMLElement): boolean => control === pressed?.control };
 }
