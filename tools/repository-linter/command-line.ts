@@ -1,6 +1,6 @@
 import { type ParseArgsOptionsConfig, parseArgs } from "node:util";
 
-import { ignoreClosedPipe } from "@melodic-software/command-runtime/ignore-closed-pipe.ts";
+import { ignoreBrokenPipe } from "@melodic-software/command-runtime/ignore-broken-pipe.ts";
 
 /** What a command ends with when it could not do its work. A check that found something ends with 1. */
 export const exitCodes = { wrongRequest: 2 };
@@ -10,7 +10,7 @@ export function readCommandLine<Options extends ParseArgsOptionsConfig>(
   options: Options,
   help: string,
 ) {
-  ignoreClosedPipe();
+  ignoreBrokenPipe();
   if (process.argv.includes("--help")) {
     process.stdout.write(help);
     process.exit(0);

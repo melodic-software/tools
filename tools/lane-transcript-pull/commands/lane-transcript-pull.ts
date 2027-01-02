@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { ignoreClosedPipe } from "@melodic-software/command-runtime/ignore-closed-pipe.ts";
+import { ignoreBrokenPipe } from "@melodic-software/command-runtime/ignore-broken-pipe.ts";
 
 import { defaultPolicy } from "../core/policy.ts";
 import { handleKeygen, handlePull } from "../node/cli-commands.ts";
@@ -92,6 +92,6 @@ export async function runCli(
 
 const entry = process.argv[1];
 if (entry !== undefined && pathToFileURL(resolve(entry)).href === import.meta.url) {
-  ignoreClosedPipe();
+  ignoreBrokenPipe();
   process.exitCode = await runCli(process.argv.slice(2));
 }

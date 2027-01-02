@@ -117,10 +117,10 @@ async function answer(words: string[]): Promise<void> {
   const [wanted = "", ...rest] = words;
   const isServing = wanted === "mcp" && rest.length === 0;
   if (!isServing) {
-    const { ignoreClosedPipe } = await import(
-      "@melodic-software/command-runtime/ignore-closed-pipe.ts"
+    const { ignoreBrokenPipe } = await import(
+      "@melodic-software/command-runtime/ignore-broken-pipe.ts"
     );
-    ignoreClosedPipe();
+    ignoreBrokenPipe();
   }
   const toolbox = await openToolbox(places.root, {
     beside: places.beside,

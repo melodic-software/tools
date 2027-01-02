@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { text as readStreamText } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 
-import { ignoreClosedPipe } from "@melodic-software/command-runtime/ignore-closed-pipe.ts";
+import { ignoreBrokenPipe } from "@melodic-software/command-runtime/ignore-broken-pipe.ts";
 
 import { createBuiltinCatalog } from "../core/harness-catalog.ts";
 import { PreconditionError } from "../core/invocation.ts";
@@ -102,6 +102,6 @@ export async function runCli(
 
 const entryPath = process.argv[1] ? resolve(process.argv[1]) : "";
 if (entryPath === fileURLToPath(import.meta.url)) {
-  ignoreClosedPipe();
+  ignoreBrokenPipe();
   process.exitCode = await runCli(process.argv.slice(2));
 }
