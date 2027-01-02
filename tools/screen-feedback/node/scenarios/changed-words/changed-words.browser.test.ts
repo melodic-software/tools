@@ -44,7 +44,7 @@ test("after the words of a page changed, a mark is right or says so", inBrowser,
     await person.seesNoLonger("Its place is gone");
   }
   await show(gate, gate, end);
-  await person.sees("Its place is not sure");
+  await person.sees("Its place is uncertain");
   const { batches } = await ask({ word: "listen" });
   assert.equal(batches.length, 1);
   assert.equal(batches[0].comments.length, 1);
