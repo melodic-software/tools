@@ -1,8 +1,15 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, it } from "node:test";
 
 import {
   type ClockPort,
+  createDiskEtagCache,
+  createFileHeadroomStore,
+  createFileRateLimitGate,
+  createNoopWritePacer,
   DiagnosticError,
   type ExecPort,
   type PreferredCapabilityAdvisory,
@@ -60,6 +67,7 @@ function harness(script: {
   readonly listens?: readonly ExecResult[];
   readonly intervalSeconds?: number;
   readonly listenSeconds?: number;
+  readonly cacheDir?: string;
   readonly onAdvisory?: ((advisory: PreferredCapabilityAdvisory) => void) | undefined;
 }) {
   const calls: string[][] = [];
@@ -75,6 +83,9 @@ function harness(script: {
       }
       calls.push([...args]);
       if (args[0] === "event") {
+        if (args[1] === "subscription") {
+          return { stdout: "[]", stderr: "", exitCode: 0 };
+        }
         const next = listens.shift();
         assert.ok(next, "unexpected event listen");
         const seconds = Number.parseInt(args[args.indexOf("--timeout") + 1] ?? "", 10);
@@ -95,9 +106,31 @@ function harness(script: {
       nowMs += ms;
     },
   };
+  const isolatedCache = script.cacheDir;
   const port = createGitHubWaitPort({
     exec,
     clock,
+    etagCache:
+      isolatedCache === undefined
+        ? { get: async () => undefined, set: async () => undefined, delete: async () => undefined }
+        : createDiskEtagCache({ cacheDir: join(isolatedCache, "etags") }),
+    rateLimitGate:
+      isolatedCache === undefined
+        ? {
+            readActive: async () => undefined,
+            recordBackoff: async () => undefined,
+            clear: async () => undefined,
+          }
+        : createFileRateLimitGate({ filePath: join(isolatedCache, "backoff-window.json") }),
+    writePacer: createNoopWritePacer(),
+    headroomStore:
+      isolatedCache === undefined
+        ? {
+            read: async () => undefined,
+            record: async () => ({ schemaVersion: 1 }),
+            clear: async () => undefined,
+          }
+        : createFileHeadroomStore({ filePath: join(isolatedCache, "headroom.json") }),
     ...(script.intervalSeconds === undefined
       ? {}
       : { checkIntervalSeconds: script.intervalSeconds }),
@@ -107,7 +140,8 @@ function harness(script: {
     sleeps,
     readTimeouts,
     reads: () => calls.filter((c) => c[0] === "api"),
-    listens: () => calls.filter((c) => c[0] === "event"),
+    listens: () => calls.filter((c) => c[0] === "event" && c[1] === "listen"),
+    subscriptions: () => calls.filter((c) => c[0] === "event" && c[1] === "subscription"),
     wait: (timeoutSeconds = 600, signal?: AbortSignal) =>
       port.watchRun({ repository: "acme/demo-app", runId: 7, timeoutSeconds, signal }),
   };
@@ -289,6 +323,22 @@ describe("waiting for a workflow run", () => {
 
     const controller = new AbortController();
     const port = createGitHubWaitPort({
+      etagCache: {
+        get: async () => undefined,
+        set: async () => undefined,
+        delete: async () => undefined,
+      },
+      rateLimitGate: {
+        readActive: async () => undefined,
+        recordBackoff: async () => undefined,
+        clear: async () => undefined,
+      },
+      writePacer: createNoopWritePacer(),
+      headroomStore: {
+        read: async () => undefined,
+        record: async () => ({ schemaVersion: 1 }),
+        clear: async () => undefined,
+      },
       exec: {
         async execFile() {
           setImmediate(() => controller.abort());
@@ -365,5 +415,70 @@ describe("waiting for a workflow run", () => {
     assert.equal(waited.fallbackAdvisory, undefined);
     assert.equal(advisories.length, 0);
     assert.equal(h.listens().length, 2);
+  });
+
+  describe("disk ETag persistence, BackoffWindow gate, and x-poll-interval", () => {
+    let dir = "";
+
+    beforeEach(async () => {
+      dir = await mkdtemp(join(tmpdir(), "github-wait-cache-"));
+    });
+
+    afterEach(() => rm(dir, { recursive: true, force: true }));
+
+    it("respects X-Poll-Interval header when polling runs without live events", async () => {
+      const h = harness({
+        reads: [
+          http(
+            200,
+            { Etag: 'W/"p1"', "X-Poll-Interval": "60" },
+            JSON.stringify({
+              id: 7,
+              name: "CI",
+              status: "in_progress",
+              conclusion: null,
+              html_url: "https://github.com/acme/demo-app/actions/runs/7",
+              pull_requests: [],
+            }),
+          ),
+          http(304, { "X-Poll-Interval": "45" }),
+          run("completed"),
+        ],
+        intervalSeconds: 15,
+        cacheDir: dir,
+      });
+      const waited = await h.wait();
+      assert.equal(waited.timedOut, false);
+      assert.deepEqual(h.sleeps, [60_000, 45_000]);
+    });
+
+    it("persists ETags on disk across separate watchRun calls and serves 304 from disk cache", async () => {
+      const first = harness({ reads: [run("in_progress", { etag: 'W/"disk-1"' })], cacheDir: dir });
+      const r1 = await first.wait(10);
+      assert.equal(r1.timedOut, true);
+
+      const second = harness({
+        reads: [http(304, { Etag: 'W/"disk-1"' }), run("completed", { etag: 'W/"disk-2"' })],
+        intervalSeconds: 10,
+        cacheDir: dir,
+      });
+      const r2 = await second.wait(60);
+      assert.equal(r2.timedOut, false);
+      assert.equal(r2.run?.status, "completed");
+      assert.equal(second.reads()[0]?.[4], 'If-None-Match: W/"disk-1"');
+    });
+
+    it("honors a cross-process BackoffWindow file before sending outbound gh calls", async () => {
+      const gate = createFileRateLimitGate({ filePath: join(dir, "backoff-window.json") });
+      await gate.recordBackoff(
+        { scope: "rest", untilMs: 120_000, reason: "HTTP 429 Retry-After" },
+        1_000,
+      );
+      const h = harness({ reads: [run("completed")], intervalSeconds: 15, cacheDir: dir });
+      const waited = await h.wait(300);
+      assert.equal(waited.timedOut, false);
+      assert.deepEqual(h.sleeps, [120_000]);
+      assert.equal(h.reads().length, 1);
+    });
   });
 });

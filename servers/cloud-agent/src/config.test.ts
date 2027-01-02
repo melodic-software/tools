@@ -148,14 +148,15 @@ describe("settings for starting runs", () => {
   const isInvalid = (path: RegExp) => (err: unknown) =>
     err instanceof CloudAgentError && err.code === "CONFIG_INVALID" && path.test(err.message);
 
-  it("leaves both start tools off and keeps 500 API calls by default", () => {
+  it("leaves all three start tools off and keeps 500 REST headroom floor by default", () => {
     const parsed = parse({});
     assert.equal(parsed.readonlyRun, undefined);
+    assert.equal(parsed.verifyRun, undefined);
     assert.equal(parsed.draftPrRun, undefined);
-    assert.equal(parsed.factsCommand, undefined);
-    assert.equal(parsed.apiReserve, 500);
-    assert.equal(parse({ apiReserve: 0 }).apiReserve, 0);
-    assert.throws(() => parse({ apiReserve: -1 }), isInvalid(/apiReserve/));
+    assert.equal(parsed.repoPolicyCommand, undefined);
+    assert.equal(parsed.rateLimitHeadroomFloor, 500);
+    assert.equal(parse({ rateLimitHeadroomFloor: 0 }).rateLimitHeadroomFloor, 0);
+    assert.throws(() => parse({ rateLimitHeadroomFloor: -1 }), isInvalid(/rateLimitHeadroomFloor/));
   });
 
   it("keeps starts on public repositories off unless the setting is true", () => {
@@ -164,13 +165,10 @@ describe("settings for starting runs", () => {
     assert.throws(() => parse({ publicStartsEnabled: "true" }), isInvalid(/publicStartsEnabled/));
   });
 
-  for (const key of ["readonlyRun", "draftPrRun"] as const) {
-    it(`reads ${key} with one active run by default, and refuses unknown or unsafe values`, () => {
-      assert.deepEqual(parse({ [key]: { workflow: "agent.yml" } })[key], {
-        workflow: "agent.yml",
-        maxActivePerRepository: 1,
-      });
-      const full = { workflow: "agent.yml", capability: "custom", maxActivePerRepository: 30 };
+  for (const key of ["readonlyRun", "verifyRun", "draftPrRun"] as const) {
+    it(`reads ${key} and refuses unknown or retired nested keys`, () => {
+      assert.deepEqual(parse({ [key]: { workflow: "agent.yml" } })[key], { workflow: "agent.yml" });
+      const full = { workflow: "agent.yml", capability: "custom" };
       assert.deepEqual(parse({ [key]: full })[key], full);
       for (const invalid of [
         { workflow: undefined },
@@ -178,29 +176,29 @@ describe("settings for starting runs", () => {
         { mode: "pr" },
         { inputs: { mode: "pr" } },
         { capability: "custom\nmode=pr" },
-        { maxActivePerRepository: 0 },
-        { maxActivePerRepository: 31 },
+        { maxActivePerRepository: 1 },
+        { verifyMode: "verify" },
       ]) {
         assert.throws(() => parse({ [key]: { ...full, ...invalid } }), isInvalid(new RegExp(key)));
       }
     });
   }
 
-  it("takes the facts command as separate one-line arguments", () => {
-    assert.deepEqual(parse({ factsCommand: ["facts", "--repo"] }).factsCommand, [
-      "facts",
-      "--repo",
-    ]);
-    for (const factsCommand of [[], [""], ["facts\n"], "facts --repo"]) {
-      assert.throws(() => parse({ factsCommand }), isInvalid(/factsCommand/));
+  it("takes repoPolicyCommand as separate one-line arguments", () => {
+    assert.deepEqual(
+      parse({ repoPolicyCommand: ["gh", "preflight", "policy", "-R"] }).repoPolicyCommand,
+      ["gh", "preflight", "policy", "-R"],
+    );
+    for (const repoPolicyCommand of [[], [""], ["policy\n"], "policy --repo"]) {
+      assert.throws(() => parse({ repoPolicyCommand }), isInvalid(/repoPolicyCommand/));
     }
   });
 
-  it("warns about unknown top-level keys without failing", () => {
+  it("warns about unknown and retired top-level keys without failing", () => {
     const warnings: string[] = [];
-    parse({ factCommand: ["facts"], other: 1 }, warnings);
+    parse({ maxActiveTotal: 6, factsCommand: ["facts"], apiReserve: 500 }, warnings);
     assert.equal(warnings.length, 1);
-    assert.match(warnings[0] ?? "", /factCommand, other/);
+    assert.match(warnings[0] ?? "", /maxActiveTotal, factsCommand, apiReserve/);
     parse({}, warnings);
     assert.equal(warnings.length, 1);
   });
@@ -242,7 +240,7 @@ describe("loadCloudAgentConfig and allowlists", () => {
       (err: unknown) => {
         assert.ok(err instanceof CloudAgentError);
         assert.equal(err.code, "ALLOWLIST_DENIED");
-        assert.match(err.hint ?? "", /cloud-agent targets/i);
+        assert.match(err.hint ?? "", /cloud-agent list-targets/i);
         assert.match(err.hint ?? "", /CLOUD_AGENT_CONFIG/);
         return true;
       },

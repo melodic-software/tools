@@ -9,7 +9,7 @@ import { DEFAULT_REF, type DelegateCloudIssueInput } from "./core-types.ts";
 import {
   assertCallerInputKey,
   assertNoWorkflowOptions,
-  type BoundedRunKind,
+  type FixedRunKind,
   planContextDispatch,
 } from "./dispatch-context.ts";
 import { CloudAgentError } from "./errors.ts";
@@ -43,7 +43,7 @@ export function assertValidBranch(branch: string): string {
   return trimmed;
 }
 
-export function assertValidClosesIssue(kind: BoundedRunKind, closesIssue: number): number {
+export function assertValidClosesIssue(kind: FixedRunKind, closesIssue: number): number {
   if (kind !== "draftPrRun") {
     throw new CloudAgentError(
       "USAGE",

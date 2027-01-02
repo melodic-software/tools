@@ -1,9 +1,11 @@
+import type { BackoffWindow } from "@melodic-software/github-cli";
+
 import type { GitHubPort, RateLimits } from "../port-types.ts";
 import { TEST_RUN_ID } from "./config.ts";
 
 type RepositoryMetadata = Awaited<ReturnType<GitHubPort["getRepositoryMetadata"]>>;
 
-const API_RESET = "2030-01-01T00:00:00.000Z";
+export const API_RESET = "2030-01-01T00:00:00.000Z";
 export const TEST_RATE_LIMITS: RateLimits = {
   rest: { remaining: 4_900, resetsAt: API_RESET },
   graphql: { remaining: 4_800, resetsAt: API_RESET },
@@ -15,15 +17,15 @@ export function createFakeGitHub(
     readonly metadata?: Readonly<Record<string, RepositoryMetadata>>;
     readonly workflowRunId?: number | undefined;
     readonly remainingApiCalls?: number;
-    readonly activeRuns?: number | undefined;
+    readonly activeBackoff?: BackoffWindow | undefined;
   } = {},
 ): { readonly port: GitHubPort; readonly calls: string[] } {
-  const { runStatus, metadata, workflowRunId, remainingApiCalls, activeRuns } = {
+  const { runStatus, metadata, workflowRunId, remainingApiCalls, activeBackoff } = {
     runStatus: "in_progress",
     metadata: {} as Readonly<Record<string, RepositoryMetadata>>,
     workflowRunId: TEST_RUN_ID,
     remainingApiCalls: 5_000,
-    activeRuns: 0,
+    activeBackoff: undefined,
     ...state,
   };
   const calls: string[] = [];
@@ -32,22 +34,19 @@ export function createFakeGitHub(
       calls.push(`gh.repoMeta:${req.repository}`);
       return metadata[req.repository] ?? { id: 1001, visibility: "private", isPrivate: true };
     },
-    async getApiBudget() {
-      calls.push("gh.apiBudget");
+    async getRestHeadroom() {
+      calls.push("gh.restHeadroom");
       return { remaining: remainingApiCalls, resetsAt: API_RESET };
     },
     async getRateLimits() {
-      return TEST_RATE_LIMITS;
+      calls.push("gh.rateLimits");
+      return {
+        rest: { remaining: remainingApiCalls, resetsAt: API_RESET },
+        graphql: TEST_RATE_LIMITS.graphql,
+      };
     },
-    async listRecentRuns(req) {
-      calls.push(`gh.recentRuns:${req.workflow}`);
-      return activeRuns === undefined
-        ? undefined
-        : Array.from({ length: activeRuns }, (_, index) => ({ id: index, status: "queued" }));
-    },
-    async listOpenPullRequests(req) {
-      calls.push(`gh.openPullRequests:${req.repository}`);
-      return { total: 0, pullRequests: [], graphqlPoints: 1 };
+    async readActiveBackoff() {
+      return activeBackoff;
     },
     async dispatchWorkflow(req) {
       calls.push(

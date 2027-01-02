@@ -12,7 +12,6 @@ import {
   REQUIRES_USER_INTERACTION_KEY,
 } from "./server.ts";
 import {
-  STARTED_DRAFT_PR_RUN,
   STARTED_RUN,
   TEST_CONFIG,
   TEST_CONTEXT_REPOSITORY,
@@ -21,9 +20,9 @@ import {
   TEST_RUN_ID,
   TEST_WORKFLOW,
 } from "./test-support/config.ts";
-import { createFactsExec } from "./test-support/facts-command.ts";
 import { createFakeGitHub } from "./test-support/github-port.ts";
 import { connectCloudAgent, parseToolJson } from "./test-support/mcp-client.ts";
+import { createPolicyExec } from "./test-support/policy-command.ts";
 
 const SkillsListResultSchema = z.object({
   skills: z.array(
@@ -36,18 +35,21 @@ const SkillsListResultSchema = z.object({
 
 const FIXED_MODE_CONFIG: ResolvedCloudAgentConfig = {
   ...TEST_CONFIG,
-  readonlyRun: { workflow: TEST_WORKFLOW, maxActivePerRepository: 1 },
-  draftPrRun: { workflow: TEST_WORKFLOW, maxActivePerRepository: 1 },
+  readonlyRun: { workflow: TEST_WORKFLOW },
+  verifyRun: { workflow: TEST_WORKFLOW },
+  draftPrRun: { workflow: TEST_WORKFLOW },
 };
 
 const BRANCH_CONFIG: ResolvedCloudAgentConfig = {
   ...TEST_CONFIG,
-  factsCommand: ["facts"],
-  readonlyRun: { workflow: TEST_WORKFLOW, maxActivePerRepository: 2 },
-  draftPrRun: { workflow: TEST_WORKFLOW, maxActivePerRepository: 2 },
+  repoPolicyCommand: ["policy"],
+  readonlyRun: { workflow: TEST_WORKFLOW },
+  verifyRun: { workflow: TEST_WORKFLOW },
+  draftPrRun: { workflow: TEST_WORKFLOW },
 };
 
 const READONLY_TOOL = "start_readonly_cloud_run";
+const VERIFY_TOOL = "start_verify_cloud_run";
 const DRAFT_PR_TOOL = "start_draft_pr_cloud_run";
 
 async function connectServer(opts: Partial<CreateCloudAgentServerOptions>) {
@@ -154,11 +156,21 @@ describe("createCloudAgentServer", () => {
     }
   });
 
-  it("adds one start tool per configured mode, with fixed inputs and no approval marker", async () => {
+  it("adds one start tool per configured mode (readonly, verify, draft-pr) with fixed inputs", async () => {
     const cases = [
-      { config: { ...FIXED_MODE_CONFIG, draftPrRun: undefined }, names: [READONLY_TOOL] },
-      { config: { ...FIXED_MODE_CONFIG, readonlyRun: undefined }, names: [DRAFT_PR_TOOL] },
-      { config: FIXED_MODE_CONFIG, names: [READONLY_TOOL, DRAFT_PR_TOOL] },
+      {
+        config: { ...FIXED_MODE_CONFIG, verifyRun: undefined, draftPrRun: undefined },
+        names: [READONLY_TOOL],
+      },
+      {
+        config: { ...FIXED_MODE_CONFIG, readonlyRun: undefined, draftPrRun: undefined },
+        names: [VERIFY_TOOL],
+      },
+      {
+        config: { ...FIXED_MODE_CONFIG, readonlyRun: undefined, verifyRun: undefined },
+        names: [DRAFT_PR_TOOL],
+      },
+      { config: FIXED_MODE_CONFIG, names: [READONLY_TOOL, VERIFY_TOOL, DRAFT_PR_TOOL] },
     ];
     for (const { config, names } of cases) {
       const { client, close } = await connectServer({ config });
@@ -187,38 +199,32 @@ describe("createCloudAgentServer", () => {
     }
   });
 
-  it("says in the read-only tool description whether the run gets a shell", async () => {
-    for (const [verifyMode, expected] of [
-      ["verify", /sandboxed shell/],
-      [undefined, /no shell/],
-    ] as const) {
-      const { client, close } = await connectServer({
-        config: {
-          ...BRANCH_CONFIG,
-          readonlyRun: { workflow: TEST_WORKFLOW, maxActivePerRepository: 1, verifyMode },
-        },
-      });
-      try {
-        const { tools } = await client.listTools();
-        assert.match(
-          tools.find((tool) => tool.name === READONLY_TOOL)?.description ?? "",
-          expected,
-        );
-      } finally {
-        await close();
-      }
+  it("distinguishes no-shell readonly from sandboxed-shell verify in tool descriptions", async () => {
+    const { client, close } = await connectServer({ config: BRANCH_CONFIG });
+    try {
+      const { tools } = await client.listTools();
+      assert.match(
+        tools.find((tool) => tool.name === READONLY_TOOL)?.description ?? "",
+        /no shell/i,
+      );
+      assert.match(
+        tools.find((tool) => tool.name === VERIFY_TOOL)?.description ?? "",
+        /sandboxed shell/i,
+      );
+    } finally {
+      await close();
     }
   });
 
-  it("sends branch as base_branch, and no extra input without it", async () => {
+  it("sends branch as base_branch across readonly, verify, and draft-pr tools", async () => {
     const { port, calls } = createFakeGitHub();
     const { client, close } = await connectServer({
       config: BRANCH_CONFIG,
       github: port,
-      exec: createFactsExec().exec,
+      exec: createPolicyExec().exec,
     });
     try {
-      for (const name of [READONLY_TOOL, DRAFT_PR_TOOL]) {
+      for (const name of [READONLY_TOOL, VERIFY_TOOL, DRAFT_PR_TOOL]) {
         for (const branch of ["feature/review-me", undefined]) {
           await client.callTool({
             name,
@@ -237,6 +243,8 @@ describe("createCloudAgentServer", () => {
         [
           `${prefix}{"task_title":"Check the title","task_instructions":"Review","base_branch":"feature/review-me","mode":"readonly"}`,
           `${prefix}{"task_title":"Check the title","task_instructions":"Review","mode":"readonly"}`,
+          `${prefix}{"task_title":"Check the title","task_instructions":"Review","base_branch":"feature/review-me","mode":"verify"}`,
+          `${prefix}{"task_title":"Check the title","task_instructions":"Review","mode":"verify"}`,
           `${prefix}{"task_title":"Check the title","task_instructions":"Review","base_branch":"feature/review-me","mode":"draft-pr"}`,
           `${prefix}{"task_title":"Check the title","task_instructions":"Review","mode":"draft-pr"}`,
         ],
@@ -248,11 +256,11 @@ describe("createCloudAgentServer", () => {
 
   it("refuses an invalid branch name before any request", async () => {
     const { port, calls } = createFakeGitHub();
-    const facts = createFactsExec();
+    const policy = createPolicyExec();
     const { client, close } = await connectServer({
       config: BRANCH_CONFIG,
       github: port,
-      exec: facts.exec,
+      exec: policy.exec,
     });
     try {
       const invalid = [
@@ -268,7 +276,7 @@ describe("createCloudAgentServer", () => {
         "a".repeat(40),
         "-upload-pack",
       ];
-      for (const name of [READONLY_TOOL, DRAFT_PR_TOOL]) {
+      for (const name of [READONLY_TOOL, VERIFY_TOOL, DRAFT_PR_TOOL]) {
         for (const branch of invalid) {
           const result = await client.callTool({
             name,
@@ -284,7 +292,7 @@ describe("createCloudAgentServer", () => {
         }
       }
       assert.deepEqual(calls, []);
-      assert.deepEqual(facts.calls, []);
+      assert.deepEqual(policy.calls, []);
     } finally {
       await close();
     }
@@ -292,7 +300,11 @@ describe("createCloudAgentServer", () => {
 
   it("registers a start tool from a loaded file exactly when describe finds it enabled", async () => {
     const { workflow } = FIXED_MODE_CONFIG.readonlyRun ?? {};
-    const file = { repositories: [TEST_REPOSITORY], readonlyRun: { workflow }, apiReserve: 0 };
+    const file = {
+      repositories: [TEST_REPOSITORY],
+      readonlyRun: { workflow },
+      rateLimitHeadroomFloor: 0,
+    };
     const config = await loadCloudAgentConfig({
       configPath: TEST_CONFIG.configPath,
       fs: { readFile: async () => JSON.stringify(file) },
@@ -308,6 +320,7 @@ describe("createCloudAgentServer", () => {
       );
       for (const [name, run] of [
         [READONLY_TOOL, described.readonlyRun],
+        [VERIFY_TOOL, described.verifyRun],
         [DRAFT_PR_TOOL, described.draftPrRun],
       ] as const) {
         assert.equal(
@@ -323,15 +336,16 @@ describe("createCloudAgentServer", () => {
 
   it("keeps each start tool in its own mode when a caller sends mode, inputs, workflow, ref or kind", async () => {
     const modes = [
-      { name: READONLY_TOOL, mode: "readonly", other: "draft-pr", answer: STARTED_RUN },
-      { name: DRAFT_PR_TOOL, mode: "draft-pr", other: "pr", answer: STARTED_DRAFT_PR_RUN },
+      { name: READONLY_TOOL, mode: "readonly", other: "draft-pr" },
+      { name: VERIFY_TOOL, mode: "verify", other: "pr" },
+      { name: DRAFT_PR_TOOL, mode: "draft-pr", other: "pr" },
     ];
-    for (const { name, mode, other, answer } of modes) {
+    for (const { name, mode, other } of modes) {
       const { port, calls } = createFakeGitHub();
       const { client, close } = await connectServer({
-        config: { ...FIXED_MODE_CONFIG, factsCommand: ["facts"] },
+        config: { ...FIXED_MODE_CONFIG, repoPolicyCommand: ["policy"] },
         github: port,
-        exec: createFactsExec().exec,
+        exec: createPolicyExec().exec,
       });
       try {
         const result = await client.callTool({
@@ -348,7 +362,7 @@ describe("createCloudAgentServer", () => {
             inputs: { mode: other, Mode: other, hold: "true" },
           },
         });
-        assert.deepEqual(parseToolJson(result), answer);
+        assert.deepEqual(parseToolJson(result), STARTED_RUN);
         assert.equal(
           calls.at(-1),
           `gh.dispatch:${TEST_REPOSITORY}:${TEST_WORKFLOW}@${TEST_REF}:{"task_title":"Check the title","task_instructions":"Set mode to pr","mode":"${mode}"}`,

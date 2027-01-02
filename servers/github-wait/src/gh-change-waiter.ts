@@ -4,20 +4,28 @@ import {
   buildGitHubResourceUrl,
   type ClockPort,
   classifyEventListenFallback,
+  createDiskEtagCache,
+  createFileHeadroomStore,
+  createFileRateLimitGate,
+  createFileWritePacer,
   createGhRunner,
   DiagnosticError,
+  type EtagCachePort,
   type ExecPort,
   formatGhFailure,
   type GhRunner,
+  type HeadroomSnapshotStore,
   isRunCompleted,
   MS_PER_SECOND,
   type PreferredCapabilityAdvisory,
   parseExternalJson,
+  type RateLimitGatePort,
   type ReadRequest,
   type RunSummary,
   readPrStatus,
   readRunJobs,
   type UnavailableReading,
+  type WritePacerPort,
 } from "@melodic-software/github-cli";
 
 import { releaseSubscriptions } from "./gh-event-subscriptions.ts";
@@ -43,7 +51,11 @@ const WATCHED_EVENTS = [
   "com.github.pull_request.merge_conflict.v1",
   "com.github.pull_request.review.submitted.v1",
 ];
-const FINAL_OUTCOMES: ReadonlySet<PrOutcome | undefined> = new Set(["merged", "closed"]);
+const CLEANUP_OUTCOMES: ReadonlySet<PrOutcome | undefined> = new Set([
+  "merged",
+  "closed",
+  "checks-passed",
+]);
 const DEFAULT_CHECK_INTERVAL_SECONDS = 30;
 const MISSED_EVENT_RECHECK_SECONDS = 90;
 const MAX_CONSECUTIVE_FAILURES = 3;
@@ -116,7 +128,9 @@ async function listenOnce(
   };
 }
 
-type PacedReading = { readonly kind: "changed" | "unchanged" } | UnavailableReading;
+type PacedReading =
+  | { readonly kind: "changed" | "unchanged"; readonly pollIntervalMs?: number | undefined }
+  | UnavailableReading;
 
 function createReadingPacer(intervalMs: number, subject: string) {
   let failures = 0;
@@ -135,7 +149,7 @@ function createReadingPacer(intervalMs: number, subject: string) {
     failures = 0;
     if (reading.kind !== "limited") {
       untimedLimits = 0;
-      return intervalMs;
+      return Math.max(intervalMs, reading.pollIntervalMs ?? 0);
     }
     const resumeAtMs =
       reading.resumeAtMs ?? nowMs + UNTIMED_LIMIT_BASE_DELAY_MS * 2 ** untimedLimits;
@@ -183,7 +197,11 @@ function recordListenFallback(
 function createChangeWaiter(
   runner: GhRunner,
   clock: ClockPort,
-  target: { readonly repository: string; readonly signal?: AbortSignal | undefined },
+  target: {
+    readonly repository: string;
+    readonly signal?: AbortSignal | undefined;
+    readonly onSubscriptionOpened?: ((resourceUrl: string) => void) | undefined;
+  },
   onAdvisory?: ((advisory: PreferredCapabilityAdvisory) => void) | undefined,
 ) {
   const fallback: FallbackState = {};
@@ -194,8 +212,10 @@ function createChangeWaiter(
   }): Promise<ObservedChange> => {
     const remainingMs = () => Math.max(0, wait.deadlineMs - clock.now());
     if (fallback.reason === undefined && wait.prNumber !== undefined) {
+      const resourceUrl = buildGitHubResourceUrl(target.repository, "pr", wait.prNumber);
+      target.onSubscriptionOpened?.(resourceUrl);
       const heard = await listenOnce(runner, {
-        resourceUrl: buildGitHubResourceUrl(target.repository, "pr", wait.prNumber),
+        resourceUrl,
         events: WATCHED_EVENTS,
         timeoutSeconds: Math.min(
           MISSED_EVENT_RECHECK_SECONDS,
@@ -234,6 +254,7 @@ interface Watch<State> {
   readonly signal?: AbortSignal | undefined;
   readonly read: (request: ReadRequest) => Promise<TargetReading<State>>;
   readonly isDone: (state: State) => boolean;
+  readonly onSubscriptionOpened?: ((resourceUrl: string) => void) | undefined;
 }
 
 interface WatchResult<State> extends Partial<ObservedChange> {
@@ -316,23 +337,30 @@ function createPrReader(
   };
 }
 
-export function createGitHubWaitPort(
-  options: {
-    readonly exec?: ExecPort | undefined;
-    readonly clock?: ClockPort | undefined;
-    readonly checkIntervalSeconds?: number | undefined;
-    readonly onAdvisory?: ((advisory: PreferredCapabilityAdvisory) => void) | undefined;
-  } = {},
-): GitHubWaitPort {
-  const runner = createGhRunner({ exec: options.exec });
+export interface CreateGitHubWaitPortOptions {
+  readonly exec?: ExecPort | undefined;
+  readonly clock?: ClockPort | undefined;
+  readonly checkIntervalSeconds?: number | undefined;
+  readonly onAdvisory?: ((advisory: PreferredCapabilityAdvisory) => void) | undefined;
+  readonly etagCache?: EtagCachePort | undefined;
+  readonly rateLimitGate?: RateLimitGatePort | undefined;
+  readonly writePacer?: WritePacerPort | undefined;
+  readonly headroomStore?: HeadroomSnapshotStore | undefined;
+}
+
+export function createGitHubWaitPort(options: CreateGitHubWaitPortOptions = {}): GitHubWaitPort {
+  const clock = options.clock ?? systemClock;
+  const runner = createGhRunner({
+    exec: options.exec,
+    etagCache: options.etagCache ?? createDiskEtagCache(),
+    rateLimitGate: options.rateLimitGate ?? createFileRateLimitGate(),
+    writePacer: options.writePacer ?? createFileWritePacer(),
+    headroomStore: options.headroomStore ?? createFileHeadroomStore(),
+    now: clock.now,
+  });
   const intervalMs =
     (options.checkIntervalSeconds ?? DEFAULT_CHECK_INTERVAL_SECONDS) * MS_PER_SECOND;
-  const watchUntilDone = createWatcher(
-    runner,
-    options.clock ?? systemClock,
-    intervalMs,
-    options.onAdvisory,
-  );
+  const watchUntilDone = createWatcher(runner, clock, intervalMs, options.onAdvisory);
 
   return {
     async awaitEvent(request) {
@@ -347,35 +375,58 @@ export function createGitHubWaitPort(
     },
 
     async watchRun({ repository, runId, timeoutSeconds, signal }): Promise<RunWaitResult> {
-      const { state: run, ...waited } = await watchUntilDone({
-        subject: "workflow run",
-        repository,
-        timeoutSeconds,
-        signal,
-        read: createRunReader(runner, { repository, runId }),
-        isDone: isRunCompleted,
-      });
-      return { ...waited, run };
+      const openedUrls = new Set<string>();
+      try {
+        const { state: run, ...waited } = await watchUntilDone({
+          subject: "workflow run",
+          repository,
+          timeoutSeconds,
+          signal,
+          read: createRunReader(runner, { repository, runId }),
+          isDone: isRunCompleted,
+          onSubscriptionOpened: (url) => {
+            openedUrls.add(url);
+          },
+        });
+        return { ...waited, run };
+      } finally {
+        for (const resourceUrl of openedUrls) {
+          await releaseSubscriptions(runner, { resourceUrl, events: WATCHED_EVENTS, signal });
+        }
+      }
     },
 
     async watchPr({ repository, prNumber, timeoutSeconds, signal }): Promise<PrWaitResult> {
-      const { state: pullRequest, ...waited } = await watchUntilDone({
-        subject: "pull request",
-        repository,
-        timeoutSeconds,
-        signal,
-        read: createPrReader(runner, { repository, prNumber }),
-        isDone: (pr) => settlePr(pr) !== undefined,
-      });
-      const outcome = pullRequest && settlePr(pullRequest);
-      if (FINAL_OUTCOMES.has(outcome)) {
-        await releaseSubscriptions(runner, {
-          resourceUrl: buildGitHubResourceUrl(repository, "pr", prNumber),
-          events: WATCHED_EVENTS,
+      const resourceUrl = buildGitHubResourceUrl(repository, "pr", prNumber);
+      let openedSubscription = false;
+      let outcome: PrOutcome | undefined;
+      let timedOut = false;
+      let threw = false;
+      try {
+        const { state: pullRequest, ...waited } = await watchUntilDone({
+          subject: "pull request",
+          repository,
+          timeoutSeconds,
           signal,
+          read: createPrReader(runner, { repository, prNumber }),
+          isDone: (pr) => settlePr(pr) !== undefined,
+          onSubscriptionOpened: () => {
+            openedSubscription = true;
+          },
         });
+        outcome = pullRequest && settlePr(pullRequest);
+        timedOut = waited.timedOut;
+        return { ...waited, outcome, pullRequest };
+      } catch (error) {
+        threw = true;
+        throw error;
+      } finally {
+        const shouldRelease =
+          openedSubscription || timedOut || threw || CLEANUP_OUTCOMES.has(outcome);
+        if (shouldRelease) {
+          await releaseSubscriptions(runner, { resourceUrl, events: WATCHED_EVENTS, signal });
+        }
       }
-      return { ...waited, outcome, pullRequest };
     },
 
     readRunJobs: (request) => readRunJobs(runner, request),

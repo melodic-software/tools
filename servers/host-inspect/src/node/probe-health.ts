@@ -1,17 +1,26 @@
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import os from "node:os";
 import { join } from "node:path";
 
 import { hostIdentity, type TargetConfig } from "../core/config-types.ts";
 import {
   type BatteryHealth,
+  type DiskHealth,
+  deduplicateDiskMounts,
+  type GpuHealth,
   type HostHealthResult,
+  type MountDiskSample,
   offlineHealth,
+  type PsiHealth,
   parseDiskLine,
+  parseGpuLines,
   parsePosixBattery,
   parsePosixHealth,
+  parsePsiContent,
+  parseSwapKb,
   parseWindowsHealth,
   round1,
+  type SwapHealth,
 } from "../core/health-parse.ts";
 import {
   type ExecPort,
@@ -26,6 +35,8 @@ export interface ProbeHealthOptions {
   readonly exec?: ExecPort | undefined;
 }
 
+const MONITORED_LINUX_MOUNTS = ["/", "/tmp", "/var/tmp"] as const;
+
 const LINUX_HEALTH_COMMAND = `sh -c ${shellSingleQuote(
   [
     'printf "HOSTNAME=%s\\n" "$(hostname)"',
@@ -33,8 +44,10 @@ const LINUX_HEALTH_COMMAND = `sh -c ${shellSingleQuote(
     'printf "UPTIME=%s\\n" "$(cat /proc/uptime 2>/dev/null || echo 0)"',
     'printf "LOADAVG=%s\\n" "$(cat /proc/loadavg 2>/dev/null || echo)"',
     'printf "CPUS=%s\\n" "$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 0)"',
-    `awk '/^MemTotal:/{print "MEM_TOTAL_KB="$2}/^MemAvailable:/{print "MEM_AVAIL_KB="$2}' /proc/meminfo 2>/dev/null`,
-    `df -Pk / 2>/dev/null | awk 'NR==2{print "DISK_ROOT="$2" "$3" "$4" "$5}'`,
+    `awk '/^MemTotal:/{print "MEM_TOTAL_KB="$2}/^MemAvailable:/{print "MEM_AVAIL_KB="$2}/^SwapTotal:/{print "SWAP_TOTAL_KB="$2}/^SwapFree:/{print "SWAP_FREE_KB="$2}' /proc/meminfo 2>/dev/null`,
+    `for p in cpu memory io; do if [ -r "/proc/pressure/$p" ]; then awk -v r="$p" '/^(some|full) /{a10="";a60="";for(i=2;i<=NF;i++){if($i~/^avg10=/)a10=substr($i,7);if($i~/^avg60=/)a60=substr($i,7)} if(a10!=""&&a60!="") print "PSI_"toupper(r)"_"toupper($1)"="a10" "a60}' "/proc/pressure/$p" 2>/dev/null; fi; done`,
+    `for m in / /tmp /var/tmp; do if [ -d "$m" ]; then dev=$(stat -c '%d' "$m" 2>/dev/null || echo ""); line=$(df -Pk "$m" 2>/dev/null | awk 'NR==2{print $2" "$3" "$4" "$5}'); [ -n "$line" ] && printf "DISK_MOUNT=%s|%s|%s\\n" "$m" "$dev" "$line"; fi; done`,
+    `if command -v nvidia-smi >/dev/null 2>&1; then nvidia-smi --query-gpu=name,memory.total,memory.used,utilization.gpu --format=csv,noheader,nounits 2>/dev/null | awk '{print "GPU="$0}'; fi`,
     'for b in /sys/class/power_supply/BAT*; do if [ -d "$b" ]; then printf "BATTERY_CAPACITY=%s\\n" "$(cat "$b/capacity" 2>/dev/null)"; printf "BATTERY_STATUS=%s\\n" "$(cat "$b/status" 2>/dev/null)"; break; fi; done',
     'for a in /sys/class/power_supply/AC* /sys/class/power_supply/ADP*; do if [ -f "$a/online" ]; then printf "AC_ONLINE=%s\\n" "$(cat "$a/online" 2>/dev/null)"; break; fi; done',
   ].join("; "),
@@ -60,11 +73,23 @@ $os = Get-CimInstance Win32_OperatingSystem
 $cpus = @(Get-CimInstance Win32_Processor)
 $logical = ($cpus | Measure-Object -Property NumberOfLogicalProcessors -Sum).Sum
 $load = ($cpus | Measure-Object -Property LoadPercentage -Average).Average
+$vhdxBacking = @{}
+try {
+  Get-Partition -ErrorAction SilentlyContinue | Where-Object { $_.DriveLetter } | ForEach-Object {
+    $dk = Get-Disk -Number $_.DiskNumber -ErrorAction SilentlyContinue
+    if ($null -ne $dk -and $dk.BusType -eq 'File Backed Virtual' -and $dk.Location -match '^([A-Za-z]:)') {
+      $vhdxBacking["$($_.DriveLetter):"] = $Matches[1].ToUpperInvariant()
+    }
+  }
+} catch {}
 $disks = @(Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3" | Where-Object { $_.Size -gt 0 } | ForEach-Object {
   $tot = [math]::Round($_.Size / 1GB, 2)
   $avail = [math]::Round($_.FreeSpace / 1GB, 2)
   $pct = [math]::Round((($_.Size - $_.FreeSpace) / $_.Size) * 100, 1)
-  [pscustomobject]@{ mount = $_.DeviceID; totalGb = $tot; availableGb = $avail; usedPercent = $pct }
+  $dObj = [ordered]@{ mount = $_.DeviceID; totalGb = $tot; availableGb = $avail; usedPercent = $pct }
+  $bk = $vhdxBacking[$_.DeviceID]
+  if ($null -ne $bk -and $bk -ne $_.DeviceID) { $dObj.sharedBackingDrive = $bk }
+  [pscustomobject]$dObj
 })
 $bat = Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue | Select-Object -First 1
 $batObj = $null
@@ -136,14 +161,96 @@ async function readLocalLinuxBattery(): Promise<BatteryHealth | undefined> {
   );
 }
 
-async function readLocalAvailableMb(): Promise<number> {
+async function readLocalLinuxMemAndSwap(): Promise<{
+  readonly availableMb: number;
+  readonly swap?: SwapHealth | undefined;
+}> {
   const fallback = Math.round(os.freemem() / (1024 * 1024));
   if (process.platform !== "linux") {
-    return fallback;
+    return { availableMb: fallback };
   }
   const meminfo = await readTrimmedOptional("/proc/meminfo");
-  const match = meminfo === undefined ? null : /^MemAvailable:\s+(\d+)/m.exec(meminfo);
-  return match?.[1] === undefined ? fallback : Math.round(Number(match[1]) / 1024);
+  if (meminfo === undefined) {
+    return { availableMb: fallback };
+  }
+  const availMatch = /^MemAvailable:\s+(\d+)/m.exec(meminfo);
+  const availableMb =
+    availMatch?.[1] === undefined ? fallback : Math.round(Number(availMatch[1]) / 1024);
+  const swapTotalMatch = /^SwapTotal:\s+(\d+)/m.exec(meminfo);
+  const swapFreeMatch = /^SwapFree:\s+(\d+)/m.exec(meminfo);
+  const swap = parseSwapKb(
+    swapTotalMatch?.[1] === undefined ? undefined : Number(swapTotalMatch[1]),
+    swapFreeMatch?.[1] === undefined ? undefined : Number(swapFreeMatch[1]),
+  );
+  return { availableMb, ...(swap === undefined ? {} : { swap }) };
+}
+
+async function readLocalLinuxPsi(): Promise<PsiHealth | undefined> {
+  if (process.platform !== "linux") {
+    return undefined;
+  }
+  const [cpuRaw, memRaw, ioRaw] = await Promise.all([
+    readTrimmedOptional("/proc/pressure/cpu"),
+    readTrimmedOptional("/proc/pressure/memory"),
+    readTrimmedOptional("/proc/pressure/io"),
+  ]);
+  const cpu = parsePsiContent(cpuRaw);
+  const memory = parsePsiContent(memRaw);
+  const io = parsePsiContent(ioRaw);
+  if (cpu === undefined && memory === undefined && io === undefined) {
+    return undefined;
+  }
+  return {
+    ...(cpu === undefined ? {} : { cpu }),
+    ...(memory === undefined ? {} : { memory }),
+    ...(io === undefined ? {} : { io }),
+  };
+}
+
+async function readLocalDisks(
+  exec: ExecPort,
+  timeoutMs: number,
+): Promise<readonly DiskHealth[] | undefined> {
+  const mounts = process.platform === "linux" ? MONITORED_LINUX_MOUNTS : (["/"] as const);
+  const samples = await Promise.all(
+    mounts.map(async (mount): Promise<MountDiskSample | undefined> => {
+      const [info, df] = await Promise.all([
+        stat(mount).catch(() => undefined),
+        exec.execFile("df", ["-Pk", mount], { timeoutMs: Math.min(3000, timeoutMs) }),
+      ]);
+      if (df.exitCode !== 0) {
+        return undefined;
+      }
+      const dfLine = df.stdout.split(/\r?\n/)[1]?.trim().split(/\s+/).slice(1, 5).join(" ");
+      const disk = parseDiskLine(dfLine, mount);
+      if (disk === undefined) {
+        return undefined;
+      }
+      return { mount, deviceId: info === undefined ? "" : String(info.dev), disk };
+    }),
+  );
+  const deduped = deduplicateDiskMounts(
+    samples.filter((item): item is MountDiskSample => item !== undefined),
+  );
+  return deduped.length > 0 ? deduped : undefined;
+}
+
+async function readLocalGpus(
+  exec: ExecPort,
+  timeoutMs: number,
+): Promise<readonly GpuHealth[] | undefined> {
+  if (process.platform !== "linux") {
+    return undefined;
+  }
+  const res = await exec.execFile(
+    "nvidia-smi",
+    ["--query-gpu=name,memory.total,memory.used,utilization.gpu", "--format=csv,noheader,nounits"],
+    { timeoutMs: Math.min(2000, timeoutMs) },
+  );
+  if (res.exitCode !== 0) {
+    return undefined;
+  }
+  return parseGpuLines(res.stdout.split(/\r?\n/));
 }
 
 async function probeLocalHealth(
@@ -163,16 +270,13 @@ async function probeLocalHealth(
   }
 
   const totalMb = Math.round(os.totalmem() / (1024 * 1024));
-  const [availableMb, df, battery] = await Promise.all([
-    readLocalAvailableMb(),
-    exec.execFile("df", ["-Pk", "/"], { timeoutMs: Math.min(3000, target.timeoutMs) }),
+  const [memAndSwap, psi, disks, gpus, battery] = await Promise.all([
+    readLocalLinuxMemAndSwap(),
+    readLocalLinuxPsi(),
+    readLocalDisks(exec, target.timeoutMs),
+    readLocalGpus(exec, target.timeoutMs),
     process.platform === "linux" ? readLocalLinuxBattery() : undefined,
   ]);
-  const dfLine =
-    df.exitCode === 0
-      ? df.stdout.split(/\r?\n/)[1]?.trim().split(/\s+/).slice(1, 5).join(" ")
-      : undefined;
-  const rootDisk = parseDiskLine(dfLine);
   const load = os.loadavg();
   return {
     ...hostIdentity(target),
@@ -185,10 +289,13 @@ async function probeLocalHealth(
     loadAvg: [round1(load[0] ?? 0), round1(load[1] ?? 0), round1(load[2] ?? 0)],
     memory: {
       totalMb,
-      availableMb,
-      usedPercent: totalMb > 0 ? round1(((totalMb - availableMb) / totalMb) * 100) : 0,
+      availableMb: memAndSwap.availableMb,
+      usedPercent: totalMb > 0 ? round1(((totalMb - memAndSwap.availableMb) / totalMb) * 100) : 0,
     },
-    ...(rootDisk === undefined ? {} : { disks: [rootDisk] }),
+    ...(memAndSwap.swap === undefined ? {} : { swap: memAndSwap.swap }),
+    ...(psi === undefined ? {} : { psi }),
+    ...(disks === undefined ? {} : { disks }),
+    ...(gpus === undefined ? {} : { gpus }),
     ...(battery === undefined ? {} : { battery }),
   };
 }

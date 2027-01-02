@@ -1,15 +1,18 @@
 import type {
   ClockPort,
+  EtagCachePort,
   ExecPort,
+  HeadroomSnapshotStore,
   PrStatusSummary,
+  RateLimitGatePort,
   ResourceKind,
   RunStatusSummary,
+  WritePacerPort,
 } from "@melodic-software/github-cli";
 
+import type { CloudTargetDescription } from "./admission-controller.ts";
 import type { ResolvedCloudAgentConfig, WarningPort } from "./config.ts";
-import type { BoundedRunKind } from "./dispatch-context.ts";
-import type { OverlappingWork } from "./overlapping-work.ts";
-import type { CloudTargetDescription } from "./placement-gate.ts";
+import type { FixedRunKind } from "./dispatch-context.ts";
 import type {
   CloudAgentTransport,
   ConsolePort,
@@ -36,8 +39,6 @@ export interface StartCloudRunResult {
   readonly runId?: number | undefined;
   readonly url?: string | undefined;
   readonly note?: string | undefined;
-  readonly otherActiveDraftPrRuns?: number | undefined;
-  readonly overlappingWork?: OverlappingWork | undefined;
 }
 
 export interface DispatchCloudWorkflowInput {
@@ -119,7 +120,7 @@ interface DeleteCloudRunResult {
 export interface CloudAgentService {
   listTargets(): CloudTargetsSummary;
   describeTarget(input: { readonly repository: string }): Promise<CloudTargetDescription>;
-  startBoundedRun(kind: BoundedRunKind, input: StartCloudRunInput): Promise<StartCloudRunResult>;
+  startFixedRun(kind: FixedRunKind, input: StartCloudRunInput): Promise<StartCloudRunResult>;
   dispatchWorkflow(input: DispatchCloudWorkflowInput): Promise<DispatchWorkflowResult>;
   delegateIssue(input: DelegateCloudIssueInput): Promise<DelegateCloudIssueResult>;
   getStatus(input: GetCloudStatusInput): Promise<CloudStatusResult>;
@@ -135,6 +136,10 @@ export interface CreateCloudAgentServiceOptions {
   readonly console?: ConsolePort | undefined;
   readonly exec?: ExecPort | undefined;
   readonly fetchImpl?: FetchPort | undefined;
+  readonly etagCache?: EtagCachePort | undefined;
+  readonly rateLimitGate?: RateLimitGatePort | undefined;
+  readonly writePacer?: WritePacerPort | undefined;
+  readonly headroomStore?: HeadroomSnapshotStore | undefined;
   /** Receives the raw cause of a failed read, which the caller never sees. */
   readonly log?: WarningPort | undefined;
   readonly clock?: Pick<ClockPort, "now"> | undefined;

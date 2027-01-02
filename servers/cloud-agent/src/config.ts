@@ -1,7 +1,11 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { assertRepositoryName, isRepositoryName } from "@melodic-software/github-cli";
+import {
+  assertRepositoryName,
+  DEFAULT_RATE_LIMIT_HEADROOM_FLOOR,
+  isRepositoryName,
+} from "@melodic-software/github-cli";
 import { nodeFsPort } from "@melodic-software/harness-registrar";
 import { writeStderr } from "@melodic-software/mcp-skills/sdk";
 import { z } from "zod";
@@ -26,16 +30,7 @@ export type ConsoleWriteRouting =
   (typeof CONSOLE_WRITE_ROUTING)[keyof typeof CONSOLE_WRITE_ROUTING];
 export const DEFAULT_CONSOLE_WRITE_ROUTING: ConsoleWriteRouting =
   CONSOLE_WRITE_ROUTING.directGitHub;
-export const ALLOWED_VERIFY_MODES = Object.freeze(["verify", "readonly-verify"] as const);
-export type AllowedVerifyMode = (typeof ALLOWED_VERIFY_MODES)[number];
-const DEFAULT_API_RESERVE = 500;
 const DEFAULT_PUBLIC_STARTS_ENABLED = false;
-const DEFAULT_MAX_ACTIVE_RUNS = 1;
-const MIN_MAX_ACTIVE_TOTAL = 1;
-const MAX_ACTIVE_TOTAL_LIMIT = 100;
-export const MAX_COUNTED_RUNS = 30;
-export const MAX_COMPARED_PULL_REQUESTS = 100;
-export const MAX_COMPARED_FILES = 100;
 export const DEFAULT_ALLOWED_WORKFLOWS: readonly string[] = Object.freeze([]);
 
 function isEnabledFlag(value: string | undefined): boolean {
@@ -67,23 +62,12 @@ const WorkflowFilenameSchema = z
   .string()
   .regex(VALID_WORKFLOW, "Workflow must be a .yml or .yaml filename.");
 
-const BoundedRunSchema = z.strictObject({
+const FixedRunSchema = z.strictObject({
   workflow: WorkflowFilenameSchema,
   capability: z.string().regex(VALID_CAPABILITY, "Capability must be a plain name.").optional(),
-  maxActivePerRepository: z
-    .number()
-    .int()
-    .min(1)
-    .max(MAX_COUNTED_RUNS)
-    .default(DEFAULT_MAX_ACTIVE_RUNS),
 });
 
-const ReadonlyRunSchema = BoundedRunSchema.extend({
-  verifyMode: z.enum(ALLOWED_VERIFY_MODES).optional(),
-}).strict();
-
-export type BoundedRunSettings = Readonly<z.infer<typeof BoundedRunSchema>>;
-export type ReadonlyRunSettings = Readonly<z.infer<typeof ReadonlyRunSchema>>;
+export type FixedRunSettings = Readonly<z.infer<typeof FixedRunSchema>>;
 
 export interface ResolvedCloudAgentConfig {
   readonly source: "file" | "empty";
@@ -95,11 +79,11 @@ export interface ResolvedCloudAgentConfig {
   readonly consoleProbeTimeoutMs?: number | undefined;
   readonly ghCommand: string;
   readonly defaultTimeoutMs: number;
-  readonly readonlyRun?: ReadonlyRunSettings | undefined;
-  readonly draftPrRun?: BoundedRunSettings | undefined;
-  readonly maxActiveTotal?: number | undefined;
-  readonly factsCommand?: readonly string[] | undefined;
-  readonly apiReserve: number;
+  readonly readonlyRun?: FixedRunSettings | undefined;
+  readonly verifyRun?: FixedRunSettings | undefined;
+  readonly draftPrRun?: FixedRunSettings | undefined;
+  readonly repoPolicyCommand?: readonly string[] | undefined;
+  readonly rateLimitHeadroomFloor: number;
   readonly publicStartsEnabled: boolean;
 }
 
@@ -161,10 +145,10 @@ const RawConfigSchema = z.object({
     .default(DEFAULT_CONSOLE_PROBE_TIMEOUT_MS),
   ghCommand: z.string().min(1).optional(),
   defaultTimeoutMs: z.number().int().min(1000).max(600_000).optional(),
-  readonlyRun: ReadonlyRunSchema.optional(),
-  draftPrRun: BoundedRunSchema.optional(),
-  maxActiveTotal: z.number().int().min(MIN_MAX_ACTIVE_TOTAL).max(MAX_ACTIVE_TOTAL_LIMIT).optional(),
-  factsCommand: z
+  readonlyRun: FixedRunSchema.optional(),
+  verifyRun: FixedRunSchema.optional(),
+  draftPrRun: FixedRunSchema.optional(),
+  repoPolicyCommand: z
     .array(
       z
         .string()
@@ -173,7 +157,7 @@ const RawConfigSchema = z.object({
     )
     .min(1)
     .optional(),
-  apiReserve: z.number().int().min(0).default(DEFAULT_API_RESERVE),
+  rateLimitHeadroomFloor: z.number().int().min(0).default(DEFAULT_RATE_LIMIT_HEADROOM_FLOOR),
   publicStartsEnabled: z.boolean().default(DEFAULT_PUBLIC_STARTS_ENABLED),
 });
 
@@ -249,12 +233,10 @@ export function parseCloudAgentConfig(
     ghCommand,
     defaultTimeoutMs: parsed.data.defaultTimeoutMs ?? DEFAULT_TIMEOUT_MS,
     readonlyRun: parsed.data.readonlyRun,
+    verifyRun: parsed.data.verifyRun,
     draftPrRun: parsed.data.draftPrRun,
-    ...(parsed.data.maxActiveTotal === undefined
-      ? {}
-      : { maxActiveTotal: parsed.data.maxActiveTotal }),
-    factsCommand: parsed.data.factsCommand,
-    apiReserve: parsed.data.apiReserve,
+    repoPolicyCommand: parsed.data.repoPolicyCommand,
+    rateLimitHeadroomFloor: parsed.data.rateLimitHeadroomFloor,
     publicStartsEnabled: parsed.data.publicStartsEnabled,
   };
 }
@@ -287,7 +269,7 @@ export function assertRepositoryAllowed(
       config.configPath ?? "~/.config/cloud-agent/config.json (or $CLOUD_AGENT_CONFIG)";
     const hint =
       config.repositories.length === 0
-        ? `No allowlisted repositories loaded. Create ${location}, set ${CONFIG_ENV_VAR}, and run "cloud-agent targets" to verify.`
+        ? `No allowlisted repositories loaded. Create ${location}, set ${CONFIG_ENV_VAR}, and run "cloud-agent list-targets" to verify.`
         : `Add "${name}" to "repositories" in ${location} or choose one of: ${config.repositories.join(", ")}.`;
     throw new CloudAgentError(
       "ALLOWLIST_DENIED",
@@ -301,8 +283,8 @@ export function assertRepositoryAllowed(
 export function assertWorkflowAllowed(config: ResolvedCloudAgentConfig, workflow: string): string {
   const allowedHint =
     config.allowedWorkflows.length === 0
-      ? 'No allowedWorkflows configured (fail-closed default). Add workflow filenames to "allowedWorkflows" in your cloud-agent config and run "cloud-agent targets" to verify.'
-      : `Allowed workflows: ${config.allowedWorkflows.join(", ")}. Run "cloud-agent targets" to inspect config.`;
+      ? 'No allowedWorkflows configured (fail-closed default). Add workflow filenames to "allowedWorkflows" in your cloud-agent config and run "cloud-agent list-targets" to verify.'
+      : `Allowed workflows: ${config.allowedWorkflows.join(", ")}. Run "cloud-agent list-targets" to inspect config.`;
   const trimmed = workflow.trim();
   if (!VALID_WORKFLOW.test(trimmed) || trimmed.includes("..")) {
     throw new CloudAgentError(
@@ -369,7 +351,7 @@ export async function loadCloudAgentConfig(
       consoleProbeTimeoutMs: DEFAULT_CONSOLE_PROBE_TIMEOUT_MS,
       ghCommand: DEFAULT_GH_COMMAND,
       defaultTimeoutMs: DEFAULT_TIMEOUT_MS,
-      apiReserve: DEFAULT_API_RESERVE,
+      rateLimitHeadroomFloor: DEFAULT_RATE_LIMIT_HEADROOM_FLOOR,
       publicStartsEnabled: DEFAULT_PUBLIC_STARTS_ENABLED,
     };
   }

@@ -1,14 +1,17 @@
-export type GitHubCliErrorCode = "USAGE" | "PRECONDITION_FAILED" | "UPSTREAM_FAILED" | "ABORTED";
+export type GitHubCliErrorCode =
+  "USAGE" | "PRECONDITION_FAILED" | "UPSTREAM_FAILED" | "ABORTED" | "CapacityRefused";
 
 export interface DiagnosticPayload {
   readonly code: string;
   readonly error: string;
   readonly hint?: string | undefined;
+  readonly retryAt?: string | undefined;
 }
 
 export interface DiagnosticErrorOptions {
   readonly cause?: unknown;
   readonly noEffect?: boolean | undefined;
+  readonly retryAt?: string | undefined;
 }
 
 export class DiagnosticError<Code extends string = GitHubCliErrorCode> extends Error {
@@ -16,6 +19,7 @@ export class DiagnosticError<Code extends string = GitHubCliErrorCode> extends E
   readonly hint?: string | undefined;
   /** True only if the failed request certainly changed nothing: it was refused or never sent. */
   readonly noEffect?: boolean | undefined;
+  readonly retryAt?: string | undefined;
 
   constructor(code: Code, message: string, hint?: string, options?: DiagnosticErrorOptions) {
     super(message, options?.cause === undefined ? undefined : { cause: options.cause });
@@ -23,6 +27,7 @@ export class DiagnosticError<Code extends string = GitHubCliErrorCode> extends E
     this.code = code;
     this.hint = hint;
     this.noEffect = options?.noEffect;
+    this.retryAt = options?.retryAt;
   }
 
   toDiagnostic(): DiagnosticPayload {
@@ -30,6 +35,7 @@ export class DiagnosticError<Code extends string = GitHubCliErrorCode> extends E
       code: this.code,
       error: this.message,
       ...(this.hint === undefined ? {} : { hint: this.hint }),
+      ...(this.retryAt === undefined ? {} : { retryAt: this.retryAt }),
     };
   }
 }

@@ -4,6 +4,7 @@ import { constants } from "node:http2";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
+export const ETAG_CACHE_SCHEMA_VERSION = 1;
 export const DEFAULT_ETAG_CACHE_MAX_ENTRIES = 512;
 export const DEFAULT_ETAG_CACHE_MAX_ENTRY_BYTES = 2 * 1024 * 1024;
 const CACHE_ENTRY_FILE_PATTERN = /^[0-9a-f]{64}\.json$/;
@@ -51,13 +52,23 @@ export type ConditionalResolution =
       readonly cacheEntry?: EtagCacheEntry | undefined;
     });
 
+export function normalizeApiPath(rawPath: string): string {
+  const trimmed = rawPath.trim();
+  return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+}
+
+export function buildSharedEtagKey(rawPath: string, host?: string | undefined): string {
+  const resolvedHost = (host ?? process.env.GH_HOST)?.trim() || "github.com";
+  return `${resolvedHost}\n${normalizeApiPath(rawPath)}`;
+}
+
 export function etagCacheFileName(key: string): string {
   return `${createHash("sha256").update(key).digest("hex")}.json`;
 }
 
 export function resolveDefaultCachePath(...segments: readonly string[]): string {
   const xdg = process.env.XDG_CACHE_HOME?.trim();
-  return join(xdg || join(homedir(), ".cache"), "melodic-software", "github-cli", ...segments);
+  return join(xdg || join(homedir(), ".cache"), "melodic-software", "github-api", ...segments);
 }
 
 export async function writeAtomicFile0600(filePath: string, content: string): Promise<void> {
@@ -150,7 +161,10 @@ export function parseJsonRecord(raw: string): Record<string, unknown> | undefine
 function parseEntry(raw: string): EtagCacheEntry | undefined {
   const obj = parseJsonRecord(raw);
   const etag = typeof obj?.etag === "string" ? sanitizeEtag(obj.etag) : undefined;
+  const schemaOk =
+    obj?.schemaVersion === undefined || obj.schemaVersion === ETAG_CACHE_SCHEMA_VERSION;
   const valid =
+    schemaOk &&
     etag !== undefined &&
     typeof obj?.body === "string" &&
     typeof obj.storedAtMs === "number" &&
@@ -233,7 +247,12 @@ export function createDiskEtagCache(options: DiskEtagCacheOptions = {}): EtagCac
       }
       const fileName = etagCacheFileName(key);
       const filePath = join(cacheDir, fileName);
-      const serialized = JSON.stringify({ etag, body: entry.body, storedAtMs: entry.storedAtMs });
+      const serialized = JSON.stringify({
+        schemaVersion: ETAG_CACHE_SCHEMA_VERSION,
+        etag,
+        body: entry.body,
+        storedAtMs: entry.storedAtMs,
+      });
       if (Buffer.byteLength(serialized, "utf8") > maxEntryBytes) {
         await rm(filePath, { force: true }).catch(() => undefined);
         return;

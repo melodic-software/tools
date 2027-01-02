@@ -1,17 +1,27 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { describe, it } from "node:test";
 
-import { createFileCooldownLatch } from "./cooldown-latch.ts";
 import {
   buildConditionalHeaders,
+  buildSharedEtagKey,
   createDiskEtagCache,
+  ETAG_CACHE_SCHEMA_VERSION,
   etagCacheFileName,
   resolveConditionalResponse,
 } from "./etag-cache.ts";
 import { classifyEventListenFallback } from "./event-fallback.ts";
+import { BACKOFF_WINDOW_SCHEMA_VERSION, createFileRateLimitGate } from "./rate-limit-gate.ts";
+import {
+  createFileHeadroomStore,
+  HEADROOM_SNAPSHOT_SCHEMA_VERSION,
+  isRateLimitReadingFresh,
+  parseRateLimitReadingFromHeaders,
+} from "./rate-limit-headroom.ts";
+import { createFileWritePacer, WRITE_PACER_SCHEMA_VERSION } from "./write-pacer.ts";
 
 interface Rng {
   next(): number;
@@ -121,7 +131,7 @@ const ETAG_ALPHABET = 'abcdef0123456789"W/-_';
 const BODY_ALPHABET = 'abcXYZ019{}[]:," \n\t\u2603';
 
 describe("ETag cache properties", () => {
-  it("round-trips arbitrary keys, ETags, and payloads while confining filenames inside cacheDir", async () => {
+  it("round-trips arbitrary keys, ETags, and payloads with schemaVersion 1 inside cacheDir", async () => {
     const dir = await mkdtemp(join(tmpdir(), "github-cli-etag-pbt-"));
     try {
       const cache = createDiskEtagCache({ cacheDir: dir, maxEntries: 128, maxEntryBytes: 16_384 });
@@ -132,7 +142,7 @@ describe("ETag cache properties", () => {
           key: rng.pick([
             "../../etc/passwd",
             `..\\..\\secret\\${rng.string(16, KEY_ALPHABET)}`,
-            `/repos/acme/${rng.string(32, KEY_ALPHABET)}`,
+            buildSharedEtagKey(`/repos/acme/${rng.string(32, KEY_ALPHABET)}`, "github.com"),
           ]),
           etag: `${rng.pick(['W/"', '"'])}${rng.string(20, ETAG_ALPHABET)}x"`,
           body: rng.string(200, BODY_ALPHABET),
@@ -154,6 +164,9 @@ describe("ETag cache properties", () => {
             body: sample.body,
             storedAtMs: sample.storedAtMs,
           });
+          const rawOnDisk = JSON.parse(await readFile(resolved, "utf8")) as Record<string, unknown>;
+          assert.equal(rawOnDisk.schemaVersion, ETAG_CACHE_SCHEMA_VERSION);
+
           const loaded = await cache.get(sample.key);
           assert.deepEqual(loaded, {
             etag: sample.etag,
@@ -191,7 +204,7 @@ describe("ETag cache properties", () => {
   it("skips oversized entries safely, enforces maxEntries, and recovers from corrupt files", async () => {
     const dir = await mkdtemp(join(tmpdir(), "github-cli-etag-bounds-"));
     try {
-      const cache = createDiskEtagCache({ cacheDir: dir, maxEntries: 5, maxEntryBytes: 120 });
+      const cache = createDiskEtagCache({ cacheDir: dir, maxEntries: 5, maxEntryBytes: 140 });
       await forAll(
         0x55aa1234,
         35,
@@ -200,11 +213,14 @@ describe("ETag cache properties", () => {
         async (sample) => {
           const body = "x".repeat(sample.bodyLen);
           const entry = { etag: '"v1"', body, storedAtMs: 1_000 };
-          const serializedBytes = Buffer.byteLength(JSON.stringify(entry), "utf8");
+          const serializedBytes = Buffer.byteLength(
+            JSON.stringify({ schemaVersion: ETAG_CACHE_SCHEMA_VERSION, ...entry }),
+            "utf8",
+          );
           await cache.set(sample.key, entry);
 
           const loaded = await cache.get(sample.key);
-          if (serializedBytes > 120) {
+          if (serializedBytes > 140) {
             assert.equal(loaded, undefined);
           } else {
             assert.deepEqual(loaded, entry);
@@ -218,13 +234,13 @@ describe("ETag cache properties", () => {
       await writeFile(join(dir, etagCacheFileName(corruptKey)), "{not valid json", "utf8");
       assert.equal(await cache.get(corruptKey), undefined);
 
-      const unrelatedFile = join(dir, "cooldown-latch.json");
+      const unrelatedFile = join(dir, "backoff-window.json");
       await writeFile(unrelatedFile, '{"keep":true}', "utf8");
       for (let i = 0; i < 8; i += 1) {
         await cache.set(`evict-${i}`, { etag: `"e-${i}"`, body: "ok", storedAtMs: 1_000 + i });
       }
       const remaining = await readdir(dir);
-      assert.ok(remaining.includes("cooldown-latch.json"), "unrelated .json must survive eviction");
+      assert.ok(remaining.includes("backoff-window.json"), "unrelated .json must survive eviction");
       const hashedEntries = remaining.filter((name) => /^[0-9a-f]{64}\.json$/.test(name));
       assert.ok(
         hashedEntries.length <= 5,
@@ -236,25 +252,27 @@ describe("ETag cache properties", () => {
   });
 });
 
-describe("cooldown latch properties", () => {
-  it("preserves monotonicity, clamps far-future timestamps to maxCooldownMs, and expires at untilMs", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "github-cli-latch-pbt-"));
+describe("rate-limit gate (BackoffWindow) properties", () => {
+  it("preserves monotonicity, scope matching, clamping, and expires at untilMs", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "github-cli-gate-pbt-"));
     try {
-      const maxCooldownMs = 300_000;
-      const filePath = join(dir, "latch.json");
-      const latch = createFileCooldownLatch({ filePath, maxCooldownMs });
+      const maxBackoffMs = 300_000;
+      const filePath = join(dir, "backoff-window.json");
+      const gate = createFileRateLimitGate({ filePath, maxBackoffMs });
 
       await forAll(
         0x9e3779b9,
         60,
         (rng) => ({
           nowMs: rng.int(1_000_000, 10_000_000),
+          firstScope: rng.pick(["rest", "graphql", "all"] as const),
+          secondScope: rng.pick(["rest", "graphql", "all"] as const),
           firstDeltaMs: rng.pick([
             rng.int(-5_000, 600_000),
-            maxCooldownMs * 100,
+            maxBackoffMs * 100,
             Number.MAX_SAFE_INTEGER - 20_000_000,
           ]),
-          secondDeltaMs: rng.pick([rng.int(-5_000, 600_000), maxCooldownMs * 50]),
+          secondDeltaMs: rng.pick([rng.int(-5_000, 600_000), maxBackoffMs * 50]),
           extraPastMs: rng.int(0, 50_000),
         }),
         (s) => [
@@ -262,65 +280,252 @@ describe("cooldown latch properties", () => {
           ...shrinkNumber(s.secondDeltaMs).map((secondDeltaMs) => ({ ...s, secondDeltaMs })),
         ],
         async (sample) => {
-          await latch.clear();
+          await gate.clear();
           const firstTarget = sample.nowMs + sample.firstDeltaMs;
           const secondTarget = sample.nowMs + sample.secondDeltaMs;
 
-          const first = await latch.recordLimit(firstTarget, "first", sample.nowMs);
+          const first = await gate.recordBackoff(
+            { scope: sample.firstScope, untilMs: firstTarget, reason: "first" },
+            sample.nowMs,
+          );
           if (sample.firstDeltaMs <= 0) {
             assert.equal(first, undefined);
           } else {
             assert.ok(first !== undefined);
-            assert.equal(first.untilMs, Math.min(firstTarget, sample.nowMs + maxCooldownMs));
-            assert.ok(first.untilMs <= sample.nowMs + maxCooldownMs);
+            assert.equal(first.schemaVersion, BACKOFF_WINDOW_SCHEMA_VERSION);
+            assert.equal(first.scope, sample.firstScope);
+            assert.equal(first.untilMs, Math.min(firstTarget, sample.nowMs + maxBackoffMs));
+            assert.ok(first.untilMs <= sample.nowMs + maxBackoffMs);
           }
 
-          const second = await latch.recordLimit(secondTarget, "second", sample.nowMs);
+          const second = await gate.recordBackoff(
+            { scope: sample.secondScope, untilMs: secondTarget, reason: "second" },
+            sample.nowMs,
+          );
           const expectedUntil = Math.max(
-            sample.firstDeltaMs > 0 ? Math.min(firstTarget, sample.nowMs + maxCooldownMs) : 0,
-            sample.secondDeltaMs > 0 ? Math.min(secondTarget, sample.nowMs + maxCooldownMs) : 0,
+            sample.firstDeltaMs > 0 ? Math.min(firstTarget, sample.nowMs + maxBackoffMs) : 0,
+            sample.secondDeltaMs > 0 ? Math.min(secondTarget, sample.nowMs + maxBackoffMs) : 0,
           );
           if (expectedUntil === 0) {
             assert.equal(second, undefined);
-            assert.equal(await latch.readActive(sample.nowMs), undefined);
+            assert.equal(await gate.readActive("all", sample.nowMs), undefined);
           } else {
             assert.ok(second !== undefined);
             assert.equal(second.untilMs, expectedUntil);
-            assert.ok(second.untilMs <= sample.nowMs + maxCooldownMs);
+            assert.ok(second.untilMs <= sample.nowMs + maxBackoffMs);
             if (first !== undefined) {
               assert.ok(second.untilMs >= first.untilMs);
             }
-            const activeBefore = await latch.readActive(expectedUntil - 1);
+            const activeBefore = await gate.readActive("all", expectedUntil - 1);
             assert.ok(activeBefore !== undefined);
             assert.equal(activeBefore.untilMs, expectedUntil);
-            assert.equal(await latch.readActive(expectedUntil), undefined);
-            assert.equal(await latch.readActive(expectedUntil + sample.extraPastMs), undefined);
+            assert.equal(await gate.readActive("all", expectedUntil), undefined);
+            assert.equal(
+              await gate.readActive("all", expectedUntil + sample.extraPastMs),
+              undefined,
+            );
           }
         },
       );
 
-      await writeFile(filePath, "corrupted-json{{{", "utf8");
-      assert.equal(await latch.readActive(5_000_000), undefined);
-
-      await writeFile(
-        filePath,
-        JSON.stringify({ untilMs: 9_999_999_999_999, reason: "poison", recordedAtMs: 5_000_000 }),
-        "utf8",
+      await gate.clear();
+      await gate.recordBackoff(
+        { scope: "rest", untilMs: 5_060_000, reason: "HTTP 429 Retry-After" },
+        5_000_000,
       );
-      const bounded = await latch.readActive(5_100_000);
-      assert.equal(bounded?.untilMs, 5_000_000 + maxCooldownMs);
-      assert.equal(await latch.readActive(5_000_000 + maxCooldownMs), undefined);
+      assert.ok((await gate.readActive("rest", 5_010_000)) !== undefined);
+      assert.equal(await gate.readActive("graphql", 5_010_000), undefined);
+      assert.ok((await gate.readActive("all", 5_010_000)) !== undefined);
+
+      await writeFile(filePath, "corrupted-json{{{", "utf8");
+      assert.equal(await gate.readActive("all", 5_000_000), undefined);
 
       await writeFile(
         filePath,
         JSON.stringify({
-          untilMs: 5_000_000 + maxCooldownMs * 10,
-          reason: "future-clock",
-          recordedAtMs: 5_000_000 + maxCooldownMs * 5,
+          schemaVersion: 1,
+          scope: "all",
+          untilMs: 9_999_999_999_999,
+          reason: "poison",
+          recordedAtMs: 5_000_000,
         }),
         "utf8",
       );
-      assert.equal(await latch.readActive(5_000_000), undefined);
+      const bounded = await gate.readActive("all", 5_100_000);
+      assert.equal(bounded?.untilMs, 5_000_000 + maxBackoffMs);
+      assert.equal(await gate.readActive("all", 5_000_000 + maxBackoffMs), undefined);
+
+      await writeFile(
+        filePath,
+        JSON.stringify({
+          schemaVersion: 1,
+          scope: "rest",
+          untilMs: 5_000_000 + maxBackoffMs * 10,
+          reason: "future-clock",
+          recordedAtMs: 5_000_000 + maxBackoffMs * 5,
+        }),
+        "utf8",
+      );
+      assert.equal(await gate.readActive("all", 5_000_000), undefined);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("headroom snapshot store", () => {
+  it("persists rest and graphql snapshots independently and ignores non-core buckets", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "github-cli-headroom-"));
+    try {
+      const filePath = join(dir, "headroom-snapshot.json");
+      const store = createFileHeadroomStore({ filePath });
+      const nowMs = Date.parse("2027-01-02T12:00:00.000Z");
+      const resetSec = Math.floor(Date.parse("2027-01-02T13:00:00.000Z") / 1000);
+
+      const restParsed = parseRateLimitReadingFromHeaders(
+        new Map([
+          ["x-ratelimit-remaining", "4200"],
+          ["x-ratelimit-reset", String(resetSec)],
+          ["x-ratelimit-resource", "core"],
+        ]),
+        nowMs,
+      );
+      assert.ok(restParsed !== undefined);
+      assert.equal(restParsed.resource, "rest");
+      await store.record(restParsed.resource, restParsed.reading);
+
+      const searchParsed = parseRateLimitReadingFromHeaders(
+        new Map([
+          ["x-ratelimit-remaining", "10"],
+          ["x-ratelimit-reset", String(resetSec)],
+          ["x-ratelimit-resource", "search"],
+        ]),
+        nowMs,
+      );
+      assert.equal(searchParsed, undefined);
+
+      const gqlParsed = parseRateLimitReadingFromHeaders(
+        new Map([
+          ["x-ratelimit-remaining", "4900"],
+          ["x-ratelimit-reset", String(resetSec)],
+          ["x-ratelimit-resource", "graphql"],
+        ]),
+        nowMs + 1_000,
+      );
+      assert.ok(gqlParsed !== undefined);
+      await store.record(gqlParsed.resource, gqlParsed.reading);
+
+      const loaded = await store.read();
+      assert.deepEqual(loaded, {
+        schemaVersion: HEADROOM_SNAPSHOT_SCHEMA_VERSION,
+        rest: { remaining: 4200, resetsAt: "2027-01-02T13:00:00.000Z", capturedAtMs: nowMs },
+        graphql: {
+          remaining: 4900,
+          resetsAt: "2027-01-02T13:00:00.000Z",
+          capturedAtMs: nowMs + 1_000,
+        },
+      });
+      assert.equal(isRateLimitReadingFresh(loaded?.rest, nowMs + 30_000, 60_000), true);
+      assert.equal(isRateLimitReadingFresh(loaded?.rest, nowMs + 61_000, 60_000), false);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("write pacer", () => {
+  it("spaces consecutive writes by minIntervalMs and recovers stale lock directories", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "github-cli-pacer-unit-"));
+    try {
+      const statePath = join(dir, "write-pacer.json");
+      const lockPath = join(dir, "write-pacer.lock");
+      let nowMs = 10_000;
+      const sleeps: number[] = [];
+      const pacer = createFileWritePacer({
+        statePath,
+        lockPath,
+        minIntervalMs: 1_000,
+        staleLockMs: 500,
+        clock: {
+          now: () => nowMs,
+          async sleep(ms) {
+            sleeps.push(ms);
+            nowMs += ms;
+          },
+        },
+      });
+
+      await pacer.pace();
+      assert.deepEqual(sleeps, []);
+      const firstState = JSON.parse(await readFile(statePath, "utf8")) as {
+        schemaVersion: number;
+        lastWriteMs: number;
+      };
+      assert.equal(firstState.schemaVersion, WRITE_PACER_SCHEMA_VERSION);
+      assert.equal(firstState.lastWriteMs, 10_000);
+
+      nowMs += 250;
+      await pacer.pace();
+      assert.deepEqual(sleeps, [750]);
+
+      await writeFile(join(dir, "marker"), "x");
+      const { mkdir } = await import("node:fs/promises");
+      await mkdir(lockPath, { mode: 0o700 });
+      const past = new Date(Date.now() - 5_000);
+      await utimes(lockPath, past, past);
+      nowMs += 1_500;
+      await pacer.pace();
+      assert.deepEqual(sleeps, [750]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("serializes two concurrent child processes >= 1000ms apart", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "github-cli-pacer-mp-"));
+    try {
+      const pacerModule = new URL("./write-pacer.ts", import.meta.url).href;
+      const script = `
+        import { createFileWritePacer } from ${JSON.stringify(pacerModule)};
+        const pacer = createFileWritePacer({
+          statePath: process.env.STATE_PATH,
+          lockPath: process.env.LOCK_PATH,
+          minIntervalMs: 1000,
+        });
+        await pacer.pace();
+        process.stdout.write(String(Date.now()));
+      `;
+      const runChild = (): Promise<number> =>
+        new Promise((resolveChild, rejectChild) => {
+          const child = spawn(process.execPath, ["--input-type=module", "-e", script], {
+            env: {
+              ...process.env,
+              STATE_PATH: join(dir, "write-pacer.json"),
+              LOCK_PATH: join(dir, "write-pacer.lock"),
+            },
+            stdio: ["ignore", "pipe", "pipe"],
+          });
+          let out = "";
+          let err = "";
+          child.stdout.on("data", (chunk: Buffer) => {
+            out += chunk.toString("utf8");
+          });
+          child.stderr.on("data", (chunk: Buffer) => {
+            err += chunk.toString("utf8");
+          });
+          child.on("error", rejectChild);
+          child.on("exit", (code) => {
+            if (code !== 0) {
+              rejectChild(new Error(`child exited ${code}: ${err}`));
+              return;
+            }
+            resolveChild(Number(out.trim()));
+          });
+        });
+
+      const [t1, t2] = await Promise.all([runChild(), runChild()]);
+      const deltaMs = Math.abs(t2 - t1);
+      assert.ok(deltaMs >= 950, `expected concurrent writes >= 950ms apart, got ${deltaMs}ms`);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

@@ -1,15 +1,16 @@
 import { execFile as nodeExecFile } from "node:child_process";
 
 import {
-  assertCooldownInactive,
-  buildAuthScopeDigest,
+  assertBackoffInactive,
   prepareConditionalRequest,
   settleGuardedResponse,
 } from "./conditional-request.ts";
-import type { CooldownLatchPort } from "./cooldown-latch.ts";
 import { DiagnosticError, formatGhFailure } from "./errors.ts";
 import type { EtagCachePort } from "./etag-cache.ts";
 import type { ExecPort, GhRunner } from "./ports.ts";
+import type { RateLimitGatePort } from "./rate-limit-gate.ts";
+import type { HeadroomSnapshotStore } from "./rate-limit-headroom.ts";
+import type { WritePacerPort } from "./write-pacer.ts";
 
 const MAX_EXEC_BUFFER_BYTES = 16 * 1024 * 1024;
 const GH_AUTH_REQUIRED_EXIT_CODE = 4;
@@ -134,7 +135,9 @@ export interface GhRunnerOptions {
   readonly ghCommand?: string | undefined;
   readonly defaultTimeoutMs?: number | undefined;
   readonly etagCache?: EtagCachePort | undefined;
-  readonly cooldownLatch?: CooldownLatchPort | undefined;
+  readonly rateLimitGate?: RateLimitGatePort | undefined;
+  readonly writePacer?: WritePacerPort | undefined;
+  readonly headroomStore?: HeadroomSnapshotStore | undefined;
   readonly authScope?: string | undefined;
   readonly now?: (() => number) | undefined;
 }
@@ -143,7 +146,7 @@ export function createGhRunner(options: GhRunnerOptions = {}): GhRunner {
   const exec = options.exec ?? nodeExecPort;
   const gh = options.ghCommand ?? "gh";
   const timeoutMs = options.defaultTimeoutMs ?? 30_000;
-  const { etagCache, cooldownLatch, authScope } = options;
+  const { etagCache, rateLimitGate, writePacer, headroomStore, authScope } = options;
   const now = options.now ?? Date.now;
 
   return {
@@ -151,14 +154,21 @@ export function createGhRunner(options: GhRunnerOptions = {}): GhRunner {
     gh,
     timeoutMs,
     ...(etagCache === undefined ? {} : { etagCache }),
-    ...(cooldownLatch === undefined ? {} : { cooldownLatch }),
+    ...(rateLimitGate === undefined ? {} : { rateLimitGate }),
+    ...(writePacer === undefined ? {} : { writePacer }),
+    ...(headroomStore === undefined ? {} : { headroomStore }),
     async runGh(args, opts) {
       if (opts?.signal?.aborted) {
         throw new DiagnosticError("ABORTED", `gh ${args[0] ?? ""} cancelled by caller signal.`);
       }
-      await assertCooldownInactive(cooldownLatch, now());
-      const scopeDigest = buildAuthScopeDigest(gh, authScope);
-      const prepared = await prepareConditionalRequest(args, etagCache, scopeDigest);
+      const prepared = await prepareConditionalRequest(args, etagCache, {
+        ghCommand: gh,
+        authScope,
+      });
+      await assertBackoffInactive(rateLimitGate, prepared.scope, now());
+      if (prepared.isMutating && writePacer !== undefined) {
+        await writePacer.pace({ signal: opts?.signal });
+      }
       const res = await exec.execFile(gh, prepared.execArgs, {
         timeoutMs: opts?.timeoutMs ?? timeoutMs,
         signal: opts?.signal,
@@ -173,7 +183,8 @@ export function createGhRunner(options: GhRunnerOptions = {}): GhRunner {
         exitCode: res.exitCode,
         nowMs: now(),
         etagCache,
-        cooldownLatch,
+        rateLimitGate,
+        headroomStore,
       });
       if (settled !== undefined) {
         return settled;

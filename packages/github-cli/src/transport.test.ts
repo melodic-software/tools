@@ -1,15 +1,22 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 
-import { createFileCooldownLatch } from "./cooldown-latch.ts";
 import { DiagnosticError } from "./errors.ts";
-import { createDiskEtagCache } from "./etag-cache.ts";
-import { readResource } from "./http-response.ts";
+import {
+  buildSharedEtagKey,
+  createDiskEtagCache,
+  etagCacheFileName,
+  resolveDefaultCachePath,
+} from "./etag-cache.ts";
+import { parsePollIntervalMs, readResource } from "./http-response.ts";
 import type { ExecPort } from "./ports.ts";
+import { createFileRateLimitGate } from "./rate-limit-gate.ts";
+import { createFileHeadroomStore } from "./rate-limit-headroom.ts";
 import { createGhRunner } from "./transport.ts";
+import { createFileWritePacer } from "./write-pacer.ts";
 
 type ExecResult = Awaited<ReturnType<ExecPort["execFile"]>>;
 
@@ -27,8 +34,13 @@ function httpResponse(
   };
 }
 
-describe("createGhRunner ETag-304 cache and cooldown latch integration", () => {
-  it("preserves exact passthrough args when etagCache and cooldownLatch are omitted", async () => {
+describe("createGhRunner shared ETag-304 cache, rate-limit gate, write pacer, and passive headroom", () => {
+  it("resolves default cache root under melodic-software/github-api", () => {
+    const p = resolveDefaultCachePath("backoff-window.json");
+    assert.match(p.replaceAll("\\", "/"), /melodic-software\/github-api\/backoff-window\.json$/);
+  });
+
+  it("preserves exact passthrough args when guards are omitted", async () => {
     const calls: string[][] = [];
     const runner = createGhRunner({
       exec: {
@@ -77,6 +89,31 @@ describe("createGhRunner ETag-304 cache and cooldown latch integration", () => {
     await assert.rejects(() => runner.runGh(["api", "-f", "x=1"]), {
       message: "gh api failed: no answer within 50 ms",
     });
+  });
+
+  it("stores shared ETag cache files under sha256((GH_HOST || github.com) + \\n + normalizedPath)", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "github-cli-shared-etag-"));
+    try {
+      const etagCache = createDiskEtagCache({ cacheDir: dir });
+      const runner = createGhRunner({
+        etagCache,
+        now: () => 123_456,
+        exec: {
+          execFile: async () => httpResponse(200, { ETag: '"shared-1"' }, '{"name":"demo-app"}'),
+        },
+      });
+      assert.equal(await runner.runGh(["api", "repos/acme/demo-app"]), '{"name":"demo-app"}');
+      const expectedFile = join(dir, etagCacheFileName(buildSharedEtagKey("/repos/acme/demo-app")));
+      const raw = JSON.parse(await readFile(expectedFile, "utf8")) as Record<string, unknown>;
+      assert.deepEqual(raw, {
+        schemaVersion: 1,
+        etag: '"shared-1"',
+        body: '{"name":"demo-app"}',
+        storedAtMs: 123_456,
+      });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it("sends If-None-Match before positional args, serves cached payload on 304, and refreshes on 200", async () => {
@@ -257,19 +294,19 @@ describe("createGhRunner ETag-304 cache and cooldown latch integration", () => {
     }
   });
 
-  it("activates cross-runner cooldown latch, honors AbortSignal first, and resumes after expiry", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "github-cli-transport-latch-"));
+  it("activates cross-runner BackoffWindow with CapacityRefused + retryAt and resumes after expiry", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "github-cli-transport-gate-"));
     try {
-      const latchPath = join(dir, "cooldown.json");
-      const latchA = createFileCooldownLatch({ filePath: latchPath });
-      const latchB = createFileCooldownLatch({ filePath: latchPath });
+      const gatePath = join(dir, "backoff-window.json");
+      const gateA = createFileRateLimitGate({ filePath: gatePath });
+      const gateB = createFileRateLimitGate({ filePath: gatePath });
       const etagCache = createDiskEtagCache({ cacheDir: join(dir, "etags") });
       let nowMs = 1_000_000;
       let execCount = 0;
 
       const runnerA = createGhRunner({
         etagCache,
-        cooldownLatch: latchA,
+        rateLimitGate: gateA,
         now: () => nowMs,
         exec: {
           async execFile() {
@@ -288,7 +325,7 @@ describe("createGhRunner ETag-304 cache and cooldown latch integration", () => {
       let runnerBExecCount = 0;
       const runnerB = createGhRunner({
         etagCache,
-        cooldownLatch: latchB,
+        rateLimitGate: gateB,
         now: () => nowMs,
         exec: {
           async execFile() {
@@ -307,9 +344,9 @@ describe("createGhRunner ETag-304 cache and cooldown latch integration", () => {
         () => runnerB.runGh(["api", "/repos/acme/demo-app"]),
         (err: unknown) =>
           err instanceof DiagnosticError &&
-          err.code === "UPSTREAM_FAILED" &&
+          err.code === "CapacityRefused" &&
           err.noEffect === true &&
-          /cooldown active/i.test(err.message),
+          err.retryAt === new Date(1_090_000).toISOString(),
       );
       assert.equal(runnerBExecCount, 0);
 
@@ -322,13 +359,109 @@ describe("createGhRunner ETag-304 cache and cooldown latch integration", () => {
     }
   });
 
-  it("handles HTTP-date Retry-After, clamping, untimed recording, and AbortSignal in readResource", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "github-cli-read-resource-latch-"));
+  it("paces mutating calls via WritePacer and skips pacing for GET / GraphQL read queries", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "github-cli-transport-pacer-"));
     try {
-      const maxCooldownMs = 300_000;
-      const latch = createFileCooldownLatch({
-        filePath: join(dir, "cooldown.json"),
-        maxCooldownMs,
+      let nowMs = 50_000;
+      const sleeps: number[] = [];
+      const writePacer = createFileWritePacer({
+        statePath: join(dir, "write-pacer.json"),
+        lockPath: join(dir, "write-pacer.lock"),
+        minIntervalMs: 1_000,
+        clock: {
+          now: () => nowMs,
+          async sleep(ms) {
+            sleeps.push(ms);
+            nowMs += ms;
+          },
+        },
+      });
+      const runner = createGhRunner({
+        writePacer,
+        now: () => nowMs,
+        exec: {
+          async execFile() {
+            return { stdout: '{"ok":true}', stderr: "", exitCode: 0 };
+          },
+        },
+      });
+
+      await runner.runGh(["api", "/repos/acme/demo-app"]);
+      await runner.runGh(["api", "graphql", "-f", "query={viewer{login}}"]);
+      assert.deepEqual(sleeps, []);
+
+      await runner.runGh(["api", "-X", "POST", "/repos/acme/demo-app/issues", "-f", "title=hi"]);
+      nowMs += 200;
+      await runner.runGh([
+        "api",
+        "graphql",
+        "-f",
+        "query=mutation{addSubIssue(input:{}){subIssue{number}}}",
+      ]);
+      assert.deepEqual(sleeps, [800]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("passively records RateLimitSnapshot from response headers on REST and GraphQL calls", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "github-cli-transport-headroom-"));
+    try {
+      const headroomStore = createFileHeadroomStore({
+        filePath: join(dir, "headroom-snapshot.json"),
+      });
+      const etagCache = createDiskEtagCache({ cacheDir: join(dir, "etags") });
+      const nowMs = Date.parse("2027-01-02T12:00:00.000Z");
+      const resetSec = Math.floor(Date.parse("2027-01-02T13:00:00.000Z") / 1000);
+      const runner = createGhRunner({
+        etagCache,
+        headroomStore,
+        now: () => nowMs,
+        exec: {
+          async execFile(_cmd, args) {
+            if (args.includes("graphql")) {
+              return httpResponse(
+                200,
+                {
+                  "X-RateLimit-Remaining": "4850",
+                  "X-RateLimit-Reset": String(resetSec),
+                  "X-RateLimit-Resource": "graphql",
+                },
+                '{"data":{}}',
+              );
+            }
+            return httpResponse(
+              200,
+              {
+                ETag: '"v1"',
+                "X-RateLimit-Remaining": "4123",
+                "X-RateLimit-Reset": String(resetSec),
+                "X-RateLimit-Resource": "core",
+                "X-Poll-Interval": "60",
+              },
+              '{"ok":true}',
+            );
+          },
+        },
+      });
+
+      await runner.runGh(["api", "/repos/acme/demo-app"]);
+      await runner.runGh(["api", "--include", "graphql", "-f", "query={rateLimit{remaining}}"]);
+      const snapshot = await headroomStore.read();
+      assert.equal(snapshot?.rest?.remaining, 4123);
+      assert.equal(snapshot?.graphql?.remaining, 4850);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("handles HTTP-date Retry-After, clamping, untimed recording, x-poll-interval, and AbortSignal in readResource", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "github-cli-read-resource-gate-"));
+    try {
+      const maxBackoffMs = 300_000;
+      const gate = createFileRateLimitGate({
+        filePath: join(dir, "backoff-window.json"),
+        maxBackoffMs,
       });
       let nowMs = Date.parse("2026-06-01T12:00:00Z");
       const httpDate = "Mon, 01 Jun 2026 12:10:00 GMT";
@@ -336,9 +469,10 @@ describe("createGhRunner ETag-304 cache and cooldown latch integration", () => {
       const replies: ExecResult[] = [
         httpResponse(429, { "Retry-After": httpDate }, "Too Many Requests"),
         httpResponse(403, {}, "You have exceeded a secondary rate limit"),
+        httpResponse(200, { "X-Poll-Interval": "45" }, '{"ok":true}'),
       ];
       const runner = createGhRunner({
-        cooldownLatch: latch,
+        rateLimitGate: gate,
         now: () => nowMs,
         exec: {
           async execFile() {
@@ -355,7 +489,7 @@ describe("createGhRunner ETag-304 cache and cooldown latch integration", () => {
         deadlineMs: nowMs + 900_000,
       });
       assert.equal(first.kind, "limited");
-      assert.equal(first.resumeAtMs, nowMs + maxCooldownMs);
+      assert.equal(first.resumeAtMs, nowMs + maxBackoffMs);
       assert.equal(calls, 1);
 
       await assert.rejects(
@@ -368,7 +502,7 @@ describe("createGhRunner ETag-304 cache and cooldown latch integration", () => {
         (err: unknown) => err instanceof DiagnosticError && err.code === "ABORTED",
       );
 
-      nowMs += maxCooldownMs;
+      nowMs += maxBackoffMs;
       const untimed = await readResource(runner, ["api", "--include", "/repos/acme/demo-app"], {
         now: () => nowMs,
         deadlineMs: nowMs + 900_000,
@@ -384,6 +518,14 @@ describe("createGhRunner ETag-304 cache and cooldown latch integration", () => {
       assert.equal(cachedLimit.kind, "limited");
       assert.equal(cachedLimit.resumeAtMs, nowMs + 60_000);
       assert.equal(calls, 2);
+
+      nowMs += 60_000;
+      const ok = await readResource(runner, ["api", "--include", "/repos/acme/demo-app"], {
+        now: () => nowMs,
+        deadlineMs: nowMs + 900_000,
+      });
+      assert.equal(ok.kind, "response");
+      assert.equal(parsePollIntervalMs(ok.response), 45_000);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

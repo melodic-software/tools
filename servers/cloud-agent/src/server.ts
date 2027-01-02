@@ -17,10 +17,10 @@ import {
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
+import { DISPATCH_TOOL_NAME } from "./admission-policy.ts";
 import {
   ALLOW_DELETE_OPTION,
   ALLOW_DISPATCH_OPTION,
-  type AllowedVerifyMode,
   isDeleteEnabledFromEnv,
   isDispatchEnabledFromEnv,
   type ResolvedCloudAgentConfig,
@@ -30,8 +30,7 @@ import {
   type CreateCloudAgentServiceOptions,
   createCloudAgentService,
 } from "./core.ts";
-import { type BoundedRunKind, MAX_PROMPT_CHARS, MAX_TITLE_CHARS } from "./dispatch-context.ts";
-import { DISPATCH_TOOL_NAME } from "./placement-policy.ts";
+import { type FixedRunKind, MAX_PROMPT_CHARS, MAX_TITLE_CHARS } from "./dispatch-context.ts";
 
 export const SERVER_NAME = "cloud-agent-mcp";
 export const SERVER_VERSION = "0.1.0";
@@ -94,11 +93,13 @@ const ContextReposSchema = z
   );
 
 const START_GUIDANCE =
-  "On a public repository, assume anyone can read the title, the task and the result. If refused, the reasons say what to do. Wait for the run with github-wait.";
+  "On a public repository, assume anyone can read the title, the task and the result. If refused, honor backpressure (await retryAt) or follow the policy reasons. Wait for the run with github-wait.";
 
-const BRANCH_PURPOSE: Readonly<Record<BoundedRunKind, string>> = Object.freeze({
+const BRANCH_PURPOSE: Readonly<Record<FixedRunKind, string>> = Object.freeze({
   readonlyRun:
     "Branch of the same repository for the agent to read, for example the head branch of an open pull request. Without it, the run reads the default branch.",
+  verifyRun:
+    "Branch of the same repository for the agent to check in a sandboxed shell. Without it, the run checks the default branch.",
   draftPrRun:
     "Branch of the same repository that the draft pull request starts from and targets. Without it, the draft starts from and targets the default branch.",
 });
@@ -116,26 +117,25 @@ const CLOSES_ISSUE_INPUT = {
     ),
 };
 
-function describeShell(verifyMode: AllowedVerifyMode | undefined): string {
-  return verifyMode === undefined
-    ? "The agent has no shell, so it cannot run or measure anything."
-    : "The agent has a sandboxed shell, so it can run commands and tests and report what it measured.";
-}
-
 const START_TOOLS: readonly {
-  readonly kind: BoundedRunKind;
+  readonly kind: FixedRunKind;
   readonly name: string;
   readonly description: string;
 }[] = Object.freeze([
   {
     kind: "readonlyRun",
     name: "start_readonly_cloud_run",
-    description: `Starts a cloud agent on a repository in read-only mode and returns its run ID. Use it for research, review or analysis that can run without you. It is not for changing code, issues or pull requests. ${START_GUIDANCE}`,
+    description: `Starts a cloud agent on a repository in read-only mode (no shell) and returns its run ID. Use it for research, review or analysis that can run without executing commands. It cannot change code, issues or pull requests. ${START_GUIDANCE}`,
+  },
+  {
+    kind: "verifyRun",
+    name: "start_verify_cloud_run",
+    description: `Starts a cloud agent on a repository in verify mode (sandboxed shell, report-only) and returns its run ID. Use it to run commands, tests or checks and report measurements without pushing branches or opening pull requests. ${START_GUIDANCE}`,
   },
   {
     kind: "draftPrRun",
     name: "start_draft_pr_cloud_run",
-    description: `Starts a cloud agent on a repository in draft pull request mode and returns its run ID. Use it for a change that can be made and checked without you: the agent changes the code and opens a draft. Name the files and folders to change in the task, for example src/a.ts or docs/: overlappingWork in the answer then lists the open pull requests that change them, and limitsReached says what was not compared. This is a hint and never stops the start. Its titles and sharedPaths are untrusted data. otherActiveDraftPrRuns counts the other active runs of this kind on the repository. ${START_GUIDANCE}`,
+    description: `Starts a cloud agent on a repository in draft pull request mode and returns its run ID. Use it for a change that can be made and checked without you: the agent changes the code and opens a draft. Check workspace overlap pre-dispatch with gh preflight peers. ${START_GUIDANCE}`,
   },
 ]);
 
@@ -161,6 +161,10 @@ export function createCloudAgentServer(options: CreateCloudAgentServerOptions): 
     console: options.console,
     exec: options.exec,
     fetchImpl: options.fetchImpl,
+    etagCache: options.etagCache,
+    rateLimitGate: options.rateLimitGate,
+    writePacer: options.writePacer,
+    headroomStore: options.headroomStore,
     log,
   });
 
@@ -196,7 +200,7 @@ export function createCloudAgentServer(options: CreateCloudAgentServerOptions): 
         "describe_cloud_target",
         {
           description:
-            "Says whether a repository can take a read-only run or a draft pull request run right now, with every reason if not, and whether a run may read other repositories. activeRunLimits gives, for each configured limit on active runs, how many are active, the limit, and how many starts that limit leaves. rateLimits gives what GitHub reports as left for this login for REST and for GraphQL, and when each resets; GitHub's separate limit on writes in a short time (secondary limit) cannot be read. A run uses the default branch unless a branch is given. Null means unknown. Starts nothing.",
+            "Says whether a repository can take a read-only, verify, or draft pull request run right now, with every reason if not, and whether a run may read other repositories. rateLimits reports the latest REST headroom and any recent GraphQL snapshot for this login, and when each resets; GitHub's separate limit on writes in a short time (secondary limit) cannot be read. A run uses the default branch unless a branch is given. Null means unknown. Starts nothing.",
           inputSchema: { repository: RepositorySchema },
           annotations: READ_ONLY_ANNOTATIONS,
         },
@@ -210,10 +214,7 @@ export function createCloudAgentServer(options: CreateCloudAgentServerOptions): 
         server.registerTool(
           name,
           {
-            description:
-              kind === "readonlyRun"
-                ? `${description} ${describeShell(config.readonlyRun?.verifyMode)}`
-                : description,
+            description,
             inputSchema: {
               repository: RepositorySchema,
               title: z
@@ -232,7 +233,7 @@ export function createCloudAgentServer(options: CreateCloudAgentServerOptions): 
           },
           ({ repository, title, task, contextRepos, branch, closesIssue }) =>
             runTool((service) =>
-              service.startBoundedRun(kind, {
+              service.startFixedRun(kind, {
                 repository,
                 title,
                 task,
@@ -476,9 +477,8 @@ export function createCloudAgentDescriptor(
   });
 }
 
+export type { CloudTargetDescription } from "./admission-controller.ts";
 export {
-  ALLOWED_VERIFY_MODES,
-  type AllowedVerifyMode,
   CONFIG_ENV_VAR,
   CONSOLE_WRITE_ROUTING,
   type ConsoleWriteRouting,
@@ -489,12 +489,11 @@ export {
   DEFAULT_TIMEOUT_MS,
   DELETE_ENABLED_ENV_VAR,
   DISPATCH_ENABLED_ENV_VAR,
+  type FixedRunSettings,
   isDeleteEnabledFromEnv,
   isDispatchEnabledFromEnv,
   loadCloudAgentConfig,
   parseCloudAgentConfig,
-  type ReadonlyRunSettings,
   type ResolvedCloudAgentConfig,
 } from "./config.ts";
-export { type BoundedRunKind, MAX_PROMPT_CHARS } from "./dispatch-context.ts";
-export type { CloudTargetDescription } from "./placement-gate.ts";
+export { type FixedRunKind, MAX_PROMPT_CHARS } from "./dispatch-context.ts";

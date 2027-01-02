@@ -18,8 +18,12 @@ function buildWindowsDirtyCountStatement(dirtyPathLimit: number | undefined): st
 function buildWindowsWorkspaceInspectFn(
   allowCrossUser: boolean,
   dirtyPathLimit: number | undefined,
+  hasRepoSlug: boolean,
 ): string {
   const countDirty = buildWindowsDirtyCountStatement(dirtyPathLimit);
+  const slugSkip = hasRepoSlug
+    ? `  if ($slug -ne '' -and -not $slug.Equals($targetSlug, [StringComparison]::OrdinalIgnoreCase)) { return }`
+    : "";
   if (!allowCrossUser) {
     return `
 function Inspect-Repo([string]$d, [string]$wt) {
@@ -36,6 +40,7 @@ function Inspect-Repo([string]$d, [string]$wt) {
   }
   $cfg = $cfgRes.out -join "\`n"
   $slug = Get-OriginUrlFromCfgLines $cfgRes.out
+${slugSkip}
   if ($cfg -match '(?m)^(local|worktree)\\t(filter\\.|lfs\\.extension\\.)') {
     Write-Output ("===REPO===\`t" + $d + "\`t" + $wt + "\`tfilter\`t\`t\`t0\`t0\`t0\`t\`t" + $slug)
     return
@@ -94,6 +99,7 @@ function Inspect-Repo([string]$d, [string]$wt) {
     $env:GIT_OBJECT_DIRECTORY = $xu.objects
     $env:GIT_INDEX_FILE = $xu.index
     $slug = Get-OriginUrlFromIni $xu.config
+${slugSkip}
     if ($xu.config -match '(?m)${BARE_CANDIDATE}') {
       $scope = Get-BareScope -c ("safe.directory=" + $xu.safeDir)
       if ($scope -and (!$xu.linked -or $scope -eq 'worktree')) { Write-BareCheckout $scope; return }
@@ -141,9 +147,15 @@ export function buildWindowsWorkspaceScript(
   maxRepos: number,
   allowCrossUser: boolean,
   dirtyPathLimit: number | undefined,
+  repoSlug?: string | undefined,
 ): string {
+  const hasRepoSlug = repoSlug !== undefined && repoSlug !== "";
   const literalList = roots.map(quotePowerShellLiteral).join(", ");
   const skipList = [...SKIP_DIRS].map(quotePowerShellLiteral).join(",");
+  const targetSlugDecl = hasRepoSlug ? `$targetSlug = ${quotePowerShellLiteral(repoSlug)}\n` : "";
+  const walkSlugFilter = hasRepoSlug
+    ? `    if ($dir -match '[/\\\\](?:github\\.com|gitlab\\.com|bitbucket\\.org)[/\\\\]([^/\\\\]+)[/\\\\]([^/\\\\]+)(?:[/\\\\]|$)' -and -not ("$($Matches[1])/$($Matches[2])").Equals($targetSlug, [StringComparison]::OrdinalIgnoreCase)) { return }\n`
+    : "";
   const crossUserHelper = allowCrossUser
     ? [
         buildWindowsCrossUserGuardSnippet(),
@@ -172,7 +184,7 @@ export function buildWindowsWorkspaceScript(
         "",
       ].join("\n")
     : "";
-  const inspectFn = buildWindowsWorkspaceInspectFn(allowCrossUser, dirtyPathLimit);
+  const inspectFn = buildWindowsWorkspaceInspectFn(allowCrossUser, dirtyPathLimit, hasRepoSlug);
   const urlHelper = buildWindowsOriginUrlPsHelper(allowCrossUser ? "ini" : "list");
   return `
 $ProgressPreference = 'SilentlyContinue'
@@ -182,11 +194,11 @@ $env:LC_ALL = 'C'
 $roots = @(${literalList})
 $skip = @(${skipList})
 $maxRepos = ${maxRepos}
-$repos = [ordered]@{}
+${targetSlugDecl}$repos = [ordered]@{}
 function Walk-Dir([string]$dir, [int]$depth) {
   $gitPath = Join-Path $dir '.git'
   if (Test-Path -LiteralPath $gitPath) {
-    $repos[$dir] = [int](Test-Path -LiteralPath $gitPath -PathType Leaf)
+${walkSlugFilter}    $repos[$dir] = [int](Test-Path -LiteralPath $gitPath -PathType Leaf)
     return
   }
   if ($depth -ge ${MAX_SCAN_DEPTH}) { return }

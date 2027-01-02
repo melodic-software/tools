@@ -2,10 +2,14 @@ import { readFile } from "node:fs/promises";
 import { text } from "node:stream/consumers";
 
 import {
+  type EtagCachePort,
   type ExecPort,
   exitCodeForError,
   formatDiagnosticError,
+  type HeadroomSnapshotStore,
+  type RateLimitGatePort,
   type ResourceKind,
+  type WritePacerPort,
 } from "@melodic-software/github-cli";
 
 import {
@@ -19,7 +23,7 @@ import {
   type ResolvedCloudAgentConfig,
 } from "./config.ts";
 import { type CloudAgentService, createCloudAgentService } from "./core.ts";
-import { type BoundedRunKind, MAX_TITLE_CHARS } from "./dispatch-context.ts";
+import { type FixedRunKind, MAX_TITLE_CHARS } from "./dispatch-context.ts";
 import { CloudAgentError } from "./errors.ts";
 import type { ConsolePort, FetchPort, GitHubPort } from "./port-types.ts";
 
@@ -42,6 +46,10 @@ export interface RunCliOptions {
   readonly console?: ConsolePort | undefined;
   readonly exec?: ExecPort | undefined;
   readonly fetchImpl?: FetchPort | undefined;
+  readonly etagCache?: EtagCachePort | undefined;
+  readonly rateLimitGate?: RateLimitGatePort | undefined;
+  readonly writePacer?: WritePacerPort | undefined;
+  readonly headroomStore?: HeadroomSnapshotStore | undefined;
   readonly io?: CliIo | undefined;
 }
 
@@ -66,24 +74,23 @@ Write opt-ins (these commands are refused without theirs):
   --${ALLOW_DELETE_OPTION}           delete (or ${DELETE_ENABLED_ENV_VAR}=true)
 
 Commands:
-  targets
+  list-targets
   describe       --repo <o/r>
-                 Says whether each kind of run can start, how many starts each limit on
-                 active runs leaves, and what is left of the REST and GraphQL rate limits.
+                 Says whether each kind of run (readonly, verify, draft-pr) can start
+                 and reports REST and recent GraphQL rate-limit headroom.
                  GitHub's secondary limit on writes in a short time cannot be read.
   start-readonly --repo <o/r> --title <text> --task <text> [--context-repo <o/r> ...]
                  [--branch <name>]
                  The title names the task in the imperative mood, in at most ${MAX_TITLE_CHARS} characters.
-                 The run name starts with it, for both kinds of run.
-                 The agent reads the default branch, or <name>. It gets a sandboxed
-                 shell when the config sets readonlyRun.verifyMode, and none otherwise.
+                 The agent reads the default branch, or <name>, with no shell.
+  start-verify   --repo <o/r> --title <text> --task <text> [--context-repo <o/r> ...]
+                 [--branch <name>]
+                 The agent checks the default branch, or <name>, in a sandboxed shell (report-only).
   start-draft-pr --repo <o/r> --title <text> --task <text> [--context-repo <o/r> ...]
                  [--branch <name>] [--closes-issue <num>]
                  The draft starts from <name> and targets it, instead of the default branch.
                  Merging its pull request closes the issue <num> of the same repository.
                  GitHub does that only on the default branch, so leave out --branch then.
-                 The answer names the open pull requests that change files or folders
-                 that the task names, and counts the other active draft runs.
   dispatch       --repo <o/r> --workflow <file.yml> [--ref main] [--input k=v ...]
                  [--context-repo <o/r> ...] [--prefetch-url <https-url> ...]
   delegate       --repo <o/r> --title <text> [--body <text> | --body-file <path|->]
@@ -119,13 +126,14 @@ const START_FLAGS: ReadonlySet<string> = new Set([
 const REMOVED_FLAG_MESSAGES: ReadonlyMap<string, string> = new Map([
   [
     "run-tests",
-    "--run-tests is no longer needed: every read-only run now uses readonlyRun.verifyMode when the config sets it. Remove the option.",
+    "--run-tests has been retired: use start-verify for a sandboxed shell, or start-readonly for no shell.",
   ],
 ]);
 const ALLOWED_FLAGS_BY_COMMAND: Readonly<Record<string, ReadonlySet<string>>> = Object.freeze({
-  targets: new Set(["config", "help", "version"]),
+  "list-targets": new Set(["config", "help", "version"]),
   describe: new Set(["config", "help", "repo"]),
   "start-readonly": START_FLAGS,
+  "start-verify": START_FLAGS,
   "start-draft-pr": new Set([...START_FLAGS, "closes-issue"]),
   dispatch: new Set([
     "config",
@@ -350,9 +358,9 @@ async function resolveDelegateBody(
   return readBodyFileFromPort(bodyFile, io, fs);
 }
 
-function startBoundedRun(service: CloudAgentService, kind: BoundedRunKind, flags: ParsedFlags) {
+function startFixedRun(service: CloudAgentService, kind: FixedRunKind, flags: ParsedFlags) {
   const closesIssue = flags.singles.get("closes-issue");
-  return service.startBoundedRun(kind, {
+  return service.startFixedRun(kind, {
     repository: requireString(flags, "repo"),
     title: requireString(flags, "title"),
     task: requireString(flags, "task"),
@@ -369,17 +377,20 @@ async function executeCommand(
   context: { readonly io: CliIo; readonly fs?: ConfigFsPort | undefined },
 ): Promise<unknown> {
   switch (command) {
-    case "targets":
+    case "list-targets":
       return service.listTargets();
 
     case "describe":
       return service.describeTarget({ repository: requireString(flags, "repo") });
 
     case "start-readonly":
-      return startBoundedRun(service, "readonlyRun", flags);
+      return startFixedRun(service, "readonlyRun", flags);
+
+    case "start-verify":
+      return startFixedRun(service, "verifyRun", flags);
 
     case "start-draft-pr":
-      return startBoundedRun(service, "draftPrRun", flags);
+      return startFixedRun(service, "draftPrRun", flags);
 
     case "dispatch":
       return service.dispatchWorkflow({
@@ -503,6 +514,10 @@ export async function runCli(
       console: options.console,
       exec: options.exec,
       fetchImpl: options.fetchImpl,
+      etagCache: options.etagCache,
+      rateLimitGate: options.rateLimitGate,
+      writePacer: options.writePacer,
+      headroomStore: options.headroomStore,
     });
 
     const data = await executeCommand(service, command, flags, { io, fs: options.fs });

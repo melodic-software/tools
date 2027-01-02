@@ -6,7 +6,7 @@ import test from "node:test";
 
 import {
   createDiskEtagCache,
-  createFileCooldownLatch,
+  createFileRateLimitGate,
   DiagnosticError,
   type ExecPort,
 } from "@melodic-software/github-cli/src";
@@ -71,11 +71,11 @@ function mockRestPayload(path: string, hasIfNoneMatch: boolean): string | undefi
   return undefined;
 }
 
-test("github-adapter: caches check GETs via disk ETag-304 cache and respects cooldown latch", async () => {
+test("github-adapter: caches check GETs via disk ETag-304 cache and respects rate-limit gate", async () => {
   const dir = await mkdtemp(join(tmpdir(), "failed-checks-adapter-"));
   try {
     const etagCache = createDiskEtagCache({ cacheDir: join(dir, "etags") });
-    const cooldownLatch = createFileCooldownLatch({ filePath: join(dir, "cooldown.json") });
+    const rateLimitGate = createFileRateLimitGate({ filePath: join(dir, "backoff-window.json") });
     let nowMs = 1_700_000_000_000;
     const seenArgs: string[][] = [];
 
@@ -91,7 +91,7 @@ test("github-adapter: caches check GETs via disk ETag-304 cache and respects coo
       },
     };
 
-    const bundle = createGitHubAdapter({ exec, etagCache, cooldownLatch, now: () => nowMs });
+    const bundle = createGitHubAdapter({ exec, etagCache, rateLimitGate, now: () => nowMs });
 
     assert.equal(await bundle.checksRead.readPrHeadSha("acme/demo", 42), "abc1234567");
     assert.equal(await bundle.checksRead.readPrHeadSha("acme/demo", 42), "abc1234567");
@@ -115,11 +115,17 @@ test("github-adapter: caches check GETs via disk ETag-304 cache and respects coo
     const anns = await bundle.checksRead.listCheckAnnotations("acme/demo", 10);
     assert.equal(anns.length, 1);
 
-    await cooldownLatch.recordLimit(nowMs + 30_000, "HTTP 429 Retry-After", nowMs);
+    await rateLimitGate.recordBackoff(
+      { scope: "rest", untilMs: nowMs + 30_000, reason: "HTTP 429 Retry-After" },
+      nowMs,
+    );
     const callsBefore = seenArgs.length;
     await assert.rejects(
       () => bundle.checksRead.readPrHeadSha("acme/demo", 42),
-      (err: unknown) => err instanceof DiagnosticError && err.message.includes("cooldown active"),
+      (err: unknown) =>
+        err instanceof DiagnosticError &&
+        err.code === "CapacityRefused" &&
+        err.retryAt !== undefined,
     );
     assert.equal(seenArgs.length, callsBefore);
     nowMs += 31_000;
@@ -178,7 +184,7 @@ test("github-adapter: logArchive enforces maxArchiveBytes and findLatestFailedRu
     const bundle = createGitHubAdapter({
       exec,
       etagCache: createDiskEtagCache({ cacheDir: join(dir, "etags") }),
-      cooldownLatch: createFileCooldownLatch({ filePath: join(dir, "cooldown.json") }),
+      rateLimitGate: createFileRateLimitGate({ filePath: join(dir, "backoff-window.json") }),
     });
     assert.equal(await bundle.checksRead.findLatestFailedRunId("acme/demo", 12), undefined);
   } finally {

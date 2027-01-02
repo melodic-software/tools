@@ -1,9 +1,8 @@
 import {
   asNumber,
   asString,
-  type CooldownLatchPort,
   createDiskEtagCache,
-  createFileCooldownLatch,
+  createFileRateLimitGate,
   createGhRunner,
   DiagnosticError,
   type EtagCachePort,
@@ -11,6 +10,7 @@ import {
   type GhRunner,
   parseExternalJson,
   parseJsonObject,
+  type RateLimitGatePort,
   splitRepo,
 } from "@melodic-software/github-cli/src";
 
@@ -30,7 +30,7 @@ export interface GitHubAdapterOptions {
   readonly exec?: ExecPort | undefined;
   readonly ghCommand?: string | undefined;
   readonly etagCache?: EtagCachePort | undefined;
-  readonly cooldownLatch?: CooldownLatchPort | undefined;
+  readonly rateLimitGate?: RateLimitGatePort | undefined;
   readonly processRunner?: ProcessRunnerPort | undefined;
   readonly env?: Readonly<Record<string, string | undefined>> | undefined;
   readonly now?: (() => number) | undefined;
@@ -78,7 +78,7 @@ export function createGitHubAdapter(options: GitHubAdapterOptions = {}): GitHubA
     exec: options.exec,
     ghCommand,
     etagCache: options.etagCache ?? createDiskEtagCache(),
-    cooldownLatch: options.cooldownLatch ?? createFileCooldownLatch(),
+    rateLimitGate: options.rateLimitGate ?? createFileRateLimitGate(),
     now: options.now,
   });
 

@@ -1,21 +1,29 @@
 import { createHash } from "node:crypto";
 
-import {
-  type CooldownLatchPort,
-  DEFAULT_UNTIMED_COOLDOWN_MS,
-  parseRateLimitCooldown,
-} from "./cooldown-latch.ts";
 import { DiagnosticError } from "./errors.ts";
 import {
   buildConditionalHeaders,
+  buildSharedEtagKey,
   type EtagCacheEntry,
   type EtagCachePort,
   resolveConditionalResponse,
 } from "./etag-cache.ts";
 import { type HttpResponse, parseIncludedResponse } from "./http-response.ts";
+import {
+  DEFAULT_UNTIMED_BACKOFF_MS,
+  parseRateLimitBackoff,
+  type RateLimitGatePort,
+  type RateLimitScope,
+} from "./rate-limit-gate.ts";
+import {
+  type HeadroomSnapshotStore,
+  parseRateLimitReadingFromHeaders,
+  type RateLimitResource,
+} from "./rate-limit-headroom.ts";
 
 const STDERR_RATE_LIMIT_PATTERN = /HTTP 429|rate limit|secondary rate limit|abuse detection/i;
 const GRAPHQL_ENDPOINT_PATTERN = /^\/?graphql(?:[?#]|$)/i;
+const GRAPHQL_MUTATION_QUERY_PATTERN = /^query\s*=\s*(?:#[^\n]*\n|\s)*mutation\b/i;
 const BLOCKED_LONG_FLAGS = new Set([
   "--include",
   "--paginate",
@@ -29,6 +37,19 @@ const BLOCKED_LONG_FLAGS = new Set([
   "--input",
 ]);
 const BLOCKED_SHORT_FLAGS = new Set(["i", "q", "t", "f", "F"]);
+const MUTATING_HTTP_METHODS = new Set(["POST", "PATCH", "PUT", "DELETE"]);
+const MUTATING_API_LONG_FLAGS = new Set(["--field", "--raw-field", "--input"]);
+const MUTATING_API_SHORT_FLAGS = new Set(["f", "F"]);
+const MUTATING_ISSUE_PR_VERBS = new Set([
+  "create",
+  "edit",
+  "close",
+  "reopen",
+  "comment",
+  "merge",
+  "delete",
+]);
+const MUTATING_WORKFLOW_VERBS = new Set(["run", "enable", "disable"]);
 
 function isBlockedFlag(arg: string): boolean {
   if (arg.startsWith("--")) {
@@ -63,52 +84,177 @@ function readShortOrLongFlag(
   return undefined;
 }
 
-function scanApiArg(
-  args: readonly string[],
-  index: number,
-): { readonly allowed: boolean; readonly step: number } {
+interface ParsedCacheableApiGet {
+  readonly endpoint: string;
+  readonly hasExtraHeaders: boolean;
+}
+
+type CacheableScanStep =
+  | { readonly kind: "reject" }
+  | { readonly kind: "double-dash" }
+  | { readonly kind: "endpoint"; readonly endpoint: string }
+  | { readonly kind: "flag"; readonly step: number; readonly extraHeader: boolean };
+
+function scanCacheableToken(args: readonly string[], index: number): CacheableScanStep {
   const arg = args[index] ?? "";
-  if (isBlockedFlag(arg) || (!arg.startsWith("-") && GRAPHQL_ENDPOINT_PATTERN.test(arg))) {
-    return { allowed: false, step: 0 };
+  if (arg === "--") {
+    return { kind: "double-dash" };
+  }
+  if (isBlockedFlag(arg)) {
+    return { kind: "reject" };
   }
   const method = readShortOrLongFlag(args, index, "-X", "--method");
   if (method !== undefined) {
-    return { allowed: method.value.toUpperCase() === "GET", step: method.step };
+    return method.value.toUpperCase() === "GET"
+      ? { kind: "flag", step: method.step, extraHeader: false }
+      : { kind: "reject" };
   }
   const header = readShortOrLongFlag(args, index, "-H", "--header");
   if (header !== undefined) {
-    return { allowed: !/^if-none-match\s*:/i.test(header.value), step: header.step };
+    return /^if-none-match\s*:/i.test(header.value)
+      ? { kind: "reject" }
+      : { kind: "flag", step: header.step, extraHeader: true };
   }
-  return { allowed: true, step: 0 };
+  if (arg.startsWith("-")) {
+    return { kind: "flag", step: 0, extraHeader: true };
+  }
+  return GRAPHQL_ENDPOINT_PATTERN.test(arg)
+    ? { kind: "reject" }
+    : { kind: "endpoint", endpoint: arg };
 }
 
-function isCacheableApiGet(args: readonly string[]): boolean {
-  if (args[0] !== "api") {
-    return false;
+function parsePositionalAfterDoubleDash(
+  args: readonly string[],
+  startIndex: number,
+  currentEndpoint: string | undefined,
+): string | undefined {
+  let endpoint = currentEndpoint;
+  for (let i = startIndex; i < args.length; i += 1) {
+    const arg = args[i] ?? "";
+    if (GRAPHQL_ENDPOINT_PATTERN.test(arg) || endpoint !== undefined) {
+      return undefined;
+    }
+    endpoint = arg;
   }
-  let afterDoubleDash = false;
+  return endpoint;
+}
+
+function parseCacheableApiGet(args: readonly string[]): ParsedCacheableApiGet | undefined {
+  if (args[0] !== "api") {
+    return undefined;
+  }
+  let endpoint: string | undefined;
+  let hasExtraHeaders = false;
+
+  for (let i = 1; i < args.length; i += 1) {
+    const token = scanCacheableToken(args, i);
+    if (token.kind === "reject") {
+      return undefined;
+    }
+    if (token.kind === "double-dash") {
+      endpoint = parsePositionalAfterDoubleDash(args, i + 1, endpoint);
+      break;
+    }
+    if (token.kind === "endpoint") {
+      if (endpoint !== undefined) {
+        return undefined;
+      }
+      endpoint = token.endpoint;
+      continue;
+    }
+    hasExtraHeaders ||= token.extraHeader;
+    i += token.step;
+  }
+  return endpoint === undefined ? undefined : { endpoint, hasExtraHeaders };
+}
+
+export function detectRequestScope(args: readonly string[]): RateLimitResource {
+  if (args[0] !== "api") {
+    return "rest";
+  }
   for (let i = 1; i < args.length; i += 1) {
     const arg = args[i] ?? "";
-    if (afterDoubleDash) {
-      if (GRAPHQL_ENDPOINT_PATTERN.test(arg)) {
-        return false;
-      }
-      continue;
-    }
     if (arg === "--") {
-      afterDoubleDash = true;
       continue;
     }
-    const scanned = scanApiArg(args, i);
-    if (!scanned.allowed) {
-      return false;
+    const flag =
+      readShortOrLongFlag(args, i, "-X", "--method") ??
+      readShortOrLongFlag(args, i, "-H", "--header") ??
+      readShortOrLongFlag(args, i, "-f", "--raw-field") ??
+      readShortOrLongFlag(args, i, "-F", "--field");
+    if (flag !== undefined) {
+      i += flag.step;
+      continue;
     }
-    i += scanned.step;
+    if (!arg.startsWith("-") && GRAPHQL_ENDPOINT_PATTERN.test(arg)) {
+      return "graphql";
+    }
   }
-  return true;
+  return "rest";
 }
 
-export function buildAuthScopeDigest(
+function isStandaloneBodyFlag(arg: string): boolean {
+  if (arg.startsWith("--")) {
+    const eq = arg.indexOf("=");
+    return MUTATING_API_LONG_FLAGS.has(eq === -1 ? arg : arg.slice(0, eq));
+  }
+  return arg.startsWith("-") && arg.length >= 2 && MUTATING_API_SHORT_FLAGS.has(arg[1] ?? "");
+}
+
+function isMutatingApiRequest(args: readonly string[]): boolean {
+  const isGraphql = detectRequestScope(args) === "graphql";
+  let explicitMethod: string | undefined;
+  let hasRestBodyFlag = false;
+  let hasGraphqlMutation = false;
+
+  for (let i = 1; i < args.length; i += 1) {
+    const arg = args[i] ?? "";
+    if (arg === "--") {
+      break;
+    }
+    const method = readShortOrLongFlag(args, i, "-X", "--method");
+    if (method !== undefined) {
+      explicitMethod = method.value.toUpperCase();
+      i += method.step;
+      continue;
+    }
+    const field =
+      readShortOrLongFlag(args, i, "-f", "--raw-field") ??
+      readShortOrLongFlag(args, i, "-F", "--field");
+    if (field !== undefined) {
+      if (isGraphql) {
+        hasGraphqlMutation ||= GRAPHQL_MUTATION_QUERY_PATTERN.test(field.value);
+      } else {
+        hasRestBodyFlag = true;
+      }
+      i += field.step;
+      continue;
+    }
+    hasRestBodyFlag ||= isStandaloneBodyFlag(arg);
+  }
+
+  if (isGraphql) {
+    return hasGraphqlMutation;
+  }
+  return explicitMethod === undefined ? hasRestBodyFlag : MUTATING_HTTP_METHODS.has(explicitMethod);
+}
+
+export function isMutatingGhRequest(args: readonly string[]): boolean {
+  const subcommand = args[0];
+  if (subcommand === "api") {
+    return isMutatingApiRequest(args);
+  }
+  if (subcommand === "event" && args[1] === "subscription" && args[2] === "delete") {
+    return true;
+  }
+  const second = args[1] ?? "";
+  if ((subcommand === "issue" || subcommand === "pr") && MUTATING_ISSUE_PR_VERBS.has(second)) {
+    return true;
+  }
+  return subcommand === "workflow" && MUTATING_WORKFLOW_VERBS.has(second);
+}
+
+function buildAuthScopeDigest(
   ghCommand: string,
   authScope?: string | undefined,
   env: Readonly<Record<string, string | undefined>> = process.env,
@@ -128,41 +274,57 @@ export function buildAuthScopeDigest(
 
 export interface PreparedRequest {
   readonly execArgs: readonly string[];
+  readonly scope: RateLimitResource;
+  readonly isMutating: boolean;
   readonly cacheKey?: string | undefined;
   readonly cached?: EtagCacheEntry | undefined;
 }
 
-export async function assertCooldownInactive(
-  latch: CooldownLatchPort | undefined,
+export async function assertBackoffInactive(
+  gate: RateLimitGatePort | undefined,
+  scope: RateLimitScope,
   nowMs: number,
 ): Promise<void> {
-  const active = latch ? await latch.readActive(nowMs) : undefined;
+  const active = gate ? await gate.readActive(scope, nowMs) : undefined;
   if (active === undefined) {
     return;
   }
+  const retryAt = new Date(active.untilMs).toISOString();
   throw new DiagnosticError(
-    "UPSTREAM_FAILED",
-    `GitHub rate-limit cooldown active until ${new Date(active.untilMs).toISOString()} (${active.reason}).`,
-    "Wait until the cooldown expires before retrying.",
-    { noEffect: true },
+    "CapacityRefused",
+    `GitHub rate-limit backoff active until ${retryAt} (${active.reason}).`,
+    "Wait until retryAt before retrying.",
+    { noEffect: true, retryAt },
   );
 }
 
 export async function prepareConditionalRequest(
   args: readonly string[],
   etagCache: EtagCachePort | undefined,
-  scopeDigest: string,
+  options: { readonly ghCommand: string; readonly authScope?: string | undefined },
 ): Promise<PreparedRequest> {
-  if (etagCache === undefined || !isCacheableApiGet(args)) {
-    return { execArgs: args };
+  const scope = detectRequestScope(args);
+  const isMutating = isMutatingGhRequest(args);
+  const cacheable = etagCache === undefined ? undefined : parseCacheableApiGet(args);
+  if (etagCache === undefined || cacheable === undefined) {
+    return { execArgs: args, scope, isMutating };
   }
-  const cacheKey = [scopeDigest, ...args].join("\0");
+  const cacheKey =
+    options.authScope === undefined && !cacheable.hasExtraHeaders
+      ? buildSharedEtagKey(cacheable.endpoint)
+      : [buildAuthScopeDigest(options.ghCommand, options.authScope), ...args].join("\0");
   const cached = await etagCache.get(cacheKey);
   const extraHeaders = Object.entries(buildConditionalHeaders(cached)).flatMap(([k, v]) => [
     "-H",
     `${k}: ${v}`,
   ]);
-  return { execArgs: ["api", "--include", ...extraHeaders, ...args.slice(1)], cacheKey, cached };
+  return {
+    execArgs: ["api", "--include", ...extraHeaders, ...args.slice(1)],
+    scope,
+    isMutating,
+    cacheKey,
+    cached,
+  };
 }
 
 export async function settleGuardedResponse(context: {
@@ -172,14 +334,30 @@ export async function settleGuardedResponse(context: {
   readonly exitCode: number;
   readonly nowMs: number;
   readonly etagCache: EtagCachePort | undefined;
-  readonly cooldownLatch: CooldownLatchPort | undefined;
+  readonly rateLimitGate: RateLimitGatePort | undefined;
+  readonly headroomStore: HeadroomSnapshotStore | undefined;
 }): Promise<string | undefined> {
-  const { prepared, stdout, stderr, exitCode, nowMs, etagCache, cooldownLatch } = context;
-  const shouldParse = prepared.cacheKey !== undefined || cooldownLatch !== undefined;
+  const { prepared, stdout, stderr, exitCode, nowMs, etagCache, rateLimitGate, headroomStore } =
+    context;
+  const shouldParse =
+    prepared.cacheKey !== undefined || rateLimitGate !== undefined || headroomStore !== undefined;
   const parsed: HttpResponse | undefined = shouldParse ? parseIncludedResponse(stdout) : undefined;
 
-  if (cooldownLatch !== undefined) {
-    await recordCooldown(cooldownLatch, parsed, stderr, exitCode, nowMs);
+  if (headroomStore !== undefined && parsed !== undefined) {
+    const headroom = parseRateLimitReadingFromHeaders(parsed.headers, nowMs, prepared.scope);
+    if (headroom !== undefined) {
+      await headroomStore.record(headroom.resource, headroom.reading);
+    }
+  }
+  if (rateLimitGate !== undefined) {
+    await recordBackoff({
+      gate: rateLimitGate,
+      parsed,
+      stderr,
+      exitCode,
+      nowMs,
+      defaultScope: prepared.scope,
+    });
   }
   if (etagCache === undefined || prepared.cacheKey === undefined || parsed === undefined) {
     return undefined;
@@ -191,22 +369,33 @@ export async function settleGuardedResponse(context: {
   });
 }
 
-async function recordCooldown(
-  latch: CooldownLatchPort,
-  parsed: HttpResponse | undefined,
-  stderr: string,
-  exitCode: number,
-  nowMs: number,
-): Promise<void> {
+async function recordBackoff(input: {
+  readonly gate: RateLimitGatePort;
+  readonly parsed: HttpResponse | undefined;
+  readonly stderr: string;
+  readonly exitCode: number;
+  readonly nowMs: number;
+  readonly defaultScope: RateLimitScope;
+}): Promise<void> {
+  const { gate, parsed, stderr, exitCode, nowMs, defaultScope } = input;
   if (parsed !== undefined) {
-    const cooldown = parseRateLimitCooldown(parsed.status, parsed.headers, parsed.body, nowMs);
-    if (cooldown !== undefined) {
-      await latch.recordLimit(cooldown.untilMs, cooldown.reason, nowMs);
+    const backoff = parseRateLimitBackoff(
+      parsed.status,
+      parsed.headers,
+      parsed.body,
+      nowMs,
+      defaultScope,
+    );
+    if (backoff !== undefined) {
+      await gate.recordBackoff(backoff, nowMs);
     }
     return;
   }
   if (exitCode !== 0 && STDERR_RATE_LIMIT_PATTERN.test(stderr)) {
-    await latch.recordLimit(nowMs + DEFAULT_UNTIMED_COOLDOWN_MS, "gh rate limit", nowMs);
+    await gate.recordBackoff(
+      { scope: defaultScope, untilMs: nowMs + DEFAULT_UNTIMED_BACKOFF_MS, reason: "gh rate limit" },
+      nowMs,
+    );
   }
 }
 

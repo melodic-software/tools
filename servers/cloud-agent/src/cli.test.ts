@@ -102,7 +102,7 @@ describe("cloud-agent CLI", () => {
   it("returns exit code 2 for unknown flags/commands and requires --confirm for delete", async () => {
     let errFlag = "";
     assert.equal(
-      await runCli(["targets", "--bogus-flag"], {
+      await runCli(["list-targets", "--bogus-flag"], {
         config: TEST_CONFIG,
         ...OPT_INS,
         github: createFakeGitHubPort(),
@@ -167,7 +167,7 @@ describe("cloud-agent CLI", () => {
       const io = { stdout: () => {}, stderr: (text: string) => void written.push(text) };
       assert.equal(await runCli(argv, { config: TEST_CONFIG, github: port, io }), 1);
       const { code, reasons } = JSON.parse(written.join(""));
-      assert.deepEqual([code, reasons[0].code], ["POLICY_DENIED", "NOT_ENABLED"]);
+      assert.deepEqual([code, reasons[0].code], ["PolicyDenied", "NOT_ENABLED"]);
     }
     assert.deepEqual(calls, []);
   });
@@ -190,16 +190,16 @@ describe("cloud-agent CLI", () => {
 
   it("warns about an unknown config key on stderr and still runs", async () => {
     const written: string[] = [];
-    const code = await runCli(["targets"], {
+    const code = await runCli(["list-targets"], {
       fs: {
         readFile: async () =>
-          JSON.stringify({ repositories: [TEST_REPOSITORY], factCommand: ["facts"] }),
+          JSON.stringify({ repositories: [TEST_REPOSITORY], factsCommand: ["facts"] }),
       },
       env: { get: () => undefined, homedir: () => "/srv/home" },
       io: { stdout: () => {}, stderr: (text) => void written.push(text) },
     });
     assert.equal(code, 0);
-    assert.match(written.join(""), /unknown keys.*factCommand/);
+    assert.match(written.join(""), /unknown keys.*factsCommand/);
   });
 
   it("reads --body-file through injected fs/io ports without touching the real filesystem", async () => {

@@ -1,7 +1,18 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, it } from "node:test";
 
-import { DiagnosticError, type ExecPort, nodeExecPort } from "@melodic-software/github-cli";
+import {
+  createDiskEtagCache,
+  createFileHeadroomStore,
+  createFileRateLimitGate,
+  createNoopWritePacer,
+  DiagnosticError,
+  type ExecPort,
+  nodeExecPort,
+} from "@melodic-software/github-cli";
 
 import { createHttpConsolePort } from "./console-port.ts";
 import { isConsoleUnreachableError } from "./errors.ts";
@@ -9,6 +20,25 @@ import { createGhGitHubPort } from "./github-port.ts";
 import type { FetchPort } from "./port-types.ts";
 
 describe("createGhGitHubPort", () => {
+  let cacheDir = "";
+
+  beforeEach(async () => {
+    cacheDir = await mkdtemp(join(tmpdir(), "cloud-agent-ports-"));
+  });
+
+  afterEach(() => rm(cacheDir, { recursive: true, force: true }));
+
+  function isolatedPort(exec: ExecPort, now?: () => number) {
+    return createGhGitHubPort({
+      exec,
+      etagCache: createDiskEtagCache({ cacheDir: join(cacheDir, "etags") }),
+      rateLimitGate: createFileRateLimitGate({ filePath: join(cacheDir, "backoff.json") }),
+      writePacer: createNoopWritePacer(),
+      headroomStore: createFileHeadroomStore({ filePath: join(cacheDir, "headroom.json") }),
+      now,
+    });
+  }
+
   it("dispatches workflows with return_run_details=true and parses run metadata", async () => {
     const calls: { command: string; args: readonly string[] }[] = [];
     const exec: ExecPort = {
@@ -25,7 +55,7 @@ describe("createGhGitHubPort", () => {
         };
       },
     };
-    const port = createGhGitHubPort({ exec });
+    const port = isolatedPort(exec);
     const res = await port.dispatchWorkflow({
       repository: "acme/demo-app",
       workflow: "on-ad-hoc-agent.yml",
@@ -36,8 +66,7 @@ describe("createGhGitHubPort", () => {
     assert.equal(res.via, "github");
     assert.ok(calls[0]?.args.includes("return_run_details=true"));
     const args = calls[0]?.args ?? [];
-    const rawFieldFlag = "-f";
-    assert.equal(args[args.indexOf("inputs[prompt]=@/srv/notes.txt") - 1], rawFieldFlag);
+    assert.equal(args[args.indexOf("inputs[prompt]=@/srv/notes.txt") - 1], "-f");
   });
 
   describe("dispatch failures", () => {
@@ -58,8 +87,8 @@ describe("createGhGitHubPort", () => {
     ];
     for (const { name, result, noEffect } of cases) {
       it(`reports ${name} as ${noEffect ? "certainly without effect" : "unclear"}`, async () => {
-        const port = createGhGitHubPort({
-          exec: { execFile: async () => ({ stdout: "", stderr: "", exitCode: 1, ...result }) },
+        const port = isolatedPort({
+          execFile: async () => ({ stdout: "", stderr: "", exitCode: 1, ...result }),
         });
         await assert.rejects(
           () =>
@@ -85,36 +114,34 @@ describe("createGhGitHubPort", () => {
   });
 
   it("resolves repository metadata via gh api and fails closed on missing id or mismatched full_name", async () => {
-    const port = createGhGitHubPort({
-      exec: {
-        async execFile(_cmd, args) {
-          const endpoint = args.at(-1) ?? "";
-          if (endpoint === "/repos/acme/lib-a") {
-            return {
-              stdout: JSON.stringify({
-                id: 99123,
-                full_name: "acme/lib-a",
-                private: true,
-                visibility: "private",
-              }),
-              stderr: "",
-              exitCode: 0,
-            };
-          }
-          if (endpoint === "/repos/acme/renamed") {
-            return {
-              stdout: JSON.stringify({
-                id: 99124,
-                full_name: "acme/other-repo",
-                private: true,
-                visibility: "private",
-              }),
-              stderr: "",
-              exitCode: 0,
-            };
-          }
-          return { stdout: "{}", stderr: "", exitCode: 0 };
-        },
+    const port = isolatedPort({
+      async execFile(_cmd, args) {
+        const endpoint = args.at(-1) ?? "";
+        if (endpoint === "/repos/acme/lib-a") {
+          return {
+            stdout: JSON.stringify({
+              id: 99123,
+              full_name: "acme/lib-a",
+              private: true,
+              visibility: "private",
+            }),
+            stderr: "",
+            exitCode: 0,
+          };
+        }
+        if (endpoint === "/repos/acme/renamed") {
+          return {
+            stdout: JSON.stringify({
+              id: 99124,
+              full_name: "acme/other-repo",
+              private: true,
+              visibility: "private",
+            }),
+            stderr: "",
+            exitCode: 0,
+          };
+        }
+        return { stdout: "{}", stderr: "", exitCode: 0 };
       },
     });
     const meta = await port.getRepositoryMetadata({ repository: "acme/lib-a" });
@@ -130,76 +157,60 @@ describe("createGhGitHubPort", () => {
     );
   });
 
-  describe("reads for the placement policy", () => {
-    const portReturning = (result: { stdout?: string; stderr?: string; exitCode?: number }) => {
+  describe("rate-limit headroom and passive snapshots", () => {
+    const nowMs = Date.parse("2029-12-31T23:30:00.000Z");
+    const resetSec = 1_893_456_000;
+    const resetsAt = "2030-01-01T00:00:00.000Z";
+
+    it("reads REST headroom from response headers and reuses fresh passive snapshot without duplicate /user calls", async () => {
       const calls: (readonly string[])[] = [];
-      const port = createGhGitHubPort({
-        exec: {
-          async execFile(_command, args) {
+      const port = isolatedPort(
+        {
+          async execFile(_cmd, args) {
             calls.push(args);
-            return { stdout: "", stderr: "", exitCode: 0, ...result };
+            return {
+              stdout: `HTTP/2.0 200 OK\r\nX-Ratelimit-Remaining: 1200\r\nX-Ratelimit-Reset: ${resetSec}\r\nX-Ratelimit-Resource: core\r\n\r\n{}`,
+              stderr: "",
+              exitCode: 0,
+            };
           },
         },
-      });
-      return { port, calls };
-    };
-    const workflow = { repository: "acme/demo-app", workflow: "agent.yml" };
-
-    it("reads the API budget from response headers, also when GitHub refuses the call", async () => {
-      const answer = (status: string, remaining: number) =>
-        `HTTP/2.0 ${status}\r\nX-Ratelimit-Remaining: ${remaining}\r\nX-Ratelimit-Reset: 1893456000\r\n\r\n{}`;
-      const resetsAt = "2030-01-01T00:00:00.000Z";
-      const open = portReturning({ stdout: answer("200 OK", 12) });
-      assert.deepEqual(await open.port.getApiBudget(), { remaining: 12, resetsAt });
-      assert.deepEqual(open.calls, [["api", "--include", "/user"]]);
-      const usedUp = portReturning({ stdout: answer("403 Forbidden", 0), exitCode: 1 });
-      assert.deepEqual(await usedUp.port.getApiBudget(), { remaining: 0, resetsAt });
-      await assert.rejects(() => portReturning({ stdout: "{}" }).port.getApiBudget());
-    });
-
-    it("reads each rate limit from the headers of an answer that counts against it", async () => {
-      const calls: string[] = [];
-      const port = createGhGitHubPort({
-        exec: {
-          async execFile(_command, args) {
-            const endpoint = args[2] ?? "";
-            calls.push(endpoint);
-            const [remaining, reset] =
-              endpoint === "graphql" ? [0, 1_893_459_600] : [4_999, 1_893_456_000];
-            const stdout = `HTTP/2.0 200 OK\r\nX-Ratelimit-Remaining: ${remaining}\r\nX-Ratelimit-Reset: ${reset}\r\n\r\n{}`;
-            return { stdout, stderr: "", exitCode: 0 };
-          },
-        },
-      });
+        () => nowMs,
+      );
+      assert.deepEqual(await port.getRestHeadroom(), { remaining: 1200, resetsAt });
       assert.deepEqual(await port.getRateLimits(), {
-        rest: { remaining: 4_999, resetsAt: "2030-01-01T00:00:00.000Z" },
-        graphql: { remaining: 0, resetsAt: "2030-01-01T01:00:00.000Z" },
+        rest: { remaining: 1200, resetsAt },
+        graphql: null,
       });
-      assert.deepEqual(calls, ["/user", "graphql"]);
-      await assert.rejects(() => portReturning({ stdout: "{}" }).port.getRateLimits());
+      assert.deepEqual(calls, [["api", "--include", "/user"]]);
     });
 
-    it("lists the ID and status of recent runs", async () => {
-      const { port, calls } = portReturning({
-        stdout: JSON.stringify({ workflow_runs: [{ id: 7, status: "queued", name: "Agent" }, {}] }),
-      });
-      assert.deepEqual(await port.listRecentRuns(workflow), [
-        { id: 7, status: "queued", title: "Agent" },
-        { id: undefined, status: "" },
-      ]);
-      assert.deepEqual(calls, [
-        [
-          "api",
-          "/repos/acme/demo-app/actions/workflows/agent.yml/runs?per_page=30&exclude_pull_requests=true",
-        ],
-      ]);
+    it("surfaces remaining=0 when GitHub refuses /user with 403 and rate-limit headers", async () => {
+      const port = isolatedPort(
+        {
+          async execFile() {
+            return {
+              stdout: `HTTP/2.0 403 Forbidden\r\nX-Ratelimit-Remaining: 0\r\nX-Ratelimit-Reset: ${resetSec}\r\nX-Ratelimit-Resource: core\r\n\r\n{}`,
+              stderr: "gh: HTTP 403",
+              exitCode: 1,
+            };
+          },
+        },
+        () => nowMs,
+      );
+      assert.deepEqual(await port.getRestHeadroom(), { remaining: 0, resetsAt });
     });
 
-    it("tells a missing workflow from a failed read", async () => {
-      const failing = (stderr: string) => portReturning({ stderr, exitCode: 1 }).port;
-      assert.equal(await failing("gh: Not Found (HTTP 404)").listRecentRuns(workflow), undefined);
-      await assert.rejects(() => failing("gh: HTTP 502").listRecentRuns(workflow), /HTTP 502/);
-      await assert.rejects(() => portReturning({ stdout: "{}" }).port.listRecentRuns(workflow));
+    it("rejects when response carries no rate limit headers", async () => {
+      const port = isolatedPort(
+        {
+          async execFile() {
+            return { stdout: "{}", stderr: "", exitCode: 0 };
+          },
+        },
+        () => nowMs,
+      );
+      await assert.rejects(() => port.getRestHeadroom());
     });
   });
 
@@ -237,7 +248,7 @@ describe("createGhGitHubPort", () => {
         };
       },
     };
-    const port = createGhGitHubPort({ exec });
+    const port = isolatedPort(exec);
     const status = await port.getIssueStatus({ repository: "acme/demo-app", issueNumber: 10 });
     assert.equal(status.labelsTruncated, true);
     assert.equal(status.subIssuesTruncated, true);
@@ -273,7 +284,7 @@ describe("createGhGitHubPort", () => {
         };
       },
     };
-    const port = createGhGitHubPort({ exec });
+    const port = isolatedPort(exec);
     const runStatus = await port.getRunStatus({ repository: "acme/demo-app", runId: 55 });
     assert.deepEqual(
       runStatus.jobs.map((j) => j.name),
@@ -289,11 +300,9 @@ describe("createGhGitHubPort", () => {
       /Malformed JSON/i.test(err.message) &&
       !err.message.includes(secretFragment);
 
-    const malformedPort = createGhGitHubPort({
-      exec: {
-        async execFile() {
-          return { stdout: `{"token":"${secretFragment}"`, stderr: "", exitCode: 0 };
-        },
+    const malformedPort = isolatedPort({
+      async execFile() {
+        return { stdout: `{"token":"${secretFragment}"`, stderr: "", exitCode: 0 };
       },
     });
 

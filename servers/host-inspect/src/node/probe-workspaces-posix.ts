@@ -17,7 +17,24 @@ function buildPosixStatusSummaryAwk(dirtyPathLimit: number | undefined): string 
   return `awk -v p="$d" -v w="$wt" -v g="$gone" -v sl="$slug" 'BEGIN{b="(unknown)";u="";a=0;bh=0;dc=0} /^# branch\\.head /{b=substr($0,15); next} /^# branch\\.upstream /{u=substr($0,19); next} /^# branch\\.ab /{s=$0; gsub(/[^0-9 -]/,"",s); split(s,f," "); a=f[1]+0; bh=(f[2]<0?-f[2]:f[2])+0; next} /^#/{next} /^[^#]/{${countDirty}} END{printf "===REPO===\\t%s\\t%s\\tok\\t%s\\t%s\\t%d\\t%d\\t%d\\t%s\\t%s\\n", p, w, b, u, a, bh, dc, g, sl}'`;
 }
 
-function buildPosixCrossUserInnerProbe(checkBareCheckout: string, summarize: string): string {
+function buildPosixSlugFilterCheck(repoSlug: string | undefined): readonly string[] {
+  if (repoSlug === undefined || repoSlug === "") {
+    return [];
+  }
+  const lower = repoSlug.toLowerCase();
+  return [
+    'if [ -n "$slug" ]; then',
+    '  slug_lc="$(printf "%s" "$slug" | tr \'[:upper:]\' \'[:lower:]\')"',
+    `  if [ "$slug_lc" != ${shellSingleQuote(lower)} ]; then exit 0; fi`,
+    "fi",
+  ];
+}
+
+function buildPosixCrossUserInnerProbe(
+  checkBareCheckout: string,
+  summarize: string,
+  repoSlug: string | undefined,
+): string {
   return [
     'd="$1"',
     "wt=0",
@@ -39,6 +56,7 @@ function buildPosixCrossUserInnerProbe(checkBareCheckout: string, summarize: str
     'set -- "$priv/config"',
     '[ -f "$priv/config.worktree" ] && set -- "$@" "$priv/config.worktree"',
     `slug="$(LC_ALL=C awk '${buildPosixOriginUrlAwk("ini")}' "$@" 2>/dev/null)"`,
+    ...buildPosixSlugFilterCheck(repoSlug),
     'export GIT_NO_LAZY_FETCH=1 GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_DIR="$priv" GIT_OBJECT_DIRECTORY="$XU_OBJECTS" GIT_INDEX_FILE="$XU_INDEX"',
     `if LC_ALL=C grep -Eiq '${BARE_CANDIDATE}' "$@"; then`,
     '  check_bare_checkout -c "safe.directory=$safe_dir" --no-optional-locks',
@@ -63,7 +81,11 @@ function buildPosixCrossUserInnerProbe(checkBareCheckout: string, summarize: str
   ].join("\n");
 }
 
-function buildPosixStandardInnerProbe(checkBareCheckout: string, summarize: string): string {
+function buildPosixStandardInnerProbe(
+  checkBareCheckout: string,
+  summarize: string,
+  repoSlug: string | undefined,
+): string {
   return [
     'd="$1"',
     "wt=0",
@@ -76,6 +98,7 @@ function buildPosixStandardInnerProbe(checkBareCheckout: string, summarize: stri
     "  exit 0",
     "fi",
     `slug="$(printf "%s\\n" "$cfg" | LC_ALL=C awk -F '\\t' '${buildPosixOriginUrlAwk("list")}')"`,
+    ...buildPosixSlugFilterCheck(repoSlug),
     'printf "%s\\n" "$cfg" | LC_ALL=C grep -Eq "^(local|worktree)[[:space:]]+(filter\\.|lfs\\.extension\\.)"',
     "grc=$?",
     'if [ "$grc" -eq 0 ]; then',
@@ -108,12 +131,13 @@ function buildPosixWorkspaceScript(
   maxRepos: number,
   allowCrossUser: boolean,
   dirtyPathLimit: number | undefined,
+  repoSlug: string | undefined,
 ): string {
   const checkBareCheckout = buildPosixBareCheckoutHelper(allowCrossUser);
   const summarize = `printf "%s\\n" "$out" | ${buildPosixStatusSummaryAwk(dirtyPathLimit)}`;
   const innerProbe = allowCrossUser
-    ? buildPosixCrossUserInnerProbe(checkBareCheckout, summarize)
-    : buildPosixStandardInnerProbe(checkBareCheckout, summarize);
+    ? buildPosixCrossUserInnerProbe(checkBareCheckout, summarize, repoSlug)
+    : buildPosixStandardInnerProbe(checkBareCheckout, summarize, repoSlug);
   const skipPattern = [...SKIP_DIRS]
     .filter((name) => name !== ".git")
     .map((name) => `*/${name}`)
@@ -138,6 +162,14 @@ function buildPosixWorkspaceScript(
       ]
     : [];
 
+  const walkSlugFilter =
+    repoSlug === undefined || repoSlug === ""
+      ? []
+      : [
+          `    d_lc="$(printf "%s" "$d" | tr '[:upper:]' '[:lower:]')"`,
+          `    case "$d_lc" in */github.com/*/*|*/gitlab.com/*/*|*/bitbucket.org/*/*) case "$d_lc" in */github.com/${repoSlug.toLowerCase()}|*/github.com/${repoSlug.toLowerCase()}/*|*/gitlab.com/${repoSlug.toLowerCase()}|*/gitlab.com/${repoSlug.toLowerCase()}/*|*/bitbucket.org/${repoSlug.toLowerCase()}|*/bitbucket.org/${repoSlug.toLowerCase()}/*) ;; *) return ;; esac ;; esac`,
+        ];
+
   return [
     ...trustedDefaultsSetup,
     'tmp="$(mktemp)"',
@@ -149,6 +181,7 @@ function buildPosixWorkspaceScript(
     '  local d="$1" depth="$2" child',
     '  [ "$count" -gt "$max_repos" ] && return',
     '  if [ -e "$d/.git" ]; then',
+    ...walkSlugFilter,
     '    case "$seen_list" in *"|$d|"*) return ;; esac',
     '    seen_list="$seen_list|$d|"',
     "    count=$((count + 1))",
@@ -177,16 +210,26 @@ function buildPosixWorkspaceScript(
   ].join("\n");
 }
 
+export interface PosixWorkspaceCommandOptions {
+  readonly maxRepos: number;
+  readonly osName: TargetConfig["os"];
+  readonly allowCrossUser: boolean;
+  readonly dirtyPathLimit: number | undefined;
+  readonly repoSlug?: string | undefined;
+}
+
 export function buildPosixWorkspaceCommand(
   roots: readonly string[],
-  maxRepos: number,
-  osName: TargetConfig["os"],
-  allowCrossUser: boolean,
-  dirtyPathLimit: number | undefined,
+  options: PosixWorkspaceCommandOptions,
 ): string {
-  const script = buildPosixWorkspaceScript(maxRepos, allowCrossUser, dirtyPathLimit);
+  const script = buildPosixWorkspaceScript(
+    options.maxRepos,
+    options.allowCrossUser,
+    options.dirtyPathLimit,
+    options.repoSlug,
+  );
   const b64 = Buffer.from(script, "utf8").toString("base64");
-  const decodeFlag = osName === "darwin" ? "-D" : "-d";
+  const decodeFlag = options.osName === "darwin" ? "-D" : "-d";
   const quotedRoots = roots.map(shellSingleQuote).join(" ");
   return `printf %s ${b64} | base64 ${decodeFlag} | sh -s -- ${quotedRoots}`;
 }

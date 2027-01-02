@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises";
+import { isAbsolute, join, resolve } from "node:path";
+
 import type { TargetConfig } from "../core/config-types.ts";
 import {
   bareCheckoutError,
@@ -14,7 +17,7 @@ import {
   parsePorcelainBlock,
   type RepoLocation,
 } from "../core/porcelain.ts";
-import { extractOriginSlugFromSanitizedConfig } from "../core/repo-slug.ts";
+import { deriveRepoSlugFromPath, extractOriginSlugFromSanitizedConfig } from "../core/repo-slug.ts";
 import { type ExecPort, execFailed, formatExecError } from "./exec.ts";
 import { checkLocalCrossUserRepoSafety, crossUserBareCheckoutScope } from "./git-cross-user.ts";
 import {
@@ -63,26 +66,76 @@ interface LocalRepoInspectOptions {
   readonly timeoutMs: number;
   readonly allowCrossUser: boolean;
   readonly dirtyPathLimit: number | undefined;
+  readonly repoSlug?: string | undefined;
   readonly trustedDefaults?: TrustedGitLineEndingDefaults | undefined;
+}
+
+function slugMismatches(actual: string | undefined, expected: string | undefined): boolean {
+  return (
+    expected !== undefined &&
+    actual !== undefined &&
+    actual.toLowerCase() !== expected.toLowerCase()
+  );
+}
+
+async function readLocalOriginSlugFast(item: RepoLocation): Promise<string | undefined> {
+  const fromPath = deriveRepoSlugFromPath(item.path);
+  if (fromPath !== undefined) {
+    return fromPath;
+  }
+  try {
+    let gitDir = join(item.path, ".git");
+    if (item.isWorktree) {
+      const pointer = (await readFile(gitDir, "utf8")).trim();
+      const match = /^gitdir:\s*(.+)$/i.exec(pointer);
+      if (match?.[1] === undefined) {
+        return undefined;
+      }
+      const rawTarget = match[1].trim();
+      gitDir = isAbsolute(rawTarget) ? rawTarget : resolve(item.path, rawTarget);
+      const commonDirRaw = await readFile(join(gitDir, "commondir"), "utf8").catch(() => undefined);
+      const worktreeConfig = await readFile(join(gitDir, "config.worktree"), "utf8").catch(
+        () => undefined,
+      );
+      const commonDir =
+        commonDirRaw === undefined
+          ? gitDir
+          : isAbsolute(commonDirRaw.trim())
+            ? commonDirRaw.trim()
+            : resolve(gitDir, commonDirRaw.trim());
+      const mainConfig = await readFile(join(commonDir, "config"), "utf8").catch(() => "");
+      return extractOriginSlugFromSanitizedConfig(mainConfig, worktreeConfig);
+    }
+    const configText = await readFile(join(gitDir, "config"), "utf8");
+    return extractOriginSlugFromSanitizedConfig(configText);
+  } catch {
+    return undefined;
+  }
 }
 
 async function inspectLocalCrossUserRepo(
   item: RepoLocation,
   options: LocalRepoInspectOptions,
-): Promise<GitWorkspaceSummary> {
-  const { exec, timeoutMs, dirtyPathLimit, trustedDefaults } = options;
+): Promise<GitWorkspaceSummary | undefined> {
+  const { exec, timeoutMs, dirtyPathLimit, repoSlug: filterSlug, trustedDefaults } = options;
+  if (slugMismatches(deriveRepoSlugFromPath(item.path), filterSlug)) {
+    return undefined;
+  }
   const safety = await checkLocalCrossUserRepoSafety(item.path);
   if (!safety.safe) {
     return makeSkippedSummary(item, UNSAFE_CROSS_USER_CONFIG_REASON);
+  }
+  const repoSlug = extractOriginSlugFromSanitizedConfig(
+    safety.sanitizedConfig,
+    safety.sanitizedWorktreeConfig,
+  );
+  if (slugMismatches(repoSlug, filterSlug)) {
+    return undefined;
   }
   const summary = await withPrivateCrossUserGitDir(
     safety,
     async (privateGit) => {
       const { env, safeDir } = privateGit;
-      const repoSlug = extractOriginSlugFromSanitizedConfig(
-        safety.sanitizedConfig,
-        safety.sanitizedWorktreeConfig,
-      );
       const bareScope = await crossUserBareCheckoutScope(item, safety, privateGit, exec, timeoutMs);
       if (bareScope !== undefined) {
         return makeErrorSummary(item, bareCheckoutError(bareScope), repoSlug);
@@ -108,21 +161,53 @@ async function inspectLocalCrossUserRepo(
   return summary ?? makeSkippedSummary(item, UNSAFE_CROSS_USER_CONFIG_REASON);
 }
 
+type PreStatusOutcome =
+  | { readonly kind: "skip" }
+  | { readonly kind: "summary"; readonly summary: GitWorkspaceSummary }
+  | { readonly kind: "proceed"; readonly repoSlug?: string | undefined };
+
+async function precheckLocalRepo(
+  item: RepoLocation,
+  options: LocalRepoInspectOptions,
+): Promise<PreStatusOutcome> {
+  const { exec, timeoutMs, repoSlug: filterSlug } = options;
+  if (filterSlug !== undefined && slugMismatches(await readLocalOriginSlugFast(item), filterSlug)) {
+    return { kind: "skip" };
+  }
+  const cfgCheck = await checkLocalRepoConfig(item.path, exec, timeoutMs);
+  if (cfgCheck.kind === "filter") {
+    return slugMismatches(cfgCheck.repoSlug, filterSlug)
+      ? { kind: "skip" }
+      : {
+          kind: "summary",
+          summary: makeSkippedSummary(item, FILTER_SKIP_REASON, cfgCheck.repoSlug),
+        };
+  }
+  if (cfgCheck.kind !== "ok") {
+    return {
+      kind: "summary",
+      summary: makeErrorSummary(item, `git config check failed: ${cfgCheck.detail}`),
+    };
+  }
+  return slugMismatches(cfgCheck.repoSlug, filterSlug)
+    ? { kind: "skip" }
+    : { kind: "proceed", repoSlug: cfgCheck.repoSlug };
+}
+
 async function inspectLocalRepo(
   item: RepoLocation,
   options: LocalRepoInspectOptions,
-): Promise<GitWorkspaceSummary> {
+): Promise<GitWorkspaceSummary | undefined> {
   const { exec, timeoutMs, allowCrossUser, dirtyPathLimit } = options;
   if (allowCrossUser) {
     return await inspectLocalCrossUserRepo(item, options);
   }
-
-  const cfgCheck = await checkLocalRepoConfig(item.path, exec, timeoutMs);
-  if (cfgCheck.kind === "filter") {
-    return makeSkippedSummary(item, FILTER_SKIP_REASON, cfgCheck.repoSlug);
+  const precheck = await precheckLocalRepo(item, options);
+  if (precheck.kind === "skip") {
+    return undefined;
   }
-  if (cfgCheck.kind !== "ok") {
-    return makeErrorSummary(item, `git config check failed: ${cfgCheck.detail}`);
+  if (precheck.kind === "summary") {
+    return precheck.summary;
   }
 
   const res = await exec.execFile(
@@ -143,7 +228,7 @@ async function inspectLocalRepo(
   if (res.exitCode === GIT_FATAL_EXIT && !res.timedOut && !res.truncated) {
     const scope = await localBareCheckoutScope(item, exec, timeoutMs);
     if (scope !== undefined) {
-      return makeErrorSummary(item, bareCheckoutError(scope), cfgCheck.repoSlug);
+      return makeErrorSummary(item, bareCheckoutError(scope), precheck.repoSlug);
     }
   }
   if (execFailed(res)) {
@@ -157,7 +242,7 @@ async function inspectLocalRepo(
   }
   return parsePorcelainBlock(item.path, item.isWorktree, res.stdout.split(/\r?\n/), {
     goneBranchCount,
-    repoSlug: cfgCheck.repoSlug,
+    repoSlug: precheck.repoSlug,
     dirtyPathLimit,
   });
 }
@@ -171,6 +256,7 @@ export async function probeLocalWorkspaces(
     readonly includeClean: boolean;
     readonly startedAt: number;
     readonly dirtyPathLimit: number | undefined;
+    readonly repoSlug?: string | undefined;
   },
 ): Promise<GitWorkspacesResult> {
   const state: DiscoveryState = { seen: new Set(), out: [], limit: maxRepos + 1 };
@@ -181,7 +267,13 @@ export async function probeLocalWorkspaces(
     }
   }
 
-  const repos = state.out.slice(0, maxRepos);
+  const discovered =
+    options.repoSlug === undefined
+      ? state.out
+      : state.out.filter(
+          (item) => !slugMismatches(deriveRepoSlugFromPath(item.path), options.repoSlug),
+        );
+  const repos = discovered.slice(0, maxRepos);
   const all: GitWorkspaceSummary[] = [];
   const perRepoTimeout = Math.min(4000, target.timeoutMs);
   const allowCrossUser = Boolean(target.allowCrossUserGitRepos);
@@ -196,15 +288,17 @@ export async function probeLocalWorkspaces(
       const item = repos[cursor];
       cursor += 1;
       if (item !== undefined) {
-        all.push(
-          await inspectLocalRepo(item, {
-            exec: options.exec,
-            timeoutMs: perRepoTimeout,
-            allowCrossUser,
-            dirtyPathLimit: options.dirtyPathLimit,
-            trustedDefaults,
-          }),
-        );
+        const inspected = await inspectLocalRepo(item, {
+          exec: options.exec,
+          timeoutMs: perRepoTimeout,
+          allowCrossUser,
+          dirtyPathLimit: options.dirtyPathLimit,
+          repoSlug: options.repoSlug,
+          trustedDefaults,
+        });
+        if (inspected !== undefined) {
+          all.push(inspected);
+        }
       }
     }
   });
@@ -213,6 +307,6 @@ export async function probeLocalWorkspaces(
   return finalizeWorkspaceResult(target, all, unavailableRoots, {
     includeClean: options.includeClean,
     durationMs: Date.now() - options.startedAt,
-    truncated: state.out.length > maxRepos,
+    truncated: discovered.length > maxRepos,
   });
 }

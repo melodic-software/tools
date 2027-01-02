@@ -21,7 +21,7 @@ describe("cloud-agent CLI entrypoint", () => {
         repositories: [TEST_REPOSITORY],
         allowedWorkflows: [TEST_WORKFLOW],
         ghCommand: join(folder, "missing-gh"),
-        apiReserve: 0,
+        rateLimitHeadroomFloor: 0,
       }),
     );
   });
@@ -52,11 +52,11 @@ describe("cloud-agent CLI entrypoint", () => {
         readErrorCode(remove, deleteOptIn),
       ]),
       [
-        "POLICY_DENIED",
-        "POLICY_DENIED",
+        "PolicyDenied",
+        "PolicyDenied",
         "UPSTREAM_FAILED",
-        "POLICY_DENIED",
-        "POLICY_DENIED",
+        "PolicyDenied",
+        "PolicyDenied",
         "UPSTREAM_FAILED",
       ],
     );

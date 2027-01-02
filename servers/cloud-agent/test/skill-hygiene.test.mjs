@@ -8,11 +8,11 @@ import { testServedSkill } from "@melodic-software/mcp-skills/testing";
 import { createCloudAgentServer, DEFAULT_TIMEOUT_MS, MAX_PROMPT_CHARS } from "../src/server.ts";
 import { TEST_CONFIG, TEST_WORKFLOW } from "../src/test-support/config.ts";
 
-const run = { workflow: TEST_WORKFLOW, maxActivePerRepository: 1 };
+const run = { workflow: TEST_WORKFLOW };
 const text = await testServedSkill({
   name: "cloud-agent",
   server: createCloudAgentServer({
-    config: { ...TEST_CONFIG, readonlyRun: run, draftPrRun: run },
+    config: { ...TEST_CONFIG, readonlyRun: run, verifyRun: run, draftPrRun: run },
     allowDispatch: true,
     allowDelete: true,
   }),
@@ -23,7 +23,7 @@ const text = await testServedSkill({
 const CODE_LITERAL = /["']([A-Z][A-Z0-9_]+)["']/g;
 const CATALOGS = [
   new URL("../src/errors.ts", import.meta.url),
-  new URL("../src/placement-policy.ts", import.meta.url),
+  new URL("../src/admission-policy.ts", import.meta.url),
   new URL("../src/errors.ts", import.meta.resolve("@melodic-software/github-cli")),
 ];
 

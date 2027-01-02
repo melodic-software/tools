@@ -17,7 +17,7 @@ Global options:
 Commands:
   targets
   workspaces     [--format preflight-v1|json] [--target <name>] [--repo-slug <owner/repo>]
-                 [--include-clean] [--max-repos <n>] [--timeout-ms <ms>]
+                 [--include-clean] [--skip-local] [--max-repos <n>] [--timeout-ms <ms>]
   host-tools     [--target <name>] [--timeout-ms <ms>]
 
   --max-repos    Inspect up to this many repositories per target (default: ${DEFAULT_MAX_REPOS}).
@@ -29,7 +29,7 @@ export interface ParsedFlags {
   readonly booleans: ReadonlySet<string>;
 }
 
-const BOOLEAN_FLAGS = new Set(["help", "version", "include-clean"]);
+const BOOLEAN_FLAGS = new Set(["help", "version", "include-clean", "skip-local"]);
 const ALLOWED_FLAGS_BY_COMMAND: Readonly<Record<string, ReadonlySet<string>>> = Object.freeze({
   targets: new Set(["config", "help", "version"]),
   workspaces: new Set([
@@ -40,6 +40,7 @@ const ALLOWED_FLAGS_BY_COMMAND: Readonly<Record<string, ReadonlySet<string>>> = 
     "target",
     "repo-slug",
     "include-clean",
+    "skip-local",
     "max-repos",
     "timeout-ms",
   ]),
@@ -147,15 +148,19 @@ export function selectCliTargets(
   config: ResolvedHostInspectConfig,
   targetName: string | undefined,
   timeoutOverrideMs: number | undefined,
+  options?: { readonly skipLocal?: boolean | undefined },
 ): readonly TargetConfig[] {
-  const selected =
+  const matched =
     targetName === undefined
       ? config.targets
       : config.targets.filter((item) => item.name.toLowerCase() === targetName.toLowerCase());
-  if (targetName !== undefined && selected.length === 0) {
+  if (targetName !== undefined && matched.length === 0) {
     const names = config.targets.map((item) => item.name).join(", ");
     throw new Error(`Unknown target "${targetName}". Configured targets: ${names}`);
   }
+  const selected = options?.skipLocal
+    ? matched.filter((item) => item.transport !== "local")
+    : matched;
   if (timeoutOverrideMs === undefined) {
     return selected;
   }
