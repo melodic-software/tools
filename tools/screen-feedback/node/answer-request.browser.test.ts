@@ -111,7 +111,7 @@ suite("answers to a request", { concurrency: 4 }, () => {
     await page.reload();
     const again = await personAt(page);
     await again.sees("Check before you send");
-    await again.click(".request-foot > .button");
+    await again.press("Send 2 answers");
     await again.seesNoLonger("Check before you send");
     await again.seesKey("In your own words");
     assert.deepEqual(await responsesTo(stage), []);
