@@ -17,10 +17,36 @@ jobs:
       fail-fast: false
       max-parallel: 10
       matrix:
-        target: [20a6a1fa2f221147d050e3f482275f54c579e5c8]
+        target: [d75e84212472236297c8d1865239721a0330c0e4]
         part:
-          - details
+          - seen
+          - words
+          - phone
+          - arrows
+          - themes
+          - journeys
+          - states
+          - controls
+          - keys
+          - pages
+          - request
+          - chromium
+          - webkit
+          - firefox
           - handover
+          - open-points
+          - answers
+          - quick
+          - again
+          - details
+          - trouble
+          - second-press
+          - windows
+          - redrawn
+          - first-press
+          - list-answers
+          - list-entries
+          - choices
     steps:
       - name: Check out the version that is tested
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
