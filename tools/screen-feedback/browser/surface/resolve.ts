@@ -88,7 +88,7 @@ function elementSaying(quote: Quote, path: string, text: PageText, fit?: Fit): E
 function findWords({ quote, isAmbiguous }: Read, text: PageText): Found | undefined {
   const part = quote && text.find(quote);
   const range = part && text.rangeOf(part);
-  const element = range?.startContainer.parentElement;
+  const element = range && elementAround(range.startContainer);
   return range && element ? { element, range, isSure: !isAmbiguous } : undefined;
 }
 
