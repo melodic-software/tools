@@ -26,9 +26,11 @@ test("the message of an error keeps what tells the cause", () => {
   const said = [
     "TypeError: Cannot read properties of undefined (reading 'map')\n    at draw (app.js:1:2)",
     'Error: "Tern" was refused by http://localhost:5173/ships?token=abc (500)',
+    "Error: cannot connect to wss://anna:pw@localhost/live?session=hunter2",
   ];
   assert.deepEqual(said.map(messageWithoutContent), [
     "TypeError: Cannot read properties of undefined (reading 'map')",
     'Error: "…" was refused by http://localhost:5173/ships (500)',
+    "Error: cannot connect to wss://localhost/live",
   ]);
 });

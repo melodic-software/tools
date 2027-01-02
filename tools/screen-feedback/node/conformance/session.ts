@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { Readable } from "node:stream";
 import { describe, test } from "node:test";
 
 import { hasBody, type Item, newResponse } from "../../core/annotation.ts";
 import type { AgentSession, Seen, Storage } from "../../core/contracts.ts";
 import { contentOf } from "../../core/edit.ts";
+import { newAttachment, withAttachment } from "../../core/files.ts";
 import {
   acknowledged,
   at,
@@ -29,6 +31,7 @@ import type { AnswerToRequest } from "../../core/response.ts";
 type Session = Awaited<ReturnType<typeof openWithOneTab>>;
 const always = new AbortController().signal;
 const now = AbortSignal.abort();
+const aFile = { name: "list.csv", type: "text/csv" } as const;
 const wordsOf = (item: Item): string =>
   hasBody(item)
     ? item.body.map((one) => ("value" in one ? one.value : "")).join()
@@ -237,6 +240,26 @@ export const sessionSuite = (place: string, newStorage: () => Promise<Storage>):
       assert.equal(namesOf(numberedComments).get(id(7))?.number, 5, "no number is used again");
     });
 
+    test("The files of cleared comments could still be read.", async () => {
+      const session = await openWithOneTab(await newStorage());
+      const { person, agent } = session;
+      const withFile = (number: number): Item =>
+        withAttachment(comment(number, "Wider"), newAttachment(id(70 + number), aFile));
+      for (const number of [1, 2, 3]) {
+        const content = Readable.from([Buffer.from("One")]);
+        await person.keepFile({ id: id(70 + number), name: aFile.name, content });
+      }
+      await agent.acknowledge(await sentBatch(session, withFile(1)));
+      await person.keep(withFile(2));
+      await person.clear();
+      const files = await Promise.all([1, 2, 3].map((number) => person.readFile(id(70 + number))));
+      assert.deepEqual(
+        files.map((file) => file !== undefined),
+        [false, true, true],
+        "a draft keeps its file, and one that was just added stays",
+      );
+    });
+
     test("an agent cannot clear what it has not read", async () => {
       const session = await openWithOneTab(await newStorage());
       const batch = await sentBatch(session, comment(1, "Wider"));
@@ -431,6 +454,13 @@ export const sessionSuite = (place: string, newStorage: () => Promise<Storage>):
           body: [{ type: "TextualBody", purpose: "replying", value: "words-of-a-draft" }],
         }),
       );
+      const event = {
+        at: at(1),
+        action: "choose",
+        on: target(31),
+        option: "words-of-a-draft",
+      } as const;
+      person.tellHappened({ name: "breadcrumbs", event });
       const heard = [await agent.read(), await agent.listen(now)];
       assert.doesNotMatch(JSON.stringify(heard), /words-of-a-draft/);
       const { draftCount, draftsSince } = await agent.read();

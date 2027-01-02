@@ -6,7 +6,7 @@ import type { Edit } from "./edit.ts";
 import type { FrameHere, FramesAround } from "./frames.ts";
 import type { Response } from "./generated/feedback-log.ts";
 import type { Breadcrumb } from "./recent.ts";
-import type { Reason } from "./refused.ts";
+import type { Refused } from "./refused.ts";
 import type { Selectors } from "./selectors.ts";
 import type { Size } from "./shapes.ts";
 
@@ -72,10 +72,7 @@ export interface Done {
 }
 export type Outcome =
   | Done
-  | {
-      readonly isDone: false;
-      readonly refused?: { readonly reason: Reason; readonly about: string };
-    };
+  | { readonly isDone: false; readonly refused?: Pick<Refused, "reason" | "about" | "others"> };
 export type ToDocument =
   | { readonly type: "push"; readonly push: Push }
   | { readonly type: "outcome"; readonly request: string; readonly outcome: Outcome }

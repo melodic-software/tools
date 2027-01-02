@@ -7,6 +7,7 @@ import {
   snapshotsOf,
   withAttachment,
   withFilesOf,
+  withMissing,
   withoutFiles,
 } from "./files.ts";
 import { comment, id, reply, snapshot, target } from "./fixtures/conversation.ts";
@@ -60,4 +61,12 @@ test("A reply that became a comment lost its files.", () => {
   const lost = withAttachment(reply(2, 1, { "sf:missingFiles": ["notes.txt"] }), file);
   const kept = withFilesOf(comment(3, "Which one?"), lost);
   assert.deepEqual([filesOf(kept), kept["sf:missingFiles"]], [[id(72)], ["notes.txt"]]);
+});
+
+test("the names of files that are gone stay, after those that were missing before", () => {
+  const file = newAttachment(id(72), { name: "list.csv", type: "text/csv" });
+  const item = withAttachment(comment(1, "Wider", { "sf:missingFiles": ["notes.txt"] }), file);
+  const without = withMissing(item, new Set([id(72)]));
+  assert.deepEqual([filesOf(without), without["sf:missingFiles"]], [[], ["notes.txt", "list.csv"]]);
+  assert.deepEqual(withMissing(item, new Set()), item);
 });

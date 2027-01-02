@@ -125,8 +125,9 @@ export function folderStorage(path: string): FolderStorage {
         }
       });
     },
-    async clearLog() {
+    async clearLog(named) {
       asOne(() => database.exec("DELETE FROM events; DELETE FROM last_read"));
+      await Promise.all(named.map((id) => rm(folderOf(id), { recursive: true, force: true })));
     },
     async keep(item) {
       keepItem.run(item.id, JSON.stringify(item));
