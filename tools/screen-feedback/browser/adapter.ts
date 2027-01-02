@@ -3,11 +3,31 @@ import type { Setting, Values } from "@melodic-software/tuning-values/value.ts";
 import type { Box, Point } from "../core/shapes.ts";
 
 type Json = string | number | boolean | null | readonly Json[] | { readonly [name: string]: Json };
-export interface DrawnObjects {
-  hitTest(point: Point): { readonly name: string; readonly box: Box } | undefined;
-  getByName(name: string): { readonly name: string; readonly box: Box } | undefined;
+interface NamedBox {
+  readonly name: string;
+  readonly box: Box;
 }
-/** "description" says the state in one sentence of plain words. "now" is what "restore" needs. */
+/**
+ * "name" is what a person calls the object, and stands in the title of the comment. "anchor" is the
+ * page's own, such as the point in the coordinates of a model. It is kept with the comment, and
+ * "getByName" gets it back to say where that is now. A box without a size is a point there. For a
+ * rectangle, an ellipse, an arrow or a free drawing the tool asks about several of its points, and
+ * the mark moves, turns and grows with them.
+ * "isHidden" says that the place is still there but not in sight, as on the far side of a model.
+ * "show" turns to a place that is not in sight, when a person asks for it: call "changed" as you
+ * draw, and let its promise end when the place is there.
+ * Give undefined for a place that is gone, as in a new version of the model, and for one that is
+ * not yours: several parts of a page can use the same name.
+ */
+export interface DrawnObjects {
+  hitTest(point: Point): (NamedBox & { readonly anchor?: Json }) | undefined;
+  getByName(name: string, anchor?: Json): (NamedBox & { readonly isHidden?: boolean }) | undefined;
+  show?(name: string, anchor?: Json): void | Promise<void>;
+}
+/**
+ * "description" says the state in one sentence of plain words, such as which version of a model is
+ * shown. Each comment keeps it. "now" is what "restore" needs.
+ */
 export interface StateNow {
   readonly description: string;
   readonly now: Json;
@@ -29,7 +49,7 @@ export interface ListOfPage {
 }
 /**
  * What an application may do with the tool, or with its button as long as the tool is not loaded.
- * "keepClear" only chooses the corner at the start: a place that the person has chosen stays.
+ * "keepClear" only chooses the corner at the start: a position that the person has chosen stays.
  */
 export interface Feedback {
   open(): void;
@@ -39,12 +59,12 @@ export interface Feedback {
 /**
  * What an application may hand over as globalThis.screenFeedback, before or after the tool starts.
  * Each field may be left out, and then nothing of it is shown. Points and boxes are in pixels of its
- * window. The tool takes copies, made of JSON text. "restore" and "act" refuse by throwing an Error,
+ * viewport. The tool takes copies, made of JSON text. "restore" and "act" refuse by throwing an Error,
  * and the person reads its message. "objects" are those that the application draws on a canvas.
- * "screenshot" is the whole window as it is now, without what is private. "subscribe" says when
+ * "screenshot" is the whole viewport as it is now, without what is private. "subscribe" says when
  * values, lists or places of objects are no longer what they were: call "changed" after drawing, also
  * in each frame, and the marks on objects follow. "onReady" comes again with another Feedback when
- * the tool takes the place of its button: keep only the newest.
+ * the tool replaces its button: keep only the newest.
  */
 export interface Adapter {
   pause?(): () => void;
