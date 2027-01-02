@@ -15,20 +15,23 @@ export const isReading = ({ method }: Pick<Request, "method">): boolean =>
 export const isForSocket = ({ headers }: Pick<Request, "headers">): boolean =>
   headers.upgrade?.toLowerCase() === "websocket";
 
-/** The one place that decides who gets an answer. `ownName` is that of a page below .localhost. */
-export function refuseStrangers(request: Request, isOpenToAll: boolean, ownName?: string): void {
-  const names = ownName ? [...ownNames, `${ownName}.localhost`] : ownNames;
-  if (!isFromHere(request) || !isUnder(names, request)) {
+interface Rules {
+  readonly isOpenToAll?: boolean;
+  readonly isOnlyInFrames?: boolean;
+  readonly name?: string | undefined;
+}
+
+/** The one place that decides who gets an answer. A sandboxed page has no origin, and gets not even what is open to all. */
+export function refuseStrangers(
+  request: Request,
+  { isOpenToAll = false, isOnlyInFrames = false, name }: Rules,
+): void {
+  const names = name ? [...ownNames, `${name}.localhost`] : ownNames;
+  if (!isFromHere(request) || !isUnder(names, request) || hasNoOrigin(request)) {
     throw new Refusal(words.notOurPage, http.HTTP_STATUS_FORBIDDEN);
   }
-  if (isReading(request) && isForSocket(request)) {
-    if (!mayAct(request)) {
-      throw new Refusal(words.notAllowed, http.HTTP_STATUS_FORBIDDEN);
-    }
-  } else if (isReading(request)) {
-    if (!isOpenToAll && !mayRead(request)) {
-      throw new Refusal(words.notOurPage, http.HTTP_STATUS_FORBIDDEN);
-    }
+  if (isReading(request)) {
+    refuseRead(request, isOpenToAll, isOnlyInFrames);
   } else if (!mayAct(request)) {
     throw new Refusal(words.notAllowed, http.HTTP_STATUS_FORBIDDEN);
   } else if (!isJson(request)) {
@@ -36,10 +39,26 @@ export function refuseStrangers(request: Request, isOpenToAll: boolean, ownName?
   }
 }
 
+function refuseRead(request: Request, isOpenToAll: boolean, isOnlyInFrames: boolean): void {
+  if (isForSocket(request)) {
+    if (!mayAct(request)) {
+      throw new Refusal(words.notAllowed, http.HTTP_STATUS_FORBIDDEN);
+    }
+  } else if (isOnlyInFrames) {
+    if (request.headers["sec-fetch-dest"] !== "iframe") {
+      throw new Refusal(words.onlyInFrames, http.HTTP_STATUS_FORBIDDEN);
+    }
+  } else if (!isOpenToAll && !mayRead(request)) {
+    throw new Refusal(words.notOurPage, http.HTTP_STATUS_FORBIDDEN);
+  }
+}
+
 const isFromHere = ({ socket }: Request): boolean => thisComputer.test(socket.remoteAddress ?? "");
 
 const isUnder = (names: readonly string[], { headers, socket }: Request): boolean =>
   names.some((name) => headers.host === `${name}:${socket.localPort}`);
+
+const hasNoOrigin = ({ headers }: Request): boolean => headers.origin === "null";
 
 function mayRead({ headers }: Request): boolean {
   const from = headers["sec-fetch-site"] ?? "none";

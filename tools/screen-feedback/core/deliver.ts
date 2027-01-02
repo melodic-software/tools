@@ -18,11 +18,6 @@ interface Waiting {
   readonly item: Item;
   readonly request?: string;
 }
-/**
- * "send" gives a request up after the 30 seconds of patienceMilliseconds, or later when its pictures
- * need longer on a slow line. Then the same is sent again, with the same "id". What the person changes and sends later has another one. "request" is the id
- * that the page gave the request that an answer or a question belongs to.
- */
 export interface Delivery {
   send(one: Waiting, isLeaving: boolean): Promise<Arrival>;
   outlivesPage(one: Waiting): boolean;
@@ -148,10 +143,12 @@ export function openDeliveries({ agent, delivery, onTheWay, alone, changed }: Gi
     });
   }
   function deliverNext(): Promise<void> {
-    next ??= last.then(() => {
-      next = undefined;
-      return deliver();
-    });
+    next ??= last
+      .catch(() => undefined)
+      .then(() => {
+        next = undefined;
+        return deliver();
+      });
     last = next;
     return next;
   }
