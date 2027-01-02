@@ -66,6 +66,7 @@ export function endedRequests({
     }
     try {
       await how(ended.draft);
+      say(failed, "");
       lastOpen = undefined;
       redraw();
       focusPanel();
@@ -108,7 +109,11 @@ export function endedRequests({
     );
   }
   function redraw(): void {
+    const before = ended?.now.request.id;
     ended = view && endedIn(view);
+    if (ended?.now.request.id !== before) {
+      say(failed, "");
+    }
     const { draft, lines = [] } = ended ?? {};
     const what = ended ? wordsAbout(ended) : "";
     const said = draft ? word("request.notSent", { what }) : what;
