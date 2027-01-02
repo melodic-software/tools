@@ -205,12 +205,12 @@ within 100 started stopped
 kill -TERM "$pid"
 if within 100 has_ended "$pid"; then
   wait "$pid"
-  RC=$?
+  rc_stopped=$?
   run --status
-  if ((RC == 0)) && [[ "$OUT" == *"locked slots: 0"* ]] && ! pgrep -f "hold.sh $WORK stopped" >/dev/null; then
+  if ((rc_stopped == 143 && RC == 0)) && [[ "$OUT" == *"locked slots: 0"* ]] && ! pgrep -f "hold.sh $WORK stopped" >/dev/null; then
     pass "stopping the gate stops its command and frees the slot"
   else
-    fail "a stopped gate should leave nothing behind" "$OUT"
+    fail "a stopped gate should leave nothing behind" "rc_stopped=$rc_stopped rc_status=$RC out=$OUT"
   fi
 else
   fail "the gate should end when it is stopped"
@@ -228,6 +228,22 @@ if ((RC == 2)) && [[ "$ERR" == *"lock directory"* ]]; then
   pass "a symbolic link in place of the lock directory exits 2"
 else
   fail "a linked lock directory should be refused" "rc=$RC err=$ERR"
+fi
+XDG_RUNTIME_DIR="$WORK/foreign" run --status
+if ((RC == 2)) && [[ "$ERR" == *"lock directory"* ]]; then
+  pass "--status refuses a symbolic link in place of the lock directory"
+else
+  fail "--status should refuse a linked lock directory" "rc=$RC err=$ERR"
+fi
+
+if command -v python3 >/dev/null 2>&1; then
+  pty_out="$(HOST_GATE_MINUTES=0.1 python3 "$SCRIPT_DIR/pty-check.py" "$ENGINE")"
+  rc_pty=$?
+  if ((rc_pty == 0)) && [[ "$pty_out" == *"got:hello"* ]]; then
+    pass "a command on an interactive terminal reads from the terminal"
+  else
+    fail "an interactive terminal command should read without SIGTTIN" "rc=$rc_pty out=$pty_out"
+  fi
 fi
 
 cat >"$WORK/probe.sh" <<'EOF'

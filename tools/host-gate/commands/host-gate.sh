@@ -20,6 +20,7 @@ headroom_delays=(1 2 4 8 16)
 slot_busy=75
 ticket=""
 gate_pid=""
+use_job_control=0
 stopped=0
 interrupted=0
 
@@ -109,7 +110,7 @@ lock_of() {
 count_locked_except() {
   local own="$1" lock locked=0
   for lock in "$lock_dir"/slot-*.lock; do
-    if [[ -e "$lock" && "$lock" != "$own" ]] && ! flock -n -s "$lock" true; then
+    if [[ -f "$lock" && ! -L "$lock" && "$lock" != "$own" ]] && ! flock -n -s "$lock" true; then
       locked=$((locked + 1))
     fi
   done
@@ -131,11 +132,15 @@ slots_by_contention() {
   done | sort -n -k1,1 -k2,2 | cut -d ' ' -f 3
 }
 
-make_lock_dir() {
-  mkdir -m 0700 "$lock_dir" 2>/dev/null || true
+check_lock_dir() {
   if [[ ! -d "$lock_dir" || -L "$lock_dir" || ! -O "$lock_dir" ]]; then
     die "the lock directory cannot be made, or is not a directory of this user: $lock_dir"
   fi
+}
+
+make_lock_dir() {
+  mkdir -m 0700 "$lock_dir" 2>/dev/null || true
+  check_lock_dir
   chmod 0700 "$lock_dir"
 }
 
@@ -154,35 +159,48 @@ await_headroom() {
 }
 
 start_in_slot() {
-  local own="$2" idle=(nice -n 19)
+  local own="$2" idle=(nice -n 19) timeout_args=("--kill-after=$kill_after_seconds")
   printf '%d' "$$" >"$1"
   shift 2
   await_headroom "$own"
   if ionice -c3 true 2>/dev/null; then
     idle+=(ionice -c3)
   fi
+  if [[ -t 0 ]]; then
+    timeout_args=(--foreground "${timeout_args[@]}")
+  fi
   export UseSharedCompilation=false HOST_GATE_HELD="$lock_dir"
-  exec "${idle[@]}" timeout "--kill-after=$kill_after_seconds" "${minutes}m" "$@"
+  exec "${idle[@]}" timeout "${timeout_args[@]}" "${minutes}m" "$@"
 }
 
 # shellcheck disable=SC2329 # false-positive: the signal trap calls it
 stop() {
-  local running=""
+  local running="" target
   stopped=1
   interrupted=1
   [[ -n "$gate_pid" ]] || exit 143
   running="$(<"$ticket")"
-  kill -TERM -- "${running:--$gate_pid}" 2>/dev/null || true
+  target="${running:-$gate_pid}"
+  if [[ -z "$running" ]] && ((use_job_control == 1)); then
+    target="-$gate_pid"
+  fi
+  kill -TERM -- "$target" 2>/dev/null || true
 }
 
 try_slot() {
   local slot="$1" patience="$2" lock code
   shift 2
   lock="$(lock_of "$slot")"
-  set -m
-  flock -o "$patience" -E "$slot_busy" "$lock" "$BASH" "$self" --in-slot "$ticket" "$lock" "$@" &
+  if [[ -t 0 ]]; then
+    use_job_control=0
+    flock -o "$patience" -E "$slot_busy" "$lock" "$BASH" "$self" --in-slot "$ticket" "$lock" "$@" <&0 &
+  else
+    use_job_control=1
+    set -m
+    flock -o "$patience" -E "$slot_busy" "$lock" "$BASH" "$self" --in-slot "$ticket" "$lock" "$@" &
+    set +m
+  fi
   gate_pid=$!
-  set +m
   while :; do
     interrupted=0
     code=0
@@ -190,11 +208,11 @@ try_slot() {
     ((interrupted == 1)) || break
   done
   gate_pid=""
+  ((stopped == 0)) || exit 143
   if [[ -s "$ticket" ]]; then
     report_limit "$code"
     exit "$code"
   fi
-  ((stopped == 0)) || exit 143
   ((code == slot_busy)) || die "flock failed with exit $code on $lock"
 }
 
@@ -227,10 +245,14 @@ run_gated() {
 }
 
 print_status() {
-  local available
+  local available locked=0
   available="$(available_mib)"
+  if [[ -e "$lock_dir" || -L "$lock_dir" ]]; then
+    check_lock_dir
+    locked="$(count_locked_except "")"
+  fi
   printf 'slots: %d\n' "$(slot_count)"
-  printf 'locked slots: %d\n' "$(count_locked_except "")"
+  printf 'locked slots: %d\n' "$locked"
   printf 'lock directory: %s\n' "$lock_dir"
   printf 'available MiB: %s\n' "${available:-unknown}"
 }
