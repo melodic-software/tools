@@ -4,6 +4,7 @@ import { settingsInUse } from "../browser/settings-in-use.ts";
 import { slicesWithAgent } from "../browser/slices.ts";
 import { WrongRequest } from "../core/mistake.ts";
 import { openSettings } from "../core/open-settings.ts";
+import { jsonInOneLine } from "../core/quoted.ts";
 import { answerSettings } from "../node/answer-settings.ts";
 import { callProcess, startProcess } from "../node/call-process.ts";
 import { callerFolder } from "../node/caller-folder.ts";
@@ -90,7 +91,7 @@ async function main(): Promise<number> {
     store: store.folder,
     ...(next && { next: commandOf(store, next) }),
   };
-  process.stdout.write(`${JSON.stringify(told)}\n`);
+  process.stdout.write(`${jsonInOneLine(told)}\n`);
   return exitCode;
 }
 
@@ -98,6 +99,6 @@ try {
   process.exitCode = await main();
 } catch (error) {
   const { message } = error as Error;
-  process.stdout.write(`${JSON.stringify({ refused: message })}\n`);
+  process.stdout.write(`${jsonInOneLine({ refused: message })}\n`);
   process.exitCode = error instanceof WrongRequest ? exitCodes.wrongRequest : exitCodes.refused;
 }
