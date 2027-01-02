@@ -20,9 +20,12 @@ export function memoryStorage(): Storage {
     async append(more) {
       events.push(...more);
     },
-    async clearLog() {
+    async clearLog(named) {
       events.length = 0;
       lastRead.clear();
+      for (const id of named) {
+        files.delete(id);
+      }
     },
     async keep(item) {
       drafts.set(item.id, item);
@@ -39,7 +42,10 @@ export function memoryStorage(): Storage {
     async keepFile({ id, content }) {
       files.set(id, await wholeOf(content));
     },
-    readFile: async (id) => files.get(id),
+    async readFile(id, mostBytes = Number.POSITIVE_INFINITY) {
+      const content = files.get(id);
+      return content && content.length <= mostBytes ? content : undefined;
+    },
     async keepOnlyFiles(named) {
       for (const id of [...files.keys()].filter((one) => !named.has(one))) {
         files.delete(id);

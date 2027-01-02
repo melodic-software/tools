@@ -287,7 +287,7 @@ test("a store that ends a write by itself says why, and goes on afterwards", asy
   const event = sent(10, comment(1, "Smaller"));
   await storage.append([event]);
   await assert.rejects(storage.append([sent(11, comment(2, "Wider"))]), /The disk is full/);
-  await assert.rejects(storage.clearLog(), /The disk is full/);
+  await assert.rejects(storage.clearLog([]), /The disk is full/);
   await storage.append([event]);
   assert.deepEqual((await storage.load()).events, [event, event]);
 });

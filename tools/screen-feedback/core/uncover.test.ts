@@ -19,6 +19,11 @@ test("a mark under a window goes to the middle of the larger free part", () => {
   assert.equal(scrollThatUncovers(thing(20, 100), [above], 740), 120 - 530);
 });
 
+test("a mark outside of what is seen comes into it, also when no window is over it", () => {
+  assert.equal(scrollThatUncovers(thing(20, -100), [panel], 800), -100 + 20 - 400);
+  assert.equal(scrollThatUncovers(thing(20, 900), [panel], 800), 900 + 20 - 400);
+});
+
 test("of a mark that is higher than the free part the beginning is seen", () => {
   assert.equal(scrollThatUncovers(thing(20, 300, 900), [sheet], 740), 288);
 });

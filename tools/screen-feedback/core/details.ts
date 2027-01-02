@@ -1,6 +1,7 @@
 import { hasMark } from "./compose.ts";
 import { snapshotsOf } from "./files.ts";
 import type { Comment, Reply, Snapshot } from "./generated/feedback-log.ts";
+import { newestOf } from "./log.ts";
 import type { Recent } from "./recent.ts";
 import type { Values } from "./settings.ts";
 
@@ -22,7 +23,7 @@ interface Now {
 export function detailsFor(joined: Comment | undefined, now: Now): Details {
   const before = joined ? snapshotsOf(joined) : [];
   const isGoingOn = joined !== undefined && hasMark(joined);
-  const since = (isGoingOn && before.at(-1)?.sourceDate) || "";
+  const since = isGoingOn ? newestOf(["", ...before.map((one) => one.sourceDate)]) : "";
   const isWanted = (name: DetailName): boolean =>
     before.length === 0
       ? name === "pageState" || now.settings[name]
