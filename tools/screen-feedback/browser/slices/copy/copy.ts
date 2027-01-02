@@ -1,6 +1,7 @@
 import { make, type OwnIcon, say } from "@melodic-software/design-system";
 import { strToU8, zipSync } from "fflate";
 
+import { pageOf } from "#core/about.ts";
 import { hasBody, timeNow } from "#core/annotation.ts";
 import {
   filesIn,
@@ -12,7 +13,9 @@ import {
   withDrafts,
 } from "#core/copy-of-log.ts";
 import { attachmentsOf } from "#core/files.ts";
-import type { LogEvent } from "#core/generated/feedback-log.ts";
+import type { Comment, LogEvent, Reply } from "#core/generated/feedback-log.ts";
+import { keyOfPage } from "#core/names.ts";
+import { type KnownComment, knownComments } from "#core/query.ts";
 import { Refused } from "#core/refused.ts";
 
 import { quietButton } from "../../keys.ts";
@@ -26,6 +29,7 @@ const saving: OwnIcon = {
 };
 const sheets: OwnIcon = { name: "copy", lines: "M5.500 5.500h7.500v8H5.500zM3 10.500v-8h7.500" };
 const patienceMilliseconds = 60_000;
+const withoutConnectionMilliseconds = 500;
 
 const namesIn = (events: readonly LogEvent[]): ReadonlyMap<string, string> =>
   new Map(
@@ -44,32 +48,59 @@ function download(content: Uint8Array<ArrayBuffer>, name: string): void {
 
 export const copy: PanelSlice<never> = ({ drafts, files, explain }) => {
   let last: View | undefined;
+  let gone = Promise.withResolvers<void>();
   const told = make("p", { class: "told", role: "status" });
+
+  async function whileConnected<Found>(found: Promise<Found>): Promise<Found | undefined> {
+    const { promise: isLate, resolve: late } = Promise.withResolvers<undefined>();
+    void gone.promise.then(() => setTimeout(() => late(undefined), withoutConnectionMilliseconds));
+    return Promise.race([found, isLate]);
+  }
+  function followConnection({ connection }: View): void {
+    if (connection !== "connected") {
+      gone.resolve();
+    } else if (last && last.connection !== "connected") {
+      gone = Promise.withResolvers();
+    }
+  }
+  function writtenIn({ drafts: stored, unsaved }: View): readonly (Comment | Reply)[] {
+    const all = [...stored, ...unsaved.map(({ item }) => item), ...drafts.onlyHere()];
+    return [...new Map(all.map((one) => [one.id, one])).values()];
+  }
+  function commentsIn(view: View): KnownComment[] {
+    const written = writtenIn(view);
+    const known = new Set(view.numberedComments.map(({ comment }) => comment));
+    const numbered = written.flatMap((item) =>
+      item.motivation === "commenting" && !known.has(item.id)
+        ? [{ comment: item.id, pageKey: keyOfPage(pageOf(item)) }]
+        : [],
+    );
+    const numberedComments = [...view.numberedComments, ...numbered];
+    return [...knownComments({ state: view.state, drafts: written, numberedComments }).values()];
+  }
 
   async function contentsOf(events: readonly LogEvent[]) {
     const names = namesIn(events);
     const found = [...filesIn(events)].map(async (id) => {
       const label = names.get(id) ?? "picture.png";
-      const content = await files
+      const whole = files
         .whole({ type: "Dataset", id, format: "", label })
         .then((file) => file?.arrayBuffer())
         .catch(() => undefined);
+      const content = await whileConnected(whole);
       const path = `${nameOfFiles}/${folderOfFile(id)}/${portableName(label)}`;
       return { label, path, bytes: content && new Uint8Array(content) };
     });
     return Promise.all(found);
   }
   async function save(): Promise<void> {
-    await drafts.areKept();
+    await whileConnected(drafts.areKept());
     if (!last) {
       return;
     }
     const at = timeNow();
-    const { events, state, drafts: written, unsaved } = last;
-    const items = new Map(
-      [...written, ...unsaved.map(({ item }) => item)].map((one) => [one.id, one]),
-    );
-    const all = withDrafts(events, { items: [...items.values()], state, at });
+    const { events, state } = last;
+    const all = withDrafts(events, { items: writtenIn(last), state, at });
     const contents = await contentsOf(all.events);
     const stored = contents.flatMap(({ path, bytes }) =>
       bytes ? [[path, [bytes, { level: 0 }]] as const] : [],
@@ -88,18 +119,31 @@ export const copy: PanelSlice<never> = ({ drafts, files, explain }) => {
     );
   }
   async function copyText(): Promise<void> {
-    await drafts.areKept();
+    await whileConnected(drafts.areKept());
     try {
-      await navigator.clipboard.writeText(commentsAsText([...(last?.comments.values() ?? [])]));
+      await navigator.clipboard.writeText(commentsAsText(last ? commentsIn(last) : []));
       say(told, word("copy.copied"));
     } catch {
       say(told, word("copy.notCopied"));
     }
   }
-  const run = (act: () => Promise<void>) => (): void => {
-    say(told, "");
-    act().catch((error: unknown) => say(told, explain(error)));
-  };
+  function run(act: () => Promise<void>): () => Promise<void> {
+    let isRunning = false;
+    return async () => {
+      if (isRunning) {
+        return;
+      }
+      isRunning = true;
+      say(told, "");
+      try {
+        await act();
+      } catch (error) {
+        say(told, explain(error));
+      } finally {
+        isRunning = false;
+      }
+    };
+  }
   const keys = [
     quietButton(
       { words: word("copy.export"), icon: saving, help: word("copy.exportHelp") },
@@ -114,9 +158,10 @@ export const copy: PanelSlice<never> = ({ drafts, files, explain }) => {
     node: make("div", { class: "extras copy" }, ...keys, told),
     place: "body",
     show(view) {
+      followConnection(view);
       last = view;
       for (const key of keys) {
-        key.disabled = view.comments.size === 0;
+        key.disabled = view.comments.size === 0 && drafts.onlyHere().length === 0;
       }
     },
   };

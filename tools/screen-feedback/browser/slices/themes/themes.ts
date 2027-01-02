@@ -6,7 +6,7 @@ import { type ContrastFault, contrastFaults } from "#core/contrast-faults.ts";
 import { lookNames, lookRules, rulesOfLook } from "#core/look-rules.ts";
 import { differing, type Settings, type ThemeOnShelf } from "#core/settings.ts";
 import type { PageSeen } from "#core/theme-colors.ts";
-import { fileNameOf, textOfTheme } from "#core/theme-file.ts";
+import { fileNameOf, freeName, textOfTheme } from "#core/theme-file.ts";
 
 import { asControl } from "../../controls.ts";
 import { quietButton } from "../../keys.ts";
@@ -110,7 +110,8 @@ const themesWindow: PanelSlice<"set" | "changeThemes"> = (desk) => {
       const { theme = "" } = shown?.now ?? {};
       const isBuiltIn = themeNamed(theme)?.from === "tool";
       const mine = word("themes.mine", { name: theme.toLocaleLowerCase() });
-      naming.ask(isBuiltIn ? mine : theme, saveAs, (name) => finishNaming({ act: "save", name }));
+      const wished = isBuiltIn ? freeName(mine, shown?.themes ?? []) : theme;
+      naming.ask(wished, saveAs, (name) => finishNaming({ act: "save", name }));
     },
   );
   const finishNaming = (one: ThemeChange): void =>

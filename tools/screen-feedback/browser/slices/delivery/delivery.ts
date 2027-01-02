@@ -117,8 +117,11 @@ export function delivery(notice: string) {
   }
   const aboutPictures = (): string =>
     view?.settings.now.screenshots === "auto" ? word("delivery.picture") : "";
+  const areAnswersAtRisk = (): boolean => !isKept && (view?.draftResponses.length ?? 0) > 0;
   const isAtRisk = (): boolean =>
-    risk?.areWordsAtRisk() === true || (!(isKept && areFilesKept) && isAnythingHere());
+    risk?.areWordsAtRisk() === true ||
+    areAnswersAtRisk() ||
+    (!(isKept && areFilesKept) && isAnythingHere());
   function draw(): void {
     risk?.warnOfLoss(isAtRisk());
     const shown = shownNow();

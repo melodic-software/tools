@@ -507,7 +507,8 @@ test("the service gets the words first, and then what they are about", async () 
   } as const;
   const source = "https://example.org/bays/größe|1/50%?sort=a b&off=50%&from/../=1";
   const marked = comment(1, "Wider", { target: [{ ...target(31), source, state }] });
-  const steps = [marked, reply(2, 1), { ...marked, ...withdrawn }];
+  const other = { ...marked, id: id(3) };
+  const steps = [marked, reply(2, 1), { ...marked, ...withdrawn }, other];
   for (const item of steps) {
     await person.keep(item);
     await sendAll(person, shown);
@@ -517,8 +518,9 @@ test("the service gets the words first, and then what they are about", async () 
     service.entries.map(({ message, pagePath, viewport }) => [message, pagePath, viewport]),
     [
       ["Which one?\n\nReply 000000000002 to comment 000000000001", undefined, undefined],
+      ["Comment 000000000001\nThe person has withdrawn this.", undefined, undefined],
       [
-        "Wider\n\nComment 000000000001\nThe person has withdrawn this.\nAbout: #target-31\nVersion: 3f2a91c\nPictures that are missing here: 1",
+        "Wider\n\nComment 000000000003\nAbout: #target-31\nVersion: 3f2a91c\nPictures that are missing here: 1",
         "/bays/gr%C3%B6%C3%9Fe%7C1/50%25?sort=hidden&off=hidden&from/%2E%2E/=hidden",
         "1280x800",
       ],

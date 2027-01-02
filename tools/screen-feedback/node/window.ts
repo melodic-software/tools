@@ -1,4 +1,5 @@
 import {
+  addressInHeadedBrowser,
   type HeadedBrowser,
   joinHeadedBrowser,
   startHeadedBrowser,
@@ -47,7 +48,7 @@ export function headedBrowserWindow({ build, openTab, changed }: Given) {
   let attachedTo: string | undefined;
   let lastUsed: Page | undefined;
   let problemOfTool: () => string | undefined = () => undefined;
-  let addressOf: HeadedBrowser["addressOf"] = (address) => address;
+  let addressOf: HeadedBrowser["addressOf"] | undefined;
 
   function renew(): void {
     for (const tab of tabs.values()) {
@@ -122,7 +123,10 @@ export function headedBrowserWindow({ build, openTab, changed }: Given) {
     }),
     problemOfTool: (): string | undefined => problemOfTool(),
     url: (): string | undefined => lastUsed?.url(),
-    isAt: (url: string): boolean => lastUsed?.url() === addressOf(url),
+    isAt: (url: string): boolean =>
+      lastUsed !== undefined && lastUsed.url() === (addressOf?.(url) ?? url),
+    addressFor: async (url: string): Promise<string> =>
+      addressOf?.(url) ?? (await addressInHeadedBrowser(url).catch(() => url)),
     scripts,
     async signInAt(url: string): Promise<SignIn | undefined> {
       const shown = await opened?.catch(() => undefined);
@@ -144,7 +148,7 @@ export function headedBrowserWindow({ build, openTab, changed }: Given) {
     canAttach: (attach: string): boolean => opened === undefined || attachedTo === attach,
     async show(given: string, attach?: string): Promise<Shown> {
       const { context, name } = await currentWindow(attach);
-      const url = addressOf(given);
+      const url = addressOf?.(given) ?? given;
       const shown = lastUsed ?? context.pages().find((page) => page.url() === url);
       const page =
         shown ?? (attach ? undefined : emptyPageIn(context)) ?? (await context.newPage());
