@@ -283,7 +283,7 @@ test(
     await play.first().click();
     await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
     assert.deepEqual(await isPaused(), [false, true]);
-    const places = page.getByRole("slider", { name: "Place in time" });
+    const places = page.getByRole("slider", { name: "Seek" });
     await places.first().fill("0.5");
     const [first] = await sounds();
     assert.ok((first?.now ?? 0) >= 2, `It jumped to ${first?.now} of 4 seconds.`);
@@ -328,7 +328,7 @@ test("A screen reader could not tell which sound is A, and which is B.", inBrows
     const own = page.getByRole("group", { name: letter, exact: true });
     await own.getByRole("button", { name: `Prefer ${letter}` }).waitFor();
     assert.equal(await own.getByRole("button", { name: "Play", exact: true }).count(), 1);
-    assert.equal(await own.getByRole("slider", { name: "Place in time" }).count(), 1);
+    assert.equal(await own.getByRole("slider", { name: "Seek" }).count(), 1);
   }
 });
 
