@@ -1,22 +1,22 @@
 import type { TextQuoteSelector } from "./generated/feedback-log.ts";
 import { limits } from "./limits.ts";
+import { isInLetter } from "./text.ts";
 
 interface Part {
   readonly start: number;
   readonly end: number;
 }
 
-const isInPair = (text: string, at: number): boolean => (text.codePointAt(at - 1) ?? 0) > 0xffff;
 function wordBefore(text: string, start: number): number {
   const word = text.lastIndexOf(" ", start - 2) + 1;
   const farthest = Math.max(0, start - limits.lettersOfWordAroundQuote);
-  return word >= farthest ? word : farthest - (isInPair(text, farthest) ? 1 : 0);
+  return word >= farthest ? word : farthest - (isInLetter(text, farthest) ? 1 : 0);
 }
 function wordAfter(text: string, end: number): number {
   const space = text.indexOf(" ", end + 1);
   const word = space < 0 ? text.length : space;
   const farthest = end + limits.lettersOfWordAroundQuote;
-  return word <= farthest ? word : farthest + (isInPair(text, farthest) ? 1 : 0);
+  return word <= farthest ? word : farthest + (isInLetter(text, farthest) ? 1 : 0);
 }
 
 export function quoteOf(unmaskedText: string, part: Part, row: Part = part): TextQuoteSelector {

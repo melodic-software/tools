@@ -2,6 +2,7 @@ import { timeNow } from "../../core/annotation.ts";
 import type { FramesAround } from "../../core/frames.ts";
 import { type Breadcrumb, type Located, recordedBreadcrumb } from "../../core/recent.ts";
 import { distance, type Point } from "../../core/shapes.ts";
+import { cut } from "../../core/text.ts";
 import { describeActedOn } from "./describe.ts";
 import { isPrivate } from "./private.ts";
 import { pressed } from "./things.ts";
@@ -60,7 +61,7 @@ function keyIn(event: KeyboardEvent): string | undefined {
 function optionOf(element: Element): string | undefined {
   const [option] = element instanceof HTMLSelectElement ? element.selectedOptions : [];
   return option && !isPrivate(option)
-    ? option.label.replaceAll(/\s+/g, " ").trim().slice(0, mostLettersOfOption)
+    ? cut(option.label.replaceAll(/\s+/g, " ").trim(), mostLettersOfOption)
     : undefined;
 }
 

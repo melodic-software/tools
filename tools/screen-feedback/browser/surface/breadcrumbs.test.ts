@@ -79,3 +79,12 @@ test("a press by keyboard after a drag is still told", () => {
     ["click"],
   );
 });
+
+test("the label of a chosen option does not end in half of an emoji", () => {
+  const select = new Element("select");
+  select.selectedOptions = [{ label: `a${"😀".repeat(60)}`, value: "" }];
+  told.length = 0;
+  page.fire("change", [select]);
+  const [{ option = "" } = assert.fail()] = told as unknown as { option?: string }[];
+  assert.equal(option, `a${"😀".repeat(39)}`);
+});

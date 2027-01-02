@@ -40,3 +40,11 @@ test("a name that holds the words for a row is still the name of its element", (
   assert.equal(isCalled('button "Search in "Bays"" in "South"', element, text), true);
   assert.equal(isCalled('button "Search in "Bays"" in "North"', element, text), false);
 });
+
+test("a long name does not end in half of an emoji", () => {
+  const button = new Element("button");
+  button.getAttribute = (() => `a${"😀".repeat(60)}`) as unknown as Element["getAttribute"];
+  const text = { page: "", partOf: () => undefined } as unknown as PageText;
+  const name = `button "a${"😀".repeat(39)}"`;
+  assert.equal(isCalled(name, button as unknown as globalThis.Element, text), true);
+});
