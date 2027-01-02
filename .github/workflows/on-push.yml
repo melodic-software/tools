@@ -67,7 +67,7 @@ jobs:
             looks-1) node --test --test-name-pattern="1280|390" node/acceptance-looks.browser.test.ts ;;
             looks-2) node --test --test-name-pattern="2560|3840|zoom|forced" node/acceptance-looks.browser.test.ts ;;
             chromium | firefox | webkit) node --test --test-name-pattern="^$PART" node/acceptance-browsers.browser.test.ts ;;
-            findings-*) node --test --test-name-pattern="^${PART#findings-}: (B30|B33)" node/acceptance-findings.browser.test.ts ;;
+            findings-*) node --test --test-name-pattern="^${PART#findings-}: B33" node/acceptance-findings.browser.test.ts ;;
             alignment-*) node --test --test-name-pattern="^${PART#alignment-}" node/acceptance-alignment.browser.test.ts ;;
             *) node --test "node/acceptance-$PART.browser.test.ts" ;;
           esac

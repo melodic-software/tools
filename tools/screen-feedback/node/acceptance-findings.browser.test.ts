@@ -439,18 +439,12 @@ const signsOf = (root: ShadowRoot, at: string): Sign[] => {
     });
   });
 };
-async function toView({ page, press, has }: Run, view: string): Promise<void> {
+async function toView({ page, press }: Run, view: string): Promise<void> {
   if (view === "settings" || view === "themes") {
     await press(view === "settings" ? "Settings" : "Themes");
   }
-  if (view === "conversation") {
+  if (view === "list") {
     await page.keyboard.press("Escape");
-    await page.waitForTimeout(300);
-    if (!(await has("Files"))) {
-      await press("Settings");
-      await page.waitForTimeout(500);
-    }
-    await press("1");
   }
 }
 for (const kind of kinds) {
@@ -460,11 +454,9 @@ for (const kind of kinds) {
       const run = await opened(cleanUp, kind, `b33-${look}`, { ...wide, ...options });
       const { page, person, shot, say } = run;
       await asksHowWide(run, "How wide?");
-      await page.keyboard.press("Escape");
-      await page.waitForTimeout(500);
       let weak: string[] = [];
       const pictures = join(folder, `b33-${look}-${kind}`);
-      for (const view of ["list", "settings", "themes", "conversation"]) {
+      for (const view of ["conversation", "list", "settings", "themes"]) {
         await toView(run, view);
         await page.waitForTimeout(700);
         weak = [];
