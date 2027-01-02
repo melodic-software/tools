@@ -50,7 +50,7 @@ export function contentInWindow(host: Element): Content[] {
   const others = new Set<Element>();
   const words = new Range();
   function add(box: DOMRect, around: Element): ContentBox | undefined {
-    if (box.width === 0 || !isInWindow(box)) {
+    if (box.width === 0 || box.height === 0 || !isInWindow(box)) {
       return undefined;
     }
     const [left, top] = [Math.max(box.left, 0), Math.max(box.top, 0)];

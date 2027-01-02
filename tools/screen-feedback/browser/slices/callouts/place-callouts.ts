@@ -277,7 +277,10 @@ function badgeAt(target: Box, window: Size, { used, content, targets }: Taken): 
   const allButOwnEdge = close.filter((one) => !(one.isFrame && isOwn(one)));
   const pointedAt = readable.filter((one) => targets.some((other) => isTouching(one, other)));
   const shareHidden = (at: Point, boxes: readonly Box[]): number =>
-    boxes.reduce((sum, one) => sum + commonArea(boxOfBadge(at), one) / (one.width * one.height), 0);
+    boxes.reduce(
+      (sum, one) => sum + commonArea(boxOfBadge(at), one) / Math.max(1, one.width * one.height),
+      0,
+    );
   const leastHiding = (): Point | undefined =>
     near.toSorted(
       (one, other) =>

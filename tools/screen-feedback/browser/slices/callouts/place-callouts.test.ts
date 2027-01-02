@@ -98,6 +98,25 @@ test("a card goes below what is in its way", () => {
   assert.deepEqual([place.box.x, place.box.y], [722, 438]);
 });
 
+test("An empty line that can have the focus moved a badge onto the words beside it.", () => {
+  const wordsAround = [
+    { x: 540, y: 300, width: 300, height: 97 },
+    { x: 540, y: 433, width: 300, height: 97 },
+    { x: 480, y: 398, width: 117, height: 34 },
+    { x: 693, y: 398, width: 30, height: 34 },
+  ];
+  const placesWith = (content: readonly Box[]) => [
+    ...placeCallouts({
+      window,
+      callouts: [{ id: "A", target: button(600, 400), card: undefined }],
+      taken: [],
+      content,
+    }).values(),
+  ];
+  const empty = { x: 600, y: 435, width: 90, height: 0 };
+  assert.deepEqual(placesWith([...wordsAround, empty]), placesWith(wordsAround));
+});
+
 test("a badge leaves the words of its own thing in view, also between small keys", () => {
   const sort = { x: 16, y: 135, width: 55, height: 30 };
   const print = { x: 79, y: 135, width: 59, height: 30 };

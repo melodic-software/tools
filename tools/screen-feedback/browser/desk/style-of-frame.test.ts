@@ -11,4 +11,7 @@ test("A frame wrote rules of its own into the window of the tool.", (t) => {
   assert.deepEqual(styleOfFrame(style), style);
   const forged = { ...style, ground: "#fff; }", font: "x; } * { display: none" };
   assert.deepEqual(styleOfFrame(forged), { corner: 4, isFromRight: true });
+  for (const ground of ["var(--ground)", "currentcolor"]) {
+    assert.equal(styleOfFrame({ ground }).ground, undefined, "its contrast cannot be counted");
+  }
 });
