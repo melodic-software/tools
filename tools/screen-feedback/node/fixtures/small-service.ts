@@ -34,6 +34,7 @@ const json = (status: number, said: object, more = {}): Answer => ({
   body: JSON.stringify(said),
 });
 
+const longestMessage = 4000;
 const longestPath = 240;
 const cut = (path: string): string => path.slice(0, longestPath).replace(/%[0-9A-Fa-f]?$/, "");
 const safePath = /^\/(?:[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=-]|%[0-9A-Fa-f]{2})*$/u;
@@ -84,7 +85,7 @@ export function smallService() {
       return json(400, { ok: false, errors: ["Attachments are not enabled on this ingress"] });
     }
     if (!entries.some((one) => nameOf(one) === nameOf(entry))) {
-      entries.push(entry);
+      entries.push({ ...entry, message: entry.message.slice(0, longestMessage) });
     }
     return json(201, { ok: true, id: nameOf(entry) });
   }

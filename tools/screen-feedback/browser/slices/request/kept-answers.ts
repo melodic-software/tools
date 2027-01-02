@@ -77,8 +77,7 @@ export function keepAnswers({ session, responses, request, failed }: Given) {
         return;
       }
       seen = content;
-      const isEcho = content !== undefined && written.has(content);
-      if (!isEcho && (hasFailed || !queue.pending)) {
+      if (hasFailed || !queue.pending) {
         own = stored;
         storedAs = content;
       }

@@ -80,6 +80,23 @@ test("a file that the disk has no room for is refused, and takes up none", async
   assert.deepEqual(readdirSync(join(dirname(path), "files")), []);
 });
 
+test("A file that two windows stored at the same time was lost.", async () => {
+  using storage = folderStorage(newPath());
+  const ends = [Promise.withResolvers<void>(), Promise.withResolvers<void>()] as const;
+  async function* until({ promise }: PromiseWithResolvers<void>): AsyncGenerator<Uint8Array> {
+    yield Buffer.from("One");
+    await promise;
+  }
+  const keeping = ends.map((end) =>
+    storage.keepFile({ id: id(1), name: "a.txt", content: until(end) }),
+  );
+  for (const [at, end] of ends.entries()) {
+    end.resolve();
+    await keeping[at];
+  }
+  assert.equal(readFileSync(storage.pathOf(id(1)) ?? "", "utf8"), "One");
+});
+
 test("only the person can read a file, and its name is good on every computer", async () => {
   using storage = folderStorage(newPath());
   await storage.keepFile({ id: id(1), name: "..\\a: plan?.txt", content: piecesOf("One") });

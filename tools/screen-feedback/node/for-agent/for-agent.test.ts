@@ -117,6 +117,15 @@ test("the agent calls the newest request by its own id", () => {
   assert.deepEqual([keyOf(id(1)), keyOf(id(21))], ["cards-1", "c1"]);
 });
 
+test("The agent could not answer a question after it had sent the request again.", () => {
+  const first = [asked, sent(10, reply(2, 1)), acknowledged(10)];
+  const again = tell(...first, requested(12));
+  assert.equal(again.idToReplyTo("cards-1"), id(1));
+  assert.equal(again.idOf("cards-1"), id(12), "everything else means the newest");
+  assert.equal(tell(...first).idToReplyTo("cards-1"), id(1));
+  assert.equal(tell(asked, requested(12)).idToReplyTo("cards-1"), id(12));
+});
+
 test("a request is no comment", () => {
   const events = [asked, sent(10, reply(2, 1), comment(21, "Wider")), acknowledged(10)];
   const told = tell(...events);

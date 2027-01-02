@@ -58,6 +58,12 @@ export interface FilePiece {
   readonly bytes: number;
   readonly content: string;
 }
+/** A page can change its address without a new document. */
+export interface PageShown {
+  readonly type: "page-shown";
+  readonly url: string;
+}
+export type OverSocket = FilePiece | PageShown;
 export type FromDocument = Asked & { readonly request: string };
 
 export interface Done {
