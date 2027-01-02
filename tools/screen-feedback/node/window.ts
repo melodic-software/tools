@@ -68,13 +68,15 @@ export function headedBrowserWindow({ build, openTab, changed }: Given) {
     const tab = scripts.then((ready) => putToolInto(page, ready, { person, typed, used, shown }));
     tabs.set(page, tab);
     changed(tabs.size);
-    page.once("close", () => {
+    const forget = (): void => {
       closed.abort();
       tabs.delete(page);
       late.delete(page);
       lastUsed = lastUsed === page ? [...tabs.keys()].at(-1) : lastUsed;
       changed(tabs.size);
-    });
+    };
+    tab.catch(forget);
+    page.once("close", forget);
     page.on("popup", (popup) => void take(popup).catch(tellProblem));
     return tab;
   }

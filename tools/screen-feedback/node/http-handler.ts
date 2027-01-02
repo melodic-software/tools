@@ -34,6 +34,7 @@ export function screenFeedback(folder: string): Answers {
   async function scriptOf(entry: string, kind?: Kind): Promise<Response> {
     const script = scripts.get(entry) ?? bundle(entry, kind);
     scripts.set(entry, script);
+    script.catch(() => scripts.delete(entry));
     return new Response(await script, { headers: { "content-type": "text/javascript" } });
   }
   return {

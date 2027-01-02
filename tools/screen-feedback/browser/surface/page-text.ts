@@ -1,6 +1,6 @@
 import { type Fit, patternAlike } from "../../core/alike.ts";
 import type { TextQuoteSelector } from "../../core/generated/feedback-log.ts";
-import { isMarkedPrivate } from "./private.ts";
+import { isMarkedPrivate, isShownInPrivatePart } from "./private.ts";
 import { key as pressedKey } from "./things.ts";
 
 const masked = "input, textarea, select, script, style, noscript, template, [data-private]";
@@ -46,8 +46,6 @@ function isSeen(holder: Element | null): boolean {
   }
   return getComputedStyle(holder).display === "contents" && isSeen(holder.parentElement);
 }
-const isShownInPrivatePart = ({ assignedSlot }: Element | Text): boolean =>
-  assignedSlot !== null && isMarkedPrivate(assignedSlot);
 function* textsIn(
   root: Node,
   hidden: string,

@@ -34,11 +34,17 @@ type HeadlessPage = Awaited<ReturnType<typeof openHeadlessPage>>;
 type Seen = Partial<Snapshot["sf:snapshot"]>;
 type Marked = Pick<Target, "source" | "selector" | "scope" | "sf:covers">;
 
-function whatIsMissing(url: string, { viewport, browser }: Seen, signIn: SignIn | undefined) {
+export function whatIsMissing(
+  url: string,
+  { viewport, browser, scroll }: Seen,
+  signIn: SignIn | undefined,
+) {
   const isMotionKnown = browser?.reducedMotion !== undefined;
   return [
     "State of the application: what the person had opened, chosen or typed since the page was loaded. The breadcrumbs of the comment say how they came there.",
-    "Scroll position: not recorded.",
+    scroll
+      ? `Scroll position: the page was scrolled by ${scroll.x} pixels across and ${scroll.y} down, here it is scrolled to the marks.`
+      : "Scroll position: not recorded.",
     ...(isMotionKnown ? [] : ["Whether the person wants reduced motion: not recorded."]),
     "Forced colors, such as a contrast theme of the system: not recorded. If the person uses them, the page looked different there.",
     ...(browser

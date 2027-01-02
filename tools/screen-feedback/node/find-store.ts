@@ -1,11 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, platform } from "node:os";
@@ -72,8 +73,10 @@ export function makeStore(store: Store, callerFolder: string): void {
   const { folder } = store;
   mkdirSync(folder, { recursive: true, mode: privateFolder });
   const about = join(folder, nameOfAbout);
-  if (!existsSync(about)) {
-    writeFileSync(about, rootOf(callerFolder));
+  if (!existsSync(about) || readFileSync(about, "utf8") === "") {
+    const written = `${about}.${randomUUID()}`;
+    writeFileSync(written, rootOf(callerFolder));
+    renameSync(written, about);
   }
 }
 

@@ -16,15 +16,23 @@ export function watchFolder(given: Given, cleanUp: AsyncDisposableStack): void {
   function follow(): void {
     watcher?.close();
     const watched = nearestFolder(folder);
-    watcher = watch(watched, (_kind, name) => {
-      const isElsewhere = nearestFolder(folder) !== watched || name === basename(watched);
-      if (isElsewhere) {
-        follow();
+    try {
+      watcher = watch(watched, (_kind, name) => {
+        const isElsewhere = nearestFolder(folder) !== watched || name === basename(watched);
+        if (isElsewhere) {
+          follow();
+        }
+        if (isElsewhere || (name !== null && isWanted(name))) {
+          changed();
+        }
+      });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+        throw error;
       }
-      if (isElsewhere || (name !== null && isWanted(name))) {
-        changed();
-      }
-    });
+      follow();
+      return;
+    }
     if (nearestFolder(folder) !== watched) {
       follow();
     }

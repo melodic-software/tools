@@ -1,5 +1,6 @@
 import { nameOfTool } from "../core/wire.ts";
 import type { Part } from "./frames.ts";
+import type { Thrown } from "./protocol.ts";
 
 interface NodeInPage {
   readonly backendNodeId: number;
@@ -33,10 +34,17 @@ export async function handOverClosedRoots({ protocol, root, tools }: Part): Prom
         backendNodeId: id,
         executionContextId,
       });
-      await protocol.send("Runtime.callFunctionOn", {
-        objectId: object.objectId,
-        functionDeclaration: `function () { ${nameOfTool}.addClosedRoot(this); }`,
-      });
+      const { exceptionDetails } = await protocol.send<{ exceptionDetails?: Thrown }>(
+        "Runtime.callFunctionOn",
+        {
+          objectId: object.objectId,
+          functionDeclaration: `function () { ${nameOfTool}.addClosedRoot(this); }`,
+        },
+      );
+      await protocol.send("Runtime.releaseObject", { objectId: object.objectId });
+      if (exceptionDetails) {
+        throw new Error(`A closed shadow root was not handed over. ${exceptionDetails.text}`);
+      }
     }),
   );
 }

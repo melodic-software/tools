@@ -65,6 +65,8 @@ export function folderStorage(path: string): FolderStorage {
     database.exec(`
       PRAGMA locking_mode = EXCLUSIVE;
       PRAGMA synchronous = FULL;
+      PRAGMA secure_delete = ON;
+      PRAGMA journal_mode = TRUNCATE;
       BEGIN EXCLUSIVE;
     `);
     makeTables(database, path);

@@ -1,13 +1,21 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 
-import { environmentForGit, findStore, makeStore, storeIn } from "./find-store.ts";
+import { environmentForGit, findStore, makeStore, storeIn, workingCopyOf } from "./find-store.ts";
 
 function makeFolders(t: TestContext): string {
   const folder = mkdtempSync(join(tmpdir(), "store-"));
@@ -88,4 +96,13 @@ test("a path is refused before it is too long for the system, and not long befor
   const tooLong = storeOf(most + 2);
   mkdirSync(tooLong.folder);
   assert.equal(await canListen(tooLong.socket), false, `${most + 2} bytes`);
+});
+
+test("a store whose making was cut short still learns which working copy it is for", (t) => {
+  const caller = join(makeFolders(t), "first");
+  const store = findStore(caller);
+  makeStore(store, caller);
+  writeFileSync(join(store.folder, "about.txt"), "");
+  makeStore(store, caller);
+  assert.equal(workingCopyOf(store, store.folder), realpathSync(caller));
 });
