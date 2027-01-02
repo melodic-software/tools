@@ -461,7 +461,7 @@ test("In a narrow window, one option had no room for its answer.", inTime, async
     await page.setViewportSize({ width: 390, height: 844 });
     await page.keyboard.press("1");
     const [cell] = await boxesOf(page, ".cell");
-    const parts = await boxesOf(page, ".answer, .answer .cap, .answer .field, .under-picture *");
+    const parts = await boxesOf(page, ".answer, .answer .button, .answer .field, .under-picture *");
     assert.ok(cell && cell.right - cell.left > 340, JSON.stringify(cell));
     assert.ok(parts.length > 6);
     assert.deepEqual(

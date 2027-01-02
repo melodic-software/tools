@@ -30,7 +30,7 @@
 .page-view .small-page {
   background: var(--key);
 }
-.under-picture .cap.small {
+.under-picture .button.small {
   flex: none;
   margin-left: auto;
 }
@@ -54,6 +54,6 @@
   gap: calc(0.875 * var(--u));
   padding: calc(0.5 * var(--u)) calc(0.875 * var(--u)) calc(0.6875 * var(--u));
 }
-.enlarged .cap {
+.enlarged .button {
   flex: none;
 }
