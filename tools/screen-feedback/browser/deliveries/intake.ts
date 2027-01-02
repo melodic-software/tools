@@ -59,8 +59,16 @@ export function intake(given: Intake, { attach, parted }: Pictures): Delivery {
   const fits = (body: string): boolean => bytesOnTheWay + sizeOf(body) <= mostBytesToOutlive;
 
   async function post(entry: Entry): Promise<Arrival> {
-    const arrivals = await Promise.all(partsOf(entry).map(postPart));
-    return arrivals.find(({ status }) => status !== "accepted") ?? { status: "accepted" };
+    const parts = partsOf(entry);
+    const alone = entry.attachments ? parts.splice(0, 1) : [];
+    for (const waitingParts of [alone, parts]) {
+      const arrivals = await Promise.all(waitingParts.map(postPart));
+      const trouble = arrivals.find(({ status }) => status !== "accepted");
+      if (trouble) {
+        return trouble;
+      }
+    }
+    return { status: "accepted" };
   }
   async function postPart(entry: Entry): Promise<Arrival> {
     const body = bodyOf(entry);
@@ -146,7 +154,7 @@ const textIn = (one: Waiting, notes: readonly string[] = []): Entry => ({
   ...tell(one, notes),
 });
 
-function partsOf(entry: Entry): readonly Entry[] {
+function partsOf(entry: Entry): Entry[] {
   const { id, message } = entry;
   if (message.length <= mostLettersOfMessage) {
     return [entry];
