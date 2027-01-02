@@ -1,5 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
@@ -44,6 +52,14 @@ test("the files come along, under the name that they had", (t) => {
   const [file, ...others] = filesOfLog(exported, readLog(exported));
   assert.deepEqual([file?.id, file?.name, others], [id(7), "a list.txt", []]);
   assert.equal(readFileSync(file?.path ?? "", "utf8"), "one");
+});
+
+test("only the person can read what was exported", (t) => {
+  const folder = join(folderFor(t), "exported");
+  writeLog(folder, example.events as LogEvent[]);
+  for (const path of [folder, join(folder, "feedback-log.json")]) {
+    assert.equal(statSync(path).mode & 0o077, 0, path);
+  }
 });
 
 test("a history that is read in elsewhere gives the same requests and answers", async (t) => {

@@ -26,6 +26,9 @@ import responseSchema from "../schemas/feedback-response.schema.json" with { typ
 
 export class NotUsable extends Error {}
 
+const onlyOwner = 0o600;
+const onlyOwnerFolder = 0o700;
+
 type PathOf = (file: string) => string | undefined;
 
 export function writeLog(
@@ -36,8 +39,8 @@ export function writeLog(
   if (existsSync(folder) && !(statSync(folder).isDirectory() && readdirSync(folder).length === 0)) {
     throw new NotUsable(`"${folder}" is there already. Name a new folder.`);
   }
-  mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, nameOfLog), textOfLog(events));
+  mkdirSync(folder, { recursive: true, mode: onlyOwnerFolder });
+  writeFileSync(join(folder, nameOfLog), textOfLog(events), { mode: onlyOwner });
   for (const id of filesIn(events)) {
     const path = pathOf(id);
     if (path !== undefined) {
