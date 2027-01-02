@@ -71,7 +71,7 @@ const withoutSecretsInPart = (part: string): string =>
   withoutKeysOf(withoutSecretFields(withoutLogin(part)));
 const asInPath = (words: string): string[] => [words, words.replaceAll("\\", "/")];
 const withoutSecretParts = (path: string, typed: readonly string[]): string =>
-  inEachPart(withoutTyped(path, typed.flatMap(asInPath), veil), (read) =>
+  inEachPart(withoutLogin(withoutTyped(path, typed.flatMap(asInPath), veil)), (read) =>
     masked(withoutSecretsInPart(read), veil),
   );
 
@@ -100,8 +100,8 @@ export function recordedUrl(url: string, typed: readonly string[] = []): string 
     return bare;
   }
   const parsed = new URL(bare);
-  parsed.pathname = withoutSecretParts(withoutLogin(parsed.pathname), typed);
-  parsed.hash = withoutSecretParts(withoutLogin(parsed.hash), typed);
+  parsed.pathname = withoutSecretParts(parsed.pathname, typed);
+  parsed.hash = withoutSecretParts(parsed.hash, typed);
   return parsed.href;
 }
 
