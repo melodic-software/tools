@@ -50,6 +50,24 @@ test("A comment was still open when its pictures were in and it was sent.", asyn
   await sending;
 });
 
+test("A picture that was refused for one comment kept the next one from being sent.", async () => {
+  const sent: string[] = [];
+  const drafts = draftsOver({
+    keep: async () => undefined,
+    keepFile: async () => undefined,
+    send: async (ids) => void sent.push(...ids),
+  });
+  drafts.begin({ item: comment(1, "One") });
+  const reading = Promise.withResolvers<boolean>();
+  void drafts.awaitPictures(reading.promise);
+  drafts.begin({ item: comment(2, "Two") });
+  const sending = drafts.send();
+  reading.resolve(false);
+  await sending;
+  await settled();
+  assert.deepEqual(sent, [id(2)]);
+});
+
 test("A comment that was deleted while its picture was being read came back.", async () => {
   for (const areIn of [true, false]) {
     const kept = new Map<string, Comment | Reply>();

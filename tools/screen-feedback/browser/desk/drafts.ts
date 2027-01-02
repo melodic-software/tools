@@ -82,7 +82,7 @@ export function openDrafts(given: DraftsGiven): OwnDrafts {
   let lastTurned: string | undefined;
   let timesBegun = 0;
   let openedByItself: string | undefined;
-  const coming = picturesOnTheWay();
+  const coming = picturesOnTheWay(() => draft?.item.id);
 
   const isWanted = (item: Comment | Reply): boolean =>
     !deleted.has(item.id) && (isWorthKeeping(item) || (added.has(item.id) && isWorthSending(item)));
@@ -428,15 +428,13 @@ export function openDrafts(given: DraftsGiven): OwnDrafts {
     bringBack();
     return !unsaved.has(item.id);
   }
-  async function hasPictures(): Promise<boolean> {
-    const id = draft?.item.id;
-    return (await coming.areIn()) && draft?.item.id === id;
-  }
   async function close(): Promise<boolean> {
-    return coming.isAny() && !(await hasPictures()) ? false : closeNow();
+    const areIn = coming.areIn();
+    return areIn && !(await areIn) ? false : closeNow();
   }
   async function send(): Promise<string | undefined> {
-    return coming.isAny() && !(await hasPictures()) ? undefined : sendDraft();
+    const areIn = coming.areIn();
+    return areIn && !(await areIn) ? undefined : sendDraft();
   }
   async function closeNow(): Promise<boolean> {
     const last = draft;
@@ -888,7 +886,7 @@ export function openDrafts(given: DraftsGiven): OwnDrafts {
     },
     close,
     dismiss() {
-      if (draft && !coming.isAny() && isOnlyMarked(draft.item)) {
+      if (draft && !coming.areIn() && isOnlyMarked(draft.item)) {
         deleteOne(undefined, { isDeletion: false });
       } else {
         void close();
@@ -918,9 +916,11 @@ export function openDrafts(given: DraftsGiven): OwnDrafts {
     send: (id = draft?.item.id) =>
       id === undefined || id === draft?.item.id ? send() : sendClosed(id),
     awaitPictures: coming.add,
+    picturesIn: coming.areIn,
     async sendAll(sendable, others) {
-      if (coming.isAny()) {
-        await hasPictures();
+      const areIn = coming.areIn();
+      if (areIn !== undefined) {
+        await areIn;
       }
       const closing = draft && close();
       const isOpen = draft !== undefined;
@@ -961,8 +961,9 @@ export function openDrafts(given: DraftsGiven): OwnDrafts {
       for (const [id, file] of left.unstored) {
         unstored.set(id, file);
       }
-      told += left.unsaved.length;
-      for (const one of left.unsaved) {
+      const unsavedThere = left.unsaved ?? [];
+      told += unsavedThere.length;
+      for (const one of unsavedThere) {
         learnFrom(one);
         keep(one.item);
       }

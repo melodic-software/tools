@@ -1,14 +1,20 @@
-export function picturesOnTheWay() {
-  let coming: Promise<boolean> | undefined;
+export function picturesOnTheWay(openNow: () => string | undefined) {
+  const coming = new Map<string | undefined, Promise<boolean>>();
   return {
-    isAny: (): boolean => coming !== undefined,
-    areIn: async (): Promise<boolean> => (await coming) !== false,
+    areIn(): Promise<boolean> | undefined {
+      const id = openNow();
+      const all = coming.get(id) ?? coming.get(undefined);
+      return all?.then((areIn) => areIn && openNow() === id);
+    },
     add(areIn: Promise<boolean>): Promise<boolean> {
-      const all = Promise.all([coming ?? true, areIn]).then((each) => {
-        coming = coming === all ? undefined : coming;
+      const id = openNow();
+      const all = Promise.all([coming.get(id) ?? true, areIn]).then((each) => {
+        if (coming.get(id) === all) {
+          coming.delete(id);
+        }
         return each.every(Boolean);
       });
-      coming = all;
+      coming.set(id, all);
       return all;
     },
   };

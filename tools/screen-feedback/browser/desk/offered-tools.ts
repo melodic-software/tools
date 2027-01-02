@@ -33,10 +33,13 @@ export function offeredTools(parts: readonly PanelPart[]) {
   };
   const isOffered = (key: (typeof keys)[number]): boolean => placeOf(key) < offered.length;
 
+  const focusedNow = () => (all.getRootNode() as ShadowRoot).activeElement as HTMLElement | null;
+
   function setOpen(next: boolean): void {
     isOpen = next;
     const isLimited = keys.some(isOffered) && !keys.every(isOffered);
-    const { activeElement } = all.getRootNode() as ShadowRoot;
+    all.hidden = !isLimited;
+    const activeElement = focusedNow();
     for (const key of keys) {
       const { node } = key;
       node.hidden = isLimited && !isOpen && !isOffered(key);
@@ -44,7 +47,6 @@ export function offeredTools(parts: readonly PanelPart[]) {
         all.focus();
       }
     }
-    all.hidden = !isLimited;
     all.ariaExpanded = String(isOpen);
   }
   setOpen(false);
@@ -57,9 +59,14 @@ export function offeredTools(parts: readonly PanelPart[]) {
       for (const { prefer } of keys) {
         prefer?.(names);
       }
+      const focused = focusedNow();
+      const holder = keys.find(({ node }) => node.contains(focused));
       const inOrder = keys.toSorted((one, other) => placeOf(one) - placeOf(other));
       all.before(...inOrder.map(({ node }) => node));
       setOpen(false);
+      if (holder) {
+        (holder.node.hidden ? all : focused)?.focus({ preventScroll: true });
+      }
     },
     show(tool: Tool["name"] | undefined): void {
       if (
