@@ -80,7 +80,7 @@ function keysOfCopy(onlyHere: readonly Comment[], connection: View["connection"]
     events: [sent(2, comment(2, "Sent"))],
     state,
     drafts: [stored],
-    unsaved: [],
+    unsaved: [{ item: comment(1, "Oldest words") }, { item: comment(4, "Deleted") }],
     numberedComments,
     comments,
     connection,
@@ -88,11 +88,14 @@ function keysOfCopy(onlyHere: readonly Comment[], connection: View["connection"]
   return part.node.all("button");
 }
 
-async function pressExport(t: TestContext, connection: View["connection"]) {
+async function pressExport(
+  t: TestContext,
+  connection: View["connection"],
+  items = [comment(1, "New words"), comment(3, "Never stored")],
+) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const zips: Blob[] = [];
   Object.assign(URL, { createObjectURL: (zip: Blob) => zips.push(zip) });
-  const items = [comment(1, "New words"), comment(3, "Never stored")];
   const [save] = keysOfCopy(items, connection);
   save?.click();
   save?.click();
@@ -115,6 +118,11 @@ async function pressExport(t: TestContext, connection: View["connection"]) {
 test("An export had the old words of a comment that could not be stored.", async (t) => {
   const zips = await pressExport(t, "connected");
   assert.deepEqual(zips, [["Sent", "New words", "Never stored"]]);
+});
+
+test("An export had what was unsaved before the page was loaded again, also once it was deleted.", async (t) => {
+  const zips = await pressExport(t, "connected", []);
+  assert.deepEqual(zips, [["Sent", "Old words"]]);
 });
 
 test("Without a connection an export waited, and then came once for each press.", async (t) => {

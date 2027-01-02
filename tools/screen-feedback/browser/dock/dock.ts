@@ -9,6 +9,7 @@ import {
   floatFrom,
   isBound,
   keptInside,
+  type Limits,
   landing,
   type Position,
   pulled,
@@ -271,9 +272,18 @@ export function openDock({
       ...(isSheet() && { isCollapsed: false }),
     };
   }
+  function limitsNow(): Limits {
+    const style = getComputedStyle(node);
+    const inPixels = (name: string): number => Number(style.getPropertyValue(name)) * unitOf(node);
+    const least = { width: inPixels("--least-width"), height: inPixels("--least-height") };
+    return { least, room: roomNow() };
+  }
   function pull(held: Hold, edge: Edge, hand: Point): void {
     held.hasBegun = true;
-    passing = sizeOf(held.from, edge, pulled(held.box, edge, between(held.hand, hand)));
+    const isFloating = held.from === "floating" || held.from === "mark";
+    const limits = isFloating && !isSheet() ? limitsNow() : undefined;
+    const box = pulled(held.box, edge, between(held.hand, hand), limits);
+    passing = sizeOf(held.from, edge, box);
     dress();
   }
   function endPull({ from }: Hold, edge: Edge): void {

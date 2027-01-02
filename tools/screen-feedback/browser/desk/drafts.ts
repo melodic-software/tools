@@ -111,7 +111,7 @@ export function openDrafts(given: Given): OwnDrafts {
   const filesOfUndone = new Map<string, UnstoredFile>();
   let lastTurned: string | undefined;
   let timesBegun = 0;
-  let picturesIn: Promise<boolean> | undefined;
+  const picturesOf = new Map<string | undefined, Promise<boolean>>();
 
   const isWanted = (item: Comment | Reply): boolean =>
     !deleted.has(item.id) && (isWorthKeeping(item) || (added.has(item.id) && isWorthSending(item)));
@@ -464,22 +464,28 @@ export function openDrafts(given: Given): OwnDrafts {
     return !unsaved.has(item.id);
   }
   function awaitPictures(areIn: Promise<boolean>): Promise<boolean> {
-    const all = Promise.all([picturesIn ?? true, areIn]).then((each) => {
-      picturesIn = picturesIn === all ? undefined : picturesIn;
+    const id = draft?.item.id;
+    const all = Promise.all([picturesOf.get(id) ?? true, areIn]).then((each) => {
+      if (picturesOf.get(id) === all) {
+        picturesOf.delete(id);
+      }
       return each.every(Boolean);
     });
-    picturesIn = all;
+    picturesOf.set(id, all);
     return all;
   }
-  async function hasPictures(): Promise<boolean> {
+  function picturesIn(): Promise<boolean> | undefined {
     const id = draft?.item.id;
-    return (await picturesIn) !== false && draft?.item.id === id;
+    const all = picturesOf.get(id) ?? picturesOf.get(undefined);
+    return all?.then((areIn) => areIn && draft?.item.id === id);
   }
   async function close(): Promise<boolean> {
-    return picturesIn && !(await hasPictures()) ? false : closeNow();
+    const areIn = picturesIn();
+    return areIn && !(await areIn) ? false : closeNow();
   }
   async function send(): Promise<string | undefined> {
-    return picturesIn && !(await hasPictures()) ? undefined : sendDraft();
+    const areIn = picturesIn();
+    return areIn && !(await areIn) ? undefined : sendDraft();
   }
   async function closeNow(): Promise<boolean> {
     const last = draft;
@@ -867,7 +873,7 @@ export function openDrafts(given: Given): OwnDrafts {
     },
     close,
     dismiss() {
-      if (draft && !picturesIn && isOnlyMarked(draft.item)) {
+      if (draft && !picturesIn() && isOnlyMarked(draft.item)) {
         deleteOpen();
       } else {
         void close();
@@ -896,9 +902,11 @@ export function openDrafts(given: Given): OwnDrafts {
     },
     send,
     awaitPictures,
+    picturesIn,
     async sendAll(sendable, others) {
-      if (picturesIn) {
-        await hasPictures();
+      const areIn = picturesIn();
+      if (areIn) {
+        await areIn;
       }
       const closing = draft && close();
       const isOpen = draft !== undefined;
@@ -939,8 +947,9 @@ export function openDrafts(given: Given): OwnDrafts {
       for (const [id, file] of left.unstored) {
         unstored.set(id, file);
       }
-      told += left.unsaved.length;
-      for (const one of left.unsaved) {
+      const unsavedThere = left.unsaved ?? [];
+      told += unsavedThere.length;
+      for (const one of unsavedThere) {
         learnFrom(one);
         keep(one.item);
       }

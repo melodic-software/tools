@@ -1,6 +1,7 @@
 import { make, say } from "@melodic-software/design-system";
 
-import { detailsOf, type PageState } from "../../core/details.ts";
+import type { PageState } from "../../core/details.ts";
+import { snapshotsOf } from "../../core/files.ts";
 import { threadIdOf } from "../../core/log.ts";
 import { haveSameOrigin } from "../../core/url.ts";
 import { quietButton } from "../keys.ts";
@@ -38,9 +39,10 @@ export function restoreState({ page }: Pick<Desk, "page">) {
     key,
     told,
     show({ comments }: View, item: Draft["item"]): void {
-      const { comment, page: pageOfComment = "" } = comments.get(threadIdOf(item)) ?? {};
-      const { pageState } = comment ? detailsOf(comment) : {};
-      pageOfState = pageOfComment;
+      const { comment } = comments.get(threadIdOf(item)) ?? {};
+      const details = comment ? snapshotsOf(comment).map((one) => one["sf:snapshot"]) : [];
+      const { pageState, url = "" } = details.find((one) => one.pageState) ?? {};
+      pageOfState = url;
       if (pageState?.now !== state?.now) {
         state = pageState;
         tell("");
