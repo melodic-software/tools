@@ -18,7 +18,7 @@ import { button, quietButton } from "../keys.ts";
 import { nameOfMark, namesOfCovered } from "../name-of-mark.ts";
 import { saidIn } from "../said-in.ts";
 import { type ShownStatus, statusShown } from "../shown-status.ts";
-import type { CalloutsOnPage, Desk, Draft, View } from "../slice.ts";
+import type { CalloutsOnPage, ConversationKey, Desk, Draft, View } from "../slice.ts";
 import { bin, eraser, iconOfComment } from "../state-icons.ts";
 import { word } from "../strings.ts";
 import { momentOf } from "../time.ts";
@@ -41,11 +41,12 @@ interface Around {
   readonly root: ShadowRoot;
   readonly boxesOfCallouts: CalloutsOnPage["boxes"];
   readonly kinds: KindsOffered;
+  readonly keys: readonly ConversationKey[];
 }
 
 export function openEditor(
   desk: Desk<"useTool" | "withdraw" | "hide">,
-  { root, boxesOfCallouts, kinds }: Around,
+  { root, boxesOfCallouts, kinds, keys }: Around,
 ) {
   const { drafts } = desk;
   const statusNow = ({ status: now }: KnownComment) => statusShown(now, desk);
@@ -331,12 +332,15 @@ export function openEditor(
       redo.disabled = !drafts.canRedo();
       drop.disabled = !drafts.isDraft();
       drop.hidden = drop.disabled && draft.item.motivation === "replying";
+      for (const key of keys) {
+        key.show(threadIdOf(draft.item), view);
+      }
       showComment(view, draft.item);
       hiding.show(view, draft.item);
       const row = draft.item.motivation === "replying" ? afterSaid : extras;
       restoring.show(view, draft.item);
       if (hiding.keys.some(({ parentNode }) => parentNode !== row)) {
-        row.append(restoring.key, ...hiding.keys);
+        row.append(...keys.map((key) => key.node), restoring.key, ...hiding.keys);
       }
       talk.hidden = said.hidden;
       watchAround();

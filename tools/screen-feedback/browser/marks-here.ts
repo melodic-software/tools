@@ -19,14 +19,11 @@ const nameOf = (frames: FramesAround | readonly []): string =>
     frames.map(({ source, selector }) => [pageAt(source), readSelectors(selector).path]),
   );
 
-const marksOf = (
-  comment: Comment,
-  { number, ...about }: Omit<Mark, "numbered" | "target" | "from"> & { readonly number?: number },
-): Mark[] =>
+const marksOf = (comment: Comment, about: Omit<Mark, "comment" | "target" | "from">): Mark[] =>
   comment.target.map((target) => ({
     target,
     from: originOf(comment, target),
-    ...(number !== undefined && { numbered: { number, comment: comment.id } }),
+    comment: comment.id,
     ...about,
   }));
 

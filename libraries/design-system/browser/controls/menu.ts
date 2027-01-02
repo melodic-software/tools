@@ -1,6 +1,6 @@
 import { make } from "../dom/element.ts";
-import { focusedIn, rootOf } from "../dom/shadow-root.ts";
-import { placeBesideButton } from "../placement/place-beside.ts";
+import { focusedIn, focusedNow, rootOf } from "../dom/shadow-root.ts";
+import { type PointInWindow, placeBesideButton } from "../placement/place-beside.ts";
 
 export interface MenuRow {
   readonly words: string;
@@ -10,6 +10,8 @@ export interface MenuRow {
   readonly isOn?: boolean;
   /** It can be reached and read, but not chosen. The note says why. */
   readonly isOff?: boolean;
+  /** A line parts it from the rows above. */
+  readonly isApart?: boolean;
   readonly choose: () => void;
 }
 
@@ -17,6 +19,12 @@ export interface MenuOptions {
   readonly note?: string | undefined;
   /** What stands above the rows. Its menu items are reached as rows are, and call `choose` when they are pressed. */
   readonly above?: ((choose: Choose) => HTMLElement) | undefined;
+  /** The menu is about a thing, and no key that holds it open. */
+  readonly context?: {
+    readonly at?: PointInWindow | undefined;
+    /** Finds the thing again where it was drawn anew while the menu was open. */
+    readonly findAgain?: () => HTMLElement | undefined;
+  };
 }
 type Choose = (press: MouseEvent, act: () => void) => void;
 
@@ -30,20 +38,32 @@ function whereUnpressed(key: HTMLElement): readonly number[] {
 
 /**
  * A short list that opens beside the key that was pressed, and goes away by itself. The same key
- * pressed again closes it.
+ * pressed again closes it. A context menu opens anew instead, and leads the focus back to where it
+ * was: a right-click on one thing does not end what somebody writes in another.
  */
 export function openMenu(
   beside: HTMLElement,
   name: string,
   rows: readonly MenuRow[],
-  { note, above }: MenuOptions = {},
+  { note, above, context }: MenuOptions = {},
 ): () => void {
   const closeAgain = closings.get(beside);
   if (closeAgain) {
     closeAgain();
-    return closeAgain;
+    if (!context) {
+      return closeAgain;
+    }
   }
   const listening = new AbortController();
+  const root = rootOf(beside);
+  const focusBefore = focusedNow(root);
+  const keyNow = (): HTMLElement =>
+    beside.isConnected ? beside : (context?.findAgain?.() ?? beside);
+  const tellOpen = (isOpen: boolean): void => {
+    if (!context) {
+      beside.setAttribute("aria-expanded", String(isOpen));
+    }
+  };
   const close = (): void => {
     if (listening.signal.aborted) {
       return;
@@ -51,18 +71,27 @@ export function openMenu(
     node.remove();
     closings.delete(beside);
     listening.abort();
-    beside.setAttribute("aria-expanded", "false");
+    tellOpen(false);
   };
   const goBack = (): void => {
+    if (listening.signal.aborted) {
+      return;
+    }
     close();
-    beside.focus({ preventScroll: true });
+    const isWhereItWas = focusBefore?.isConnected && focusBefore !== document.body;
+    const key = context && isWhereItWas ? focusBefore : keyNow();
+    key.focus({ preventScroll: true });
+    if (root.activeElement !== key) {
+      focusBefore?.focus({ preventScroll: true });
+    }
   };
+  const leave = context ? goBack : close;
   const choose: Choose = ({ detail }, act) => {
     const isFromKeyboard = detail === 0;
     if (isFromKeyboard) {
       goBack();
     } else {
-      close();
+      leave();
     }
     act();
   };
@@ -107,7 +136,7 @@ export function openMenu(
       ...(note && { "aria-describedby": "menu-about" }),
     },
     head,
-    ...keys,
+    ...keys.flatMap((key, at) => (at > 0 && rows[at]?.isApart ? [make("hr"), key] : [key])),
     note ? make("small", { class: "menu-note", id: "menu-about" }, note) : undefined,
   );
   const items = [...node.querySelectorAll<HTMLElement>('[role^="menuitem"]')];
@@ -123,13 +152,17 @@ export function openMenu(
       goBack();
     }
   });
-  const root = rootOf(beside);
   root.append(node);
   closings.set(beside, close);
-  placeBesideButton(node, beside, { firstRow: keys[0] ?? head });
+  const { at } = context ?? {};
+  const place = at && { getBoundingClientRect: () => new DOMRect(at.x, at.y) };
+  placeBesideButton(node, place ?? beside, {
+    firstRow: keys[0] ?? head,
+    isWhole: context !== undefined,
+  });
   const before = whereUnpressed(beside);
   const closeIfKeyMoved = (): void => {
-    const now = whereUnpressed(beside);
+    const now = whereUnpressed(keyNow());
     if (now.every((pixels, at) => Math.abs(pixels - (before[at] ?? 0)) <= 1)) {
       return;
     }
@@ -152,7 +185,7 @@ export function openMenu(
   let lastInRoot: Event | undefined;
   const leaveInRoot = (event: Event): void => {
     lastInRoot = event;
-    closeUnlessAt(event, node, beside);
+    closeUnlessAt(event, node, ...(context ? [] : [beside]));
   };
   const leaveOnHost = (event: Event): void => {
     if (event !== lastInRoot) {
@@ -164,9 +197,9 @@ export function openMenu(
   root.host.addEventListener("pointerdown", leaveOnHost, { signal });
   addEventListener("pointerdown", leaveOutside, { capture: true, signal });
   addEventListener("resize", closeIfKeyMoved, { signal });
-  addEventListener("blur", close, { signal });
-  beside.setAttribute("aria-expanded", "true");
+  addEventListener("blur", leave, { signal });
+  tellOpen(true);
   const chosen = items.find((item) => item.matches('[role="menuitemradio"][aria-checked="true"]'));
   (chosen ?? items[0])?.focus();
-  return close;
+  return leave;
 }

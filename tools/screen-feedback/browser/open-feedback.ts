@@ -44,7 +44,7 @@ import { pictureOfPage } from "./picture/picture-of-page.ts";
 import type { PictureWanted } from "./picture/screenshot.ts";
 import { ignoreSecondTap, type Opening } from "./second-tap.ts";
 import { settingsInUse } from "./settings-in-use.ts";
-import type { CalloutsOnPage, Connection, Pointed, Slice, View } from "./slice.ts";
+import type { CalloutsOnPage, Connection, ContextAction, Pointed, Slice, View } from "./slice.ts";
 import { watchBreadcrumbs } from "./surface/breadcrumbs.ts";
 import { browserNow } from "./surface/browser-now.ts";
 import { describeDrawing, describeFrame, elementAt } from "./surface/describe.ts";
@@ -157,6 +157,7 @@ function stand(ways: Ways, before: LeftBehind | undefined, over: AbortController
   let own: OwnThings = noOwnThings;
   let asked: Mark | undefined;
   const boxesOfCallouts: CalloutsOnPage["boxes"] = () => callouts?.boxes() ?? [];
+  const actionsOnCallouts = (): readonly ContextAction[] => callouts?.contextActions ?? [];
   const finder = openFinder((source, selectors) => own.find(source, selectors), adapter.objects);
   const takesPictures = (): boolean =>
     session.takePicture !== undefined || adapter.offers("screenshot");
@@ -196,6 +197,14 @@ function stand(ways: Ways, before: LeftBehind | undefined, over: AbortController
         left: before,
         keptFocus: () => focus,
         pointAt,
+        onPage: {
+          rowsAt: (point) => pointing.rowsAt(point),
+          thingsAt: (point) => marks.thingsAt(point),
+          restedOn: (point) => pointing.restedOn(point),
+          letGo: () => marks.handles.letGo(),
+        },
+        actionsOnCallouts,
+        signal,
       })
     : undefined;
   const callouts = desk && openCalloutsBeside(desk);
@@ -219,6 +228,9 @@ function stand(ways: Ways, before: LeftBehind | undefined, over: AbortController
     tools,
     marksFrames,
     commentAt: (point) => marks.commentAt(point),
+    markBeingWritten: (target) => marks.beingWritten(target),
+    root: host.root,
+    contextMenus: desk?.contextMenus,
     signal,
   });
   const marks = markLayer({
