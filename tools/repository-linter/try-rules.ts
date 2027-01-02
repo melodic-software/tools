@@ -151,7 +151,7 @@ export function addTool(root: string, name: string): void {
     summary: "Counts",
     useWhen: ["You count"],
     provenBy: "A page of another repository",
-    pieces: { typescript: { test: ["node", "--test"] } },
+    targets: { typescript: { test: ["node", "--test"] } },
   });
   put(root, `${folder}/schemas/count.schema.json`, { type: "object", required: ["count"] });
   put(root, `${folder}/schemas/count.example.json`, { count: 3 });
@@ -180,7 +180,7 @@ export function addLibraryWithPicture(root: string, name: string): string {
   put(root, `${folder}/module.json`, {
     summary: "Flies",
     useWhen: ["You fly"],
-    pieces: { typescript: { test: ["node", "--test"] } },
+    targets: { typescript: { test: ["node", "--test"] } },
   });
   put(root, `${folder}/package.json`, {
     name: `@melodic-software/${name}`,
@@ -221,7 +221,7 @@ export function addWholeTool(root: string, name: string): string {
     summary: "Waves",
     useWhen: ["You wave"],
     provenBy: "A page of another repository",
-    pieces: { typescript: { test: ["node", "--test"] } },
+    targets: { typescript: { test: ["node", "--test"] } },
   });
   put(root, `${folder}/package.json`, {
     name: `@melodic-software/${name}`,
@@ -253,7 +253,7 @@ export function addCommand(root: string, manifest: object = {}): void {
   put(root, "tools/timing/module.json", {
     summary: "Times",
     useWhen: ["You time"],
-    pieces: { command: { test: ["node", "--test"] } },
+    targets: { command: { test: ["node", "--test"] } },
   });
   put(root, "tools/timing/package.json", { name: "@melodic-software/timing", ...manifest });
   put(root, "tools/timing/commands/clock.ts", "export const clock = 1;\n");
