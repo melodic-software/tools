@@ -94,19 +94,23 @@ for (const kind of kinds) {
       await using cleanUp = new AsyncDisposableStack();
       const { page, person, place } = await openAt(cleanUp, large);
       await place({ position: "floating", isCollapsed: false, x: 2000, y: 2000 });
+      const distance = [fromEdge, fromEdge];
+      const fromEnd = async (): Promise<number[]> => {
+        const { right, bottom } = await edgesOf(person);
+        return [right, bottom];
+      };
+      assert.deepEqual(await valueAtLast(fromEnd, distance), distance);
       const before = await edgesOf(person);
-      assert.deepEqual([before.right, before.bottom], [fromEdge, fromEdge]);
       await comment(page, person, "#save");
       const isHigher = async (): Promise<boolean> => (await edgesOf(person)).top < before.top;
       assert.equal(await valueAtLast(isHigher, true), true);
-      const grown = await edgesOf(person);
-      assert.deepEqual([grown.right, grown.bottom], [fromEdge, fromEdge]);
+      assert.deepEqual(await valueAtLast(fromEnd, distance), distance);
       await place({ position: "floating", isCollapsed: true, x: 0, y: 0 });
-      const atStart = async (): Promise<number[]> => {
+      const fromStart = async (): Promise<number[]> => {
         const { left, top } = await edgesOf(person);
         return [left, top];
       };
-      assert.deepEqual(await valueAtLast(atStart, [fromEdge, fromEdge]), [fromEdge, fromEdge]);
+      assert.deepEqual(await valueAtLast(fromStart, distance), distance);
     });
 
     test("at 200 % no key of the conversation lies on another, or on the ring", async () => {
