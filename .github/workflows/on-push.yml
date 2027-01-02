@@ -14,7 +14,7 @@ jobs:
     runs-on: ${{ vars.RUNNER_ROLE_HOSTED_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: 20
     env:
-      MEASURE: libraries/design-system/browser/tooltips/drag-pictures.test.ts
+      MEASURE: libraries/browser-fixtures/node/two-pictures.test.ts
     strategy:
       fail-fast: false
       matrix:
@@ -55,3 +55,45 @@ jobs:
           name: gap-${{ matrix.state }}
           path: ${{ runner.temp }}/out
           retention-days: 7
+  repeat:
+    name: Repeat (${{ matrix.turn }})
+    if: ${{ vars.WORKFLOWS_DISABLED != 'true' }}
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_BUILD || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        turn: [1, 2, 3, 4, 5, 6]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: feat/screen-feedback-joined
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+          cache: npm
+      - name: Install packages
+        run: npm ci --ignore-scripts
+      - name: Install the browser
+        run: npx playwright-core install --with-deps --no-shell chromium firefox webkit
+      - name: Say what is unsaved
+        working-directory: tools/screen-feedback
+        run: |
+          python3 - <<'END'
+          p = "node/dev-server.browser.test.ts"
+          t = open(p).read()
+          a = '      await person.write("Too small");\n      await valueAtLast(() => asksBeforeItCloses(page), false);\n      await isAwayDuring'
+          assert a in t
+          b = a.replace('await valueAtLast(() => asksBeforeItCloses(page), false);', 'await valueAtLast(() => asksBeforeItCloses(page), false).catch(async (error) => { console.log("UNSAVED", JSON.stringify(await person.look((root) => root.textContent)), JSON.stringify(await ask({ word: "comments" }))); await sleep(4000); console.log("LATER", await asksBeforeItCloses(page)); throw error; });')
+          open(p, "w").write(t.replace(a, b))
+          END
+      - name: Repeat
+        working-directory: tools/screen-feedback
+        timeout-minutes: 15
+        run: |
+          failed=0
+          for n in 1 2 3 4 5; do node --test --test-concurrency=3 node/dev-server.browser.test.ts node/near-edges.browser.test.ts > out.txt 2>&1 || { failed=$((failed+1)); grep -E "✖|UNSAVED|LATER|Error|There is" out.txt | head -40; }; done
+          echo "failed $failed of 5"; test "$failed" = 0
