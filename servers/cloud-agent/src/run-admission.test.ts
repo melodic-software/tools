@@ -331,3 +331,65 @@ describe("workflow options without a workflow", () => {
     assert.deepEqual(githubCalls, [`gh.createIssue:${TEST_REPOSITORY}:Task`]);
   });
 });
+
+describe("a dispatch without a clear answer", () => {
+  it("reports that the run may have started, omits raw error text, and logs the cause once", async () => {
+    for (const thrown of [
+      new CloudAgentError("UPSTREAM_FAILED", "secret token leak from upstream stderr"),
+      new TypeError("raw socket reset detail"),
+    ]) {
+      const logs: string[] = [];
+      const base = createFakeGitHub();
+      const service = createCloudAgentService({
+        config: { ...CONFIG, consoleWriteRouting: "direct-github", publicStartsEnabled: true },
+        github: {
+          ...base.port,
+          async dispatchWorkflow() {
+            throw thrown;
+          },
+        },
+        exec: createPolicyExec({ stdout: JSON.stringify(PUBLIC_POLICY) }).exec,
+        log: (message) => logs.push(message),
+      });
+
+      await assert.rejects(
+        () => service.startFixedRun("readonlyRun", START),
+        (err: unknown) => {
+          assert.ok(err instanceof CloudAgentError);
+          assert.equal(err.code, "UPSTREAM_FAILED");
+          assert.match(err.message, /may have started/i);
+          assert.doesNotMatch(err.message, /secret token leak|raw socket reset/);
+          assert.match(err.hint ?? "", /before you start it again/i);
+          return true;
+        },
+      );
+      assert.equal(logs.length, 1);
+      assert.match(logs[0] ?? "", /secret token leak|raw socket reset/);
+    }
+  });
+
+  it("rethrows a noEffect error unchanged without rewriting it as uncertain", async () => {
+    const logs: string[] = [];
+    const base = createFakeGitHub();
+    const refused = new CloudAgentError("UPSTREAM_FAILED", "local refusal before send", undefined, {
+      noEffect: true,
+    });
+    const service = createCloudAgentService({
+      config: { ...CONFIG, consoleWriteRouting: "direct-github", publicStartsEnabled: true },
+      github: {
+        ...base.port,
+        async dispatchWorkflow() {
+          throw refused;
+        },
+      },
+      exec: createPolicyExec({ stdout: JSON.stringify(PUBLIC_POLICY) }).exec,
+      log: (message) => logs.push(message),
+    });
+
+    await assert.rejects(
+      () => service.startFixedRun("verifyRun", START),
+      (err: unknown) => err === refused,
+    );
+    assert.deepEqual(logs, []);
+  });
+});

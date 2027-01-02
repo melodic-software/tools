@@ -43,6 +43,29 @@ function isErrnoCode(error: unknown, code: string): boolean {
   return typeof error === "object" && error !== null && (error as { code?: unknown }).code === code;
 }
 
+async function tryAcquireRecoveryGuard(
+  guardPath: string,
+  staleLockMs: number,
+): Promise<"acquired" | "busy" | "unavailable"> {
+  try {
+    await mkdir(guardPath, { mode: 0o700 });
+    return "acquired";
+  } catch (error) {
+    if (!isErrnoCode(error, "EEXIST")) {
+      return "unavailable";
+    }
+  }
+  try {
+    const info = await stat(guardPath);
+    if (Date.now() - info.mtimeMs >= staleLockMs) {
+      await rm(guardPath, { recursive: true, force: true }).catch(() => undefined);
+    }
+  } catch {
+    return "busy";
+  }
+  return "busy";
+}
+
 async function tryRecoverStaleLock(
   lockPath: string,
   staleLockMs: number,
@@ -56,14 +79,25 @@ async function tryRecoverStaleLock(
   if (Date.now() - info.mtimeMs < staleLockMs) {
     return "fresh";
   }
-  const stalePath = `${lockPath}.stale.${process.pid}.${randomBytes(6).toString("hex")}`;
+  const guardPath = `${lockPath}.recover`;
+  const guard = await tryAcquireRecoveryGuard(guardPath, staleLockMs);
+  if (guard !== "acquired") {
+    return guard === "busy" ? "fresh" : "unavailable";
+  }
   try {
+    const current = await stat(lockPath);
+    if (Date.now() - current.mtimeMs < staleLockMs) {
+      return "fresh";
+    }
+    const stalePath = `${lockPath}.stale.${process.pid}.${randomBytes(6).toString("hex")}`;
     await rename(lockPath, stalePath);
+    await rm(stalePath, { recursive: true, force: true }).catch(() => undefined);
+    return "recovered";
   } catch (error) {
     return isErrnoCode(error, "ENOENT") ? "recovered" : "unavailable";
+  } finally {
+    await rm(guardPath, { recursive: true, force: true }).catch(() => undefined);
   }
-  await rm(stalePath, { recursive: true, force: true }).catch(() => undefined);
-  return "recovered";
 }
 
 async function tryMkdirLock(

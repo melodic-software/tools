@@ -113,21 +113,25 @@ export function parseRateLimitBackoff(
     return undefined;
   }
 
-  const scope = inferBackoffScope(status, headers, isGraphqlLimited, defaultScope);
+  const primaryScope = inferBackoffScope(status, headers, isGraphqlLimited, defaultScope);
   const retryAfterUntilMs = parseRetryAfterMs(readHeaderValue(headers, "retry-after"), nowMs);
   if (retryAfterUntilMs !== undefined) {
-    return { scope, untilMs: retryAfterUntilMs, reason: `HTTP ${status} Retry-After` };
+    return { scope: "all", untilMs: retryAfterUntilMs, reason: `HTTP ${status} Retry-After` };
   }
 
   const remaining = parseNonNegativeInt(readHeaderValue(headers, "x-ratelimit-remaining"));
   const resetSec = parseNonNegativeInt(readHeaderValue(headers, "x-ratelimit-reset"));
   if (remaining === 0 && resetSec !== undefined) {
-    return { scope, untilMs: resetSec * MS_PER_SECOND, reason: `HTTP ${status} X-RateLimit-Reset` };
+    return {
+      scope: primaryScope,
+      untilMs: resetSec * MS_PER_SECOND,
+      reason: `HTTP ${status} X-RateLimit-Reset`,
+    };
   }
 
   if (isTooManyRequests || RATE_LIMIT_BODY_PATTERN.test(body)) {
     return {
-      scope,
+      scope: "all",
       untilMs: nowMs + DEFAULT_UNTIMED_BACKOFF_MS,
       reason: `HTTP ${status} rate limit`,
     };

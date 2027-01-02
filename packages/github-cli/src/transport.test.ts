@@ -427,6 +427,44 @@ describe("createGhRunner shared ETag-304 cache, rate-limit gate, write pacer, an
           err instanceof DiagnosticError && err.code === "CapacityRefused" && err.noEffect === true,
       );
       assert.equal(queuedExecs, 0);
+
+      await gate.clear();
+      await gate.recordBackoff(
+        { scope: "graphql", untilMs: nowMs + 30_000, reason: "HTTP 403 GraphQL limit" },
+        nowMs,
+      );
+      await assert.rejects(
+        () => gatedRunner.runGh(["pr", "view", "42", "--json", "state"]),
+        (err: unknown) =>
+          err instanceof DiagnosticError && err.code === "CapacityRefused" && err.noEffect === true,
+      );
+      assert.equal(queuedExecs, 0);
+
+      await gate.clear();
+      let secondaryCalls = 0;
+      const secondaryRunner = createGhRunner({
+        rateLimitGate: gate,
+        now: () => nowMs,
+        exec: {
+          async execFile() {
+            secondaryCalls += 1;
+            return {
+              stdout:
+                "HTTP/2.0 429 Too Many Requests\r\nX-RateLimit-Resource: core\r\nRetry-After: 45\r\n\r\n{}",
+              stderr: "",
+              exitCode: 1,
+            };
+          },
+        },
+      });
+      await assert.rejects(() => secondaryRunner.runGh(["api", "/repos/acme/demo-app"]));
+      assert.equal(secondaryCalls, 1);
+      await assert.rejects(
+        () => secondaryRunner.runGh(["api", "graphql", "-f", "query={viewer{login}}"]),
+        (err: unknown) =>
+          err instanceof DiagnosticError && err.code === "CapacityRefused" && err.noEffect === true,
+      );
+      assert.equal(secondaryCalls, 1);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

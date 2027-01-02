@@ -228,9 +228,9 @@ function parseCacheableApiGet(args: readonly string[]): ParsedCacheableApiGet | 
   return endpoint === undefined ? undefined : { endpoint, hasExtraHeaders };
 }
 
-export function detectRequestScope(args: readonly string[]): RateLimitResource {
+export function detectRequestScope(args: readonly string[]): RateLimitScope {
   if (args[0] !== "api") {
-    return "rest";
+    return "all";
   }
   for (let i = 1; i < args.length; i += 1) {
     const arg = args[i] ?? "";
@@ -334,7 +334,7 @@ function buildAuthScopeDigest(
 
 export interface PreparedRequest {
   readonly execArgs: readonly string[];
-  readonly scope: RateLimitResource;
+  readonly scope: RateLimitScope;
   readonly isMutating: boolean;
   readonly cacheKey?: string | undefined;
   readonly cached?: EtagCacheEntry | undefined;
@@ -404,7 +404,9 @@ export async function settleGuardedResponse(context: {
   const parsed: HttpResponse | undefined = shouldParse ? parseIncludedResponse(stdout) : undefined;
 
   if (headroomStore !== undefined && parsed !== undefined) {
-    const headroom = parseRateLimitReadingFromHeaders(parsed.headers, nowMs, prepared.scope);
+    const defaultResource: RateLimitResource | undefined =
+      prepared.scope === "all" ? undefined : prepared.scope;
+    const headroom = parseRateLimitReadingFromHeaders(parsed.headers, nowMs, defaultResource);
     if (headroom !== undefined) {
       await headroomStore.record(headroom.resource, headroom.reading);
     }

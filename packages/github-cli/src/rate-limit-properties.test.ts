@@ -526,7 +526,6 @@ describe("write pacer", () => {
       await pacer.pace();
       assert.deepEqual(sleeps, [750]);
 
-      await writeFile(join(dir, "marker"), "x");
       const { mkdir } = await import("node:fs/promises");
       await mkdir(lockPath, { mode: 0o700 });
       const past = new Date(Date.now() - 5_000);
@@ -534,6 +533,12 @@ describe("write pacer", () => {
       nowMs += 1_500;
       await pacer.pace();
       assert.deepEqual(sleeps, [750]);
+      const recoveredState = JSON.parse(await readFile(statePath, "utf8")) as {
+        schemaVersion: number;
+        lastWriteMs: number;
+      };
+      assert.equal(recoveredState.lastWriteMs, 12_500);
+      await assert.rejects(() => stat(lockPath));
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
@@ -589,43 +594,53 @@ describe("write pacer", () => {
     }
   });
 
-  it("handles stale lock recovery atomically and falls back when lock is unremovable", async () => {
+  it("handles stale lock recovery atomically across concurrent contenders", async () => {
     const dir = await mkdtemp(join(tmpdir(), "github-cli-lock-recovery-"));
     try {
-      const { chmod, mkdir } = await import("node:fs/promises");
+      const { mkdir } = await import("node:fs/promises");
       const lockPath = join(dir, "shared.lock");
-      await mkdir(lockPath, { mode: 0o700 });
       const past = new Date(Date.now() - 5_000);
-      await utimes(lockPath, past, past);
 
-      let active = 0;
-      let maxConcurrent = 0;
-      const runCritical = () =>
-        withLockDir({ lockPath, staleLockMs: 500, pollIntervalMs: 10 }, async (acquired) => {
-          assert.equal(acquired, true);
-          active += 1;
-          maxConcurrent = Math.max(maxConcurrent, active);
-          await new Promise((resolveDelay) => setTimeout(resolveDelay, 40));
-          active -= 1;
-        });
-      await Promise.all([runCritical(), runCritical()]);
-      assert.equal(maxConcurrent, 1);
+      for (let trial = 0; trial < 5; trial += 1) {
+        await mkdir(lockPath, { mode: 0o700 });
+        await utimes(lockPath, past, past);
+        let active = 0;
+        let maxConcurrent = 0;
+        const runCritical = () =>
+          withLockDir({ lockPath, staleLockMs: 500, pollIntervalMs: 5 }, async (acquired) => {
+            assert.equal(acquired, true);
+            active += 1;
+            maxConcurrent = Math.max(maxConcurrent, active);
+            await new Promise((resolveDelay) => setTimeout(resolveDelay, 25));
+            active -= 1;
+          });
+        await Promise.all([runCritical(), runCritical(), runCritical()]);
+        assert.equal(maxConcurrent, 1, `trial ${trial}: mutual exclusion broken during recovery`);
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 
-      const roDir = join(dir, "readonly");
-      const roLock = join(roDir, "stuck.lock");
+  it("falls back cleanly without spinning when a stale lock cannot be removed", {
+    skip: process.platform === "win32" || process.getuid?.() === 0,
+  }, async () => {
+    const dir = await mkdtemp(join(tmpdir(), "github-cli-lock-readonly-"));
+    const { chmod, mkdir } = await import("node:fs/promises");
+    const roDir = join(dir, "readonly");
+    const roLock = join(roDir, "stuck.lock");
+    const past = new Date(Date.now() - 5_000);
+    try {
       await mkdir(roLock, { recursive: true, mode: 0o700 });
       await utimes(roLock, past, past);
       await chmod(roDir, 0o500);
-      try {
-        const result = await withLockDir(
-          { lockPath: roLock, staleLockMs: 500, pollIntervalMs: 10 },
-          async (acquired) => acquired,
-        );
-        assert.equal(result, false);
-      } finally {
-        await chmod(roDir, 0o700);
-      }
+      const result = await withLockDir(
+        { lockPath: roLock, staleLockMs: 500, pollIntervalMs: 10 },
+        async (acquired) => acquired,
+      );
+      assert.equal(result, false);
     } finally {
+      await chmod(roDir, 0o700).catch(() => undefined);
       await rm(dir, { recursive: true, force: true });
     }
   });

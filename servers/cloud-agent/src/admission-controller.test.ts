@@ -220,6 +220,25 @@ describe("createAdmissionController", () => {
     });
     assert.equal(allowed.workflow, TEST_WORKFLOW);
 
+    const publicOffController = createAdmissionController({
+      config: { ...noPolicyConfig, publicStartsEnabled: false },
+      allowDispatch: true,
+      allowDelete: false,
+      github: publicPort,
+      exec: createPolicyExec().exec,
+    });
+    await assert.rejects(
+      () =>
+        publicOffController.authorizeFixedRun("readonlyRun", {
+          repository: TEST_REPOSITORY,
+          usesContextRepositories: false,
+        }),
+      (err: unknown) =>
+        err instanceof CloudAgentError &&
+        err.code === "PolicyDenied" &&
+        err.reasons?.[0]?.code === "PUBLIC_STARTS_OFF",
+    );
+
     const { port: privatePort } = createFakeGitHub({
       metadata: { [TEST_REPOSITORY]: { id: 1001, visibility: "private", isPrivate: true } },
     });

@@ -203,6 +203,30 @@ describe("admission-policy", () => {
         }),
         [],
       );
+      assert.deepEqual(
+        finder({
+          usesContextRepositories: false,
+          rateLimitHeadroomFloor: 0,
+          restHeadroom: undefined,
+          policy: unknownPolicy,
+          policyCommandConfigured: false,
+          visibility: "public",
+          publicStartsEnabled: false,
+        }).map((r) => r.code),
+        [REFUSAL_CODE.publicStartsOff],
+      );
+      assert.deepEqual(
+        finder({
+          usesContextRepositories: true,
+          rateLimitHeadroomFloor: 0,
+          restHeadroom: undefined,
+          policy: unknownPolicy,
+          policyCommandConfigured: false,
+          visibility: "public",
+          publicStartsEnabled: false,
+        }).map((r) => r.code),
+        [REFUSAL_CODE.publicStartsOff, REFUSAL_CODE.stateUnknown],
+      );
       for (const blockedCase of [
         { visibility: "private", policyCommandConfigured: false, usesContextRepositories: false },
         { visibility: undefined, policyCommandConfigured: false, usesContextRepositories: false },
@@ -222,6 +246,17 @@ describe("admission-policy", () => {
       }
     }
 
+    assert.deepEqual(
+      findDraftPrRunRefusals({
+        usesContextRepositories: false,
+        rateLimitHeadroomFloor: 0,
+        restHeadroom: undefined,
+        policy: { known: true, value: { ...PRIVATE_POLICY, changesAllowed: null } },
+        policyCommandConfigured: true,
+        publicStartsEnabled: false,
+      }),
+      [],
+    );
     assert.deepEqual(
       findDraftPrRunRefusals({
         usesContextRepositories: false,
