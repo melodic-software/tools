@@ -351,7 +351,7 @@ test("a mark in a frame says how the frame is called", inBrowser, async () => {
     await person.seesAllSent();
     about.push((await ask({ word: "comments", comment: `c${at + 1}` })).comment.about);
   }
-  const named = [', iframe "Bubbles"', ', iframe "cards"', ""];
+  const named = [', iframe "Bubbles"', "", ""];
   assert.deepEqual(
     about,
     named.map(

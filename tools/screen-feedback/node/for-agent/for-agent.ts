@@ -261,7 +261,10 @@ export function forAgent(
     idOf,
     idToReplyTo: (key: string): string | undefined =>
       requestsOldestFirst(state).findLast(
-        (thread) => thread.request["sf:request"].id === key && openQuestionIn(thread).length > 0,
+        (thread) =>
+          isOwn(thread) &&
+          thread.request["sf:request"].id === key &&
+          openQuestionIn(thread).length > 0,
       )?.request.id ?? idOf(key),
     keyOf,
   };

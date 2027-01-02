@@ -264,7 +264,6 @@ function nameOf(element: Element, text: PageText): string | undefined {
     wordsIn(element.ariaLabelledByElements ?? [], text),
     ...said,
     isKey ? element.getAttribute("value") : null,
-    element.localName === "iframe" ? element.getAttribute("name") : null,
     wordsIn(label ? [label] : [], text),
     picturesOn(element)
       .flatMap((one) => nameOf(one, text) ?? [])
