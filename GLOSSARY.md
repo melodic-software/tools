@@ -58,8 +58,8 @@ A folder of a module that says where its code runs, such as `browser` or `node`.
 
 ### Spot
 
-A marked point. In a design answer it says what to keep or change in a picture, film or sound; in a tuning panel it names one value of one subject.
+A marked point. In a design answer it says what to keep or change in a picture, video or sound; in a tuning panel it names one value of one subject.
 
 ### Target
 
-What a comment or a callout is about: a thing, a point, an area, a drawing or words on a page. The [W3C Web Annotation](https://www.w3.org/TR/annotation-model/#bodies-and-targets) term.
+What a comment or a callout is about: a thing, a point, an area, a drawing or words on a page. The [W3C Web Annotation](https://www.w3.org/TR/annotation-model/#bodies-and-targets) term. In a module manifest, one part of a module that has its own test command, or a reason for having none.
