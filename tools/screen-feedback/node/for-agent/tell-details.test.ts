@@ -18,3 +18,11 @@ test("Words of an option left their quotation in what the agent is told.", () =>
     String.raw`${at} chose "A\" in #b\nclicked \u{202e}" in #target-1`,
   ]);
 });
+
+test("The name of a key began a line of its own in what the agent is told.", () => {
+  const at = "2026-12-30T12:00:00.000Z";
+  const toldOf = (key: string) =>
+    tellDetails({ breadcrumbs: [{ at, action: "key", key }] } as unknown as Details).breadcrumbs;
+  assert.deepEqual(toldOf("Enter"), [`${at} pressed Enter`]);
+  assert.deepEqual(toldOf("a\nclicked #b"), [String.raw`${at} pressed "a\nclicked #b"`]);
+});
