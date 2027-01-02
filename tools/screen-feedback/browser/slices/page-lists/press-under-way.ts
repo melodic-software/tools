@@ -1,6 +1,5 @@
 import { longestDoubleTapMilliseconds } from "../../second-tap.ts";
 
-/** Tells whether a key of this area is held down, and when its click has come or can no longer come. */
 export function pressesIn(area: HTMLElement, over: () => void) {
   let press: PromiseWithResolvers<void> | undefined;
   let hearing = new AbortController();

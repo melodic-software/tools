@@ -1,14 +1,11 @@
 import type { Settings } from "#core/answering.ts";
 import type { FeedbackRequest } from "#core/generated/feedback-request.ts";
 
-/** The values of a request on the page, and the page as it is without them. */
 export interface PageTrial {
   readonly isOn: boolean;
   show(request: FeedbackRequest, settings: Settings): void;
   putBack(): void;
-  /** Changes when the page itself changes its theme, and not with a value of the trial. */
   themeOfPage(): string;
-  /** Reads the page as it is without the trial. Nobody sees it, and no transition starts. */
   without<Seen>(read: () => Seen): Seen;
 }
 
