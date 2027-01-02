@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { suite, test } from "node:test";
+import { setTimeout } from "node:timers/promises";
 
 import type { Page } from "playwright-core";
 
 import type { Origin, Target } from "../core/generated/feedback-log.ts";
+import { about, stageAt } from "./fixtures/callouts.ts";
 import { type Loop, openLoop } from "./fixtures/loop.ts";
 import { personAt } from "./fixtures/person.ts";
 import type { Point } from "./fixtures/places.ts";
@@ -116,6 +118,26 @@ suite("marks", { concurrency: 4 }, () => {
     assert.equal(await valueAtLast(widths, open), open);
     await person.press("Close");
     assert.equal(await valueAtLast(widths, plain), plain);
+  });
+
+  test("Marks that were hidden came back on a page with older callouts.", inBrowser, async () => {
+    await using cleanUp = new AsyncDisposableStack();
+    const { page, person, ask, showCallouts, site } = await stageAt(cleanUp, "/bays");
+    const older = { page: `${site}/bays/older`, callouts: [about("#row-3", "Set before")] };
+    await ask({ word: "callouts", ...older });
+    await showCallouts(about("#row-1"));
+    await person.sees("About #row-1");
+    await person.press("Show marks");
+    await person.seesNoLonger("About #row-1");
+    await page.evaluate(() => history.pushState(undefined, "", "/bays/older"));
+    await setTimeout(1000);
+    const isShown = await person.look((root) =>
+      root.querySelector(".callout")?.checkVisibility({ visibilityProperty: true }),
+    );
+    assert.notEqual(isShown, true);
+    await person.isOff("Show marks");
+    await showCallouts(about("#row-3", "Set now"));
+    await person.sees("Set now");
   });
 
   test("the mark of a withdrawn comment is quiet", inBrowser, async () => {
