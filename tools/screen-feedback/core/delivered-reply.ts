@@ -9,7 +9,7 @@ const isStatus = (status: unknown): status is DeliveredReply["status"] =>
 function iriOf(name: "id" | "inReplyTo", given: unknown): string {
   const id = String(given).replace(nameOfUuid, "");
   if (!uuid.test(id)) {
-    throw new TypeError(`"${name}" of a reply is a UUID in small letters, not "${given}".`);
+    throw new TypeError(`"${name}" of a reply is a UUID in lowercase letters, not "${given}".`);
   }
   return nameOfUuid + id;
 }
