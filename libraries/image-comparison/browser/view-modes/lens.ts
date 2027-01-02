@@ -21,6 +21,8 @@ export interface Framed {
 export interface Layer {
   readonly node: HTMLElement;
   draw(framed: Framed): void;
+  /** Takes the colors of the look again, after the computer turned light or dark. */
+  repaint?(): void;
 }
 /** A way to look at every picture at once, such as its silhouette, or wrapped around a ball. */
 export interface Lens {

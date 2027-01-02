@@ -269,7 +269,9 @@ function followingFrom(byHand: ColorsByHand): Partial<Colors> {
       "cap-lit": nextTo(cap, "cap", "capLit"),
       "cap-down": nextTo(cap, "cap", "capDown"),
     }),
-    ...(sheet && { "sheet-lit": nextTo(sheet, "field", "deep") }),
+    ...(sheet && {
+      "sheet-lit": nextTo(sheet, "field", schemeOf(sheet) === "dark" ? "lit" : "deep"),
+    }),
     ...(onSheet && { "on-cap": onSheet }),
     ...(count && { "on-count": wordsOn(count) }),
   };

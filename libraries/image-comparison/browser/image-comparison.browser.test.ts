@@ -318,8 +318,8 @@ test(
   async (t) => {
     const picture = "open.svg";
     for (const look of [
-      "--cap: white; --slot: rgb(0 60 120)",
-      "--cap: #fff; --slot: color-mix(in srgb, #003c78, #003c78)",
+      "--glass: white; --on-glass: rgb(0 60 120)",
+      "--glass: #fff; --on-glass: color-mix(in srgb, #003c78, #003c78)",
     ]) {
       const page = await openPicture(t, { picture, look });
       const colors = await page.locator(".pane canvas").evaluate((canvas: HTMLCanvasElement) => {
@@ -337,8 +337,37 @@ test(
   },
 );
 
+test(
+  "A figure was almost as its backdrop, and kept its colors when the computer turned dark.",
+  inBrowser,
+  async (t) => {
+    const page = await openPicture(t, { picture: "open.svg" });
+    await page.locator(".pane canvas").waitFor();
+    const brightness = (): Promise<{ backdrop: number; figure: number }> =>
+      page.locator(".pane canvas").evaluate((canvas: HTMLCanvasElement) => {
+        const pen = canvas.getContext("2d");
+        const at = (x: number, y: number): number => pen?.getImageData(x, y, 1, 1).data[0] ?? 0;
+        return { backdrop: at(0, 0), figure: at(canvas.width / 2, canvas.height / 2) };
+      });
+    const isDark = (canvas: Node | null): boolean =>
+      canvas instanceof HTMLCanvasElement &&
+      (canvas.getContext("2d")?.getImageData(0, 0, 1, 1).data[0] ?? 255) < 60;
+    const far = 180;
+    await page.emulateMedia({ colorScheme: "light" });
+    const inLight = await brightness();
+    assert.ok(inLight.backdrop - inLight.figure > far, JSON.stringify(inLight));
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.waitForFunction(isDark, await page.locator(".pane canvas").elementHandle());
+    const inDark = await brightness();
+    assert.ok(inDark.figure - inDark.backdrop > far, JSON.stringify(inDark));
+  },
+);
+
 test("The gap between two legs that reach the lower edge was filled.", inBrowser, async (t) => {
-  const page = await openPicture(t, { picture: "legs.svg", look: "--cap: white; --slot: black" });
+  const page = await openPicture(t, {
+    picture: "legs.svg",
+    look: "--glass: white; --on-glass: black",
+  });
   const reds = await page.locator(".pane canvas").evaluate((canvas: HTMLCanvasElement) => {
     const pen = canvas.getContext("2d");
     const places = { besideLegs: [40, 500], gap: [200, 500], leg: [120, 500], foot: [120, 599] };

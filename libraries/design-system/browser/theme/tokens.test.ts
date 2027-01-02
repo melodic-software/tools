@@ -14,6 +14,7 @@ type Pairs = Readonly<Partial<Record<Color, readonly Color[]>>>;
 
 const readable = 4.5;
 const visible = 3;
+const noticed = 1.15;
 
 const words: Pairs = {
   "on-paint": ["paint", "paint-lit", "paint-deep", "slot", "table-lit"],
@@ -47,6 +48,15 @@ const shapes: Pairs = {
   other: ["paint", "glass"],
   "lamp-on": ["cap-down"],
 };
+const changes: Pairs = {
+  "sheet-lit": ["sheet"],
+  "sheet-line": ["sheet"],
+  "glass-lit": ["glass"],
+  "cap-lit": ["cap"],
+  "cap-down": ["cap"],
+  "go-lit": ["go"],
+  "table-lit": ["table"],
+};
 const sets = { dark, light };
 
 const tooPale = (pairs: Pairs, least: number): string[] =>
@@ -65,6 +75,10 @@ test("Words were too pale to read on what was behind them.", () => {
 
 test("The edge of a control was too pale to see.", () => {
   assert.deepEqual(tooPale(shapes, visible), []);
+});
+
+test("Nobody saw that the mouse was on a control, or where a line parted two groups.", () => {
+  assert.deepEqual(tooPale(changes, noticed), []);
 });
 
 test("only a sign or a mark has a color, so everything else fits to every page", () => {
