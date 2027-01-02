@@ -17,6 +17,9 @@ function buildPosixStatusSummaryAwk(dirtyPathLimit: number | undefined): string 
   return `awk -v p="$d" -v w="$wt" -v g="$gone" -v sl="$slug" 'BEGIN{b="(unknown)";u="";a=0;bh=0;dc=0} /^# branch\\.head /{b=substr($0,15); next} /^# branch\\.upstream /{u=substr($0,19); next} /^# branch\\.ab /{s=$0; gsub(/[^0-9 -]/,"",s); split(s,f," "); a=f[1]+0; bh=(f[2]<0?-f[2]:f[2])+0; next} /^#/{next} /^[^#]/{${countDirty}} END{printf "===REPO===\\t%s\\t%s\\tok\\t%s\\t%s\\t%d\\t%d\\t%d\\t%s\\t%s\\n", p, w, b, u, a, bh, dc, g, sl}'`;
 }
 
+const POSIX_ORIGIN_TO_SLUG_AWK =
+  '{u=$0; if(index(u,"://")>0){u=substr(u,index(u,"://")+3); sl=index(u,"/"); u=(sl>0?substr(u,sl+1):"")} else if(index(u,":")>0){u=substr(u,index(u,":")+1)} sub(/^\\/+/,"",u); sub(/\\/+$/,"",u); if(tolower(u)~/\\.git$/){u=substr(u,1,length(u)-4); sub(/\\/+$/,"",u)} n=split(u,a,"/"); if(n>=2){ok=1; for(i=1;i<=n;i++){if(a[i]==""||a[i]=="."||a[i]=="..") ok=0} if(ok) printf "%s/%s", tolower(a[n-1]), tolower(a[n])} }';
+
 function buildPosixSlugFilterCheck(repoSlug: string | undefined): readonly string[] {
   if (repoSlug === undefined || repoSlug === "") {
     return [];
@@ -24,8 +27,8 @@ function buildPosixSlugFilterCheck(repoSlug: string | undefined): readonly strin
   const lower = repoSlug.toLowerCase();
   return [
     'if [ -n "$slug" ]; then',
-    '  slug_lc="$(printf "%s" "$slug" | tr \'[:upper:]\' \'[:lower:]\')"',
-    `  if [ "$slug_lc" != ${shellSingleQuote(lower)} ]; then exit 0; fi`,
+    `  origin_slug="$(printf "%s\\n" "$slug" | LC_ALL=C awk '${POSIX_ORIGIN_TO_SLUG_AWK}')"`,
+    `  if [ -n "$origin_slug" ] && [ "$origin_slug" != ${shellSingleQuote(lower)} ]; then exit 0; fi`,
     "fi",
   ];
 }

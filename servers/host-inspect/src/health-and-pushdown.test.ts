@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
@@ -242,8 +242,14 @@ describe("workspace --repo-slug pushdown and --skip-local CLI flag", () => {
       );
 
       assert.equal(res.online, true);
-      assert.deepEqual(res.workspaces.map((w) => w.path).sort(), [targetRepo, flatMatch].sort());
-      assert.deepEqual(statusCalls.sort(), [targetRepo, flatMatch].sort());
+      assert.deepEqual(
+        res.workspaces.map((w) => w.path).sort((a, b) => a.localeCompare(b)),
+        [targetRepo, flatMatch].sort((a, b) => a.localeCompare(b)),
+      );
+      assert.deepEqual(
+        statusCalls.sort((a, b) => a.localeCompare(b)),
+        [targetRepo, flatMatch].sort((a, b) => a.localeCompare(b)),
+      );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -251,18 +257,26 @@ describe("workspace --repo-slug pushdown and --skip-local CLI flag", () => {
 
   it("embeds repoSlug filter in Windows and POSIX workspace scripts before git status", async () => {
     const winCalls: string[] = [];
-    await probeGitWorkspaces(WINDOWS_SSH_TARGET, {
-      exec: {
-        async execFile(_f, args) {
-          winCalls.push(args.at(-1) ?? "");
-          return okResult("");
+    for (const allowCrossUserGitRepos of [false, true]) {
+      await probeGitWorkspaces(
+        { ...WINDOWS_SSH_TARGET, allowCrossUserGitRepos },
+        {
+          exec: {
+            async execFile(_f, args) {
+              winCalls.push(args.at(-1) ?? "");
+              return okResult("");
+            },
+          },
+          repoSlug: "acme/target-repo",
         },
-      },
-      repoSlug: "acme/target-repo",
-    });
-    const ps = decodePowerShell(winCalls[0] ?? "");
-    assert.ok(ps.includes("$targetSlug = 'acme/target-repo'"));
-    assert.ok((winCalls[0]?.length ?? 0) < 8191);
+      );
+    }
+    for (const call of winCalls) {
+      const ps = decodePowerShell(call);
+      assert.ok(ps.includes("$targetSlug = 'acme/target-repo'"));
+      assert.ok(ps.includes("Get-SlugFromOriginUrl"));
+      assert.ok(call.length < 8191, `Windows SSH command too long: ${call.length}`);
+    }
 
     const posixCalls: string[] = [];
     await probeGitWorkspaces(LINUX_SSH_TARGET, {
@@ -277,6 +291,146 @@ describe("workspace --repo-slug pushdown and --skip-local CLI flag", () => {
     const b64 = /printf %s ([A-Za-z0-9+/=]+)/.exec(posixCalls[0] ?? "")?.[1] ?? "";
     const sh = Buffer.from(b64, "base64").toString("utf8");
     assert.ok(sh.includes("acme/target-repo"));
+    assert.ok(sh.includes("origin_slug"));
+  });
+
+  it("matches HTTPS and SCP SSH origin URLs end-to-end in POSIX ssh probe with --repo-slug", async () => {
+    const root = mkdtempSync(join(os.tmpdir(), "host-inspect-posix-slug-"));
+    try {
+      const env = {
+        ...process.env,
+        GIT_CONFIG_GLOBAL: join(root, "empty.gitconfig"),
+        GIT_CONFIG_NOSYSTEM: "1",
+      };
+      writeFileSync(join(root, "empty.gitconfig"), "", "utf8");
+      const fixtures = [
+        [join(root, "flat/https-match"), "https://github.com/acme/target-repo.git"],
+        [join(root, "flat/ssh-match"), "git@github.com:acme/target-repo.git"],
+        [join(root, "flat/mixed-case"), "https://github.com/Acme/Target-Repo/"],
+        [join(root, "flat/https-other"), "https://github.com/acme/other-repo.git"],
+        [join(root, "flat/ssh-other"), "git@github.com:acme/other-repo.git"],
+      ] as const;
+      for (const [dir, url] of fixtures) {
+        execFileSync("git", ["init", "-q", "-b", "main", dir], { env });
+        execFileSync("git", ["-C", dir, "remote", "add", "origin", url], { env });
+      }
+      const expectedPaths = fixtures
+        .slice(0, 3)
+        .map(([dir]) => dir)
+        .sort((a, b) => a.localeCompare(b));
+      const localShExec: ExecPort = {
+        execFile(_file, args, options) {
+          const remoteCmd = args.at(-1) ?? "";
+          return nodeExecPort.execFile("sh", ["-c", remoteCmd], {
+            ...options,
+            env: {
+              ...process.env,
+              ...(options.env ?? {}),
+              GIT_CONFIG_GLOBAL: join(root, "empty.gitconfig"),
+              GIT_CONFIG_NOSYSTEM: "1",
+            },
+          });
+        },
+      };
+
+      for (const allowCrossUserGitRepos of [false, true]) {
+        const res = await probeGitWorkspaces(
+          {
+            ...LINUX_SSH_TARGET,
+            reposRoot: join(root, "flat"),
+            allowCrossUserGitRepos,
+            timeoutMs: 10000,
+          },
+          { exec: localShExec, includeClean: true, repoSlug: "acme/target-repo" },
+        );
+        assert.equal(res.online, true, `allowCrossUser=${String(allowCrossUserGitRepos)}`);
+        assert.deepEqual(
+          res.workspaces.map((w) => w.path).sort((a, b) => a.localeCompare(b)),
+          expectedPaths,
+          `allowCrossUser=${String(allowCrossUserGitRepos)}`,
+        );
+        for (const ws of res.workspaces) {
+          assert.equal(ws.repoSlug?.toLowerCase(), "acme/target-repo");
+        }
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  const pwshBin = "pwsh";
+  const pwshProbe = spawnSync(pwshBin, ["--version"], { stdio: "ignore", timeout: 5000 });
+  const pwshMissing = (pwshProbe.error as NodeJS.ErrnoException | undefined)?.code === "ENOENT";
+
+  it("matches HTTPS and SCP SSH origin URLs end-to-end in Windows PowerShell probe with --repo-slug", {
+    skip: pwshMissing,
+  }, async () => {
+    const root = mkdtempSync(join(os.tmpdir(), "host-inspect-win-slug-"));
+    try {
+      const env = {
+        ...process.env,
+        GIT_CONFIG_GLOBAL: join(root, "empty.gitconfig"),
+        GIT_CONFIG_NOSYSTEM: "1",
+      };
+      writeFileSync(join(root, "empty.gitconfig"), "", "utf8");
+      const fixtures = [
+        [join(root, "flat/https-match"), "https://github.com/acme/target-repo.git"],
+        [join(root, "flat/ssh-match"), "git@github.com:acme/target-repo.git"],
+        [join(root, "flat/mixed-case"), "https://github.com/Acme/Target-Repo/"],
+        [join(root, "flat/https-other"), "https://github.com/acme/other-repo.git"],
+        [join(root, "flat/ssh-other"), "git@github.com:acme/other-repo.git"],
+      ] as const;
+      for (const [dir, url] of fixtures) {
+        execFileSync("git", ["init", "-q", "-b", "main", dir], { env });
+        execFileSync("git", ["-C", dir, "remote", "add", "origin", url], { env });
+      }
+      const expectedPaths = fixtures
+        .slice(0, 3)
+        .map(([dir]) => dir)
+        .sort((a, b) => a.localeCompare(b));
+      const pwshExec: ExecPort = {
+        execFile(file, args, options) {
+          return nodeExecPort.execFile(file, args, {
+            ...options,
+            env: {
+              ...process.env,
+              ...(options.env ?? {}),
+              GIT_CONFIG_GLOBAL: join(root, "empty.gitconfig"),
+              GIT_CONFIG_NOSYSTEM: "1",
+            },
+          });
+        },
+      };
+
+      for (const allowCrossUserGitRepos of [false, true]) {
+        const res = await probeGitWorkspaces(
+          {
+            name: "dev-win-pwsh",
+            label: "Dev Win Pwsh",
+            transport: "wsl-interop",
+            powershellCommand: pwshBin,
+            sshCommand: "ssh",
+            os: "windows",
+            reposRoot: join(root, "flat"),
+            worktreeRoots: [],
+            allowCrossUserGitRepos,
+            timeoutMs: 15000,
+          },
+          { exec: pwshExec, includeClean: true, repoSlug: "acme/target-repo" },
+        );
+        assert.equal(res.online, true, `allowCrossUser=${String(allowCrossUserGitRepos)}`);
+        assert.deepEqual(
+          res.workspaces.map((w) => w.path).sort((a, b) => a.localeCompare(b)),
+          expectedPaths,
+          `allowCrossUser=${String(allowCrossUserGitRepos)}`,
+        );
+        for (const ws of res.workspaces) {
+          assert.equal(ws.repoSlug?.toLowerCase(), "acme/target-repo");
+        }
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("skips transport=local targets when --skip-local is passed to workspaces CLI", async () => {
