@@ -674,17 +674,35 @@
   .desk:has(.editor .details:not([hidden])),
   .docked:not([data-collapsed]):has(.editor:not([hidden]) .said:not([hidden])) {
     height: auto;
-    min-height: var(--panel-height);
+    min-height: min(var(--panel-height), 85%);
+  }
+  .docked:not([data-collapsed], [data-small]):has(.editor:not([hidden]) .said:not([hidden])) {
+    max-height: calc(100% - var(--inset));
   }
   .docked .editor:not(:has(.details:not([hidden]))):has(.said:not([hidden])) {
     flex: 1 1 auto;
 
     & > .editor-body {
-      display: contents;
+      flex: 1 1 auto;
     }
     & .talk {
       flex: 1 1 var(--least);
+      min-height: calc(1lh + 2 * var(--around));
       max-height: max-content;
+    }
+    & .writing:not(:has(~ :is(.suggested-edits, .suggested-values):not([hidden]))) {
+      flex: 0 1 auto;
+      grid-template-rows: minmax(var(--key), auto);
+      min-height: var(--key);
+    }
+    & .writing-field {
+      align-self: stretch;
+    }
+  }
+  @media (height < 32em) {
+    .docked:not([data-small]):has(.editor:not([hidden]) .said:not([hidden])) {
+      gap: var(--space-near);
+      padding-block: var(--space-near);
     }
   }
 }
