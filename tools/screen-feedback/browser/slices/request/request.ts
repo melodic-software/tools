@@ -352,18 +352,16 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
       return;
     }
     const { kept } = asked;
-    const answers = kept.now();
     past.keepOpen(thread.request.id);
     try {
-      for (const { id } of responsesThatCount(thread)) {
-        await session.withdraw(id);
-      }
+      await kept.withdraw(responsesThatCount(thread));
     } catch (error) {
       acts.tell(explain(error));
       return;
     }
-    kept.change(answers);
-    moveTo(isShort() ? 0 : lastStep() + 1);
+    if (asked?.kept === kept) {
+      moveTo(isShort() ? 0 : lastStep() + 1);
+    }
   }
 
   async function close(): Promise<void> {
