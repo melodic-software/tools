@@ -21,7 +21,7 @@ openFeedback({
   hasReplies: true,
   hasReceiver: true,
   hasRepository: true,
-  sharesKeyboard: script?.tag["sharesKeyboard"] !== undefined,
+  sharesKeyboard: script?.tag.sharesKeyboard !== undefined,
   marksFrames: true,
   details: ["breadcrumbs", "browser"],
   files: {},
