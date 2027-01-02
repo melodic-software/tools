@@ -175,7 +175,7 @@ for (const kind of kinds) {
       await using cleanUp = new AsyncDisposableStack();
       const { page, person, read } = await commentInPage(cleanUp);
       await replaceModel(page, 2, "Left door");
-      await person.sees("Its place is not sure");
+      await person.sees("Its place is uncertain");
       assert.deepEqual((await rows(person)).slice(0, 1), ["Left door Too dark"]);
       const { text, about, details } = await read();
       assert.deepEqual(

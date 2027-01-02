@@ -42,7 +42,7 @@ const around = () => ({
  * also after a reload. "request" asks the person something, and "callouts" explain the page. Both
  * stay until a later call gives others or none. "isResponse" says that an item answers the request:
  * it has "sf:response" instead of a text, and "request" beside it is the id of your request. What
- * the person takes back comes once more with "sf:status": "withdrawn". A delivery with "onReply"
+ * the person withdraws comes once more with "sf:status": "withdrawn". A delivery with "onReply"
  * also brings replies to what was sent, and the person sees them at their comment.
  *
  * With "comments" in place of "delivery", the page keeps the comments itself, such as with its own
