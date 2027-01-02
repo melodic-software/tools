@@ -663,3 +663,22 @@ test("the page does not hear the words that a person drags in the tool", inBrows
   await page.mouse.up();
   assert.deepEqual(await page.evaluate(() => Reflect.get(globalThis, "dragged")), []);
 });
+
+test("a page that takes the focus does not get the words of the search", inBrowser, async () => {
+  await using cleanUp = new AsyncDisposableStack();
+  const { page, person } = await stageWith(cleanUp, '<input id="other">');
+  await person.press("Whole page");
+  await person.write("One");
+  await page.keyboard.press("Control+Enter");
+  await person.sees("Sent");
+  await page.keyboard.press("Escape");
+  await person.click(".search");
+  await page.keyboard.type("On");
+  await page.evaluate(() => document.querySelector<HTMLElement>("#other")?.focus());
+  await page.keyboard.type("e");
+  assert.equal(await page.inputValue("#other"), "");
+  const searched = await person.look(
+    (root) => root.querySelector<HTMLInputElement>(".search")?.value,
+  );
+  assert.equal(searched, "One");
+});
