@@ -17,6 +17,9 @@ for (const [w, h, t, ...extras] of cases) {
     });
     if (extra.includes("dark")) {
       await page.emulateMedia({ colorScheme: "dark" });
+      await page.addStyleTag({
+        content: "html, body { background: #14181c !important; color: #e8ecf0 !important }",
+      });
     }
     if (extra.includes("forced")) {
       await page.emulateMedia({ forcedColors: "active" });
