@@ -11,6 +11,7 @@ const rules: Readonly<Record<string, Allowed>> = properties;
 const fields = Object.keys(rules).join(", ");
 export const allowedPositions = saysAllowed(properties.position);
 
+export const nameOfWindows = "windows";
 export const isRecord = (found: unknown): found is Given =>
   typeof found === "object" && found !== null && !Array.isArray(found);
 export const windowIn = (name: string): string | undefined =>
@@ -33,11 +34,12 @@ export function mistakeInPlacement(name: string, value: unknown): string | undef
   }
   return undefined;
 }
+export const mistakeInWindows = `"${nameOfWindows}" is an object with the name of each window and where it stands.`;
 
 export const windowsNamedIn = (given: Given | undefined): string[] => Object.keys(windowsOf(given));
 export const namedPlacements = (given: Given): [string, unknown][] =>
   given.windows !== undefined && !isRecord(given.windows)
-    ? [["windows", given.windows]]
+    ? [[nameOfWindows, given.windows]]
     : Object.entries(windowsOf(given)).map(([window, placement]) => [
         `windows.${window}`,
         placement,

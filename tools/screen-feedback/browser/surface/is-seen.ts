@@ -27,15 +27,28 @@ const isPassedOver = (element: Element): boolean =>
   getComputedStyle(element).pointerEvents === "none" ||
   element.closest("[inert]") !== null;
 
-function isSeenAt(element: Element, { x, y }: Point, host: Element): boolean {
-  if (element.contains(document.elementFromPoint(x, y))) {
+function isSeenAt(element: Element, point: Point, host: Element): boolean {
+  const root = element.getRootNode();
+  if (root instanceof ShadowRoot) {
+    return isSeenAt(root.host, point, host) && isSeenIn(root, element, point, host);
+  }
+  return isSeenIn(document, element, point, host);
+}
+function isSeenIn(
+  root: Document | ShadowRoot,
+  element: Element,
+  { x, y }: Point,
+  host: Element,
+): boolean {
+  if (element.contains(root.elementFromPoint(x, y))) {
     return true;
   }
-  for (const one of document.elementsFromPoint(x, y)) {
+  const around = root instanceof ShadowRoot ? root.host : undefined;
+  for (const one of root.elementsFromPoint(x, y)) {
     if (element.contains(one)) {
       return true;
     }
-    if (one.contains(element)) {
+    if (one.contains(element) || one === around) {
       return isPassedOver(element);
     }
     if (one !== host && !showsNothing(one)) {

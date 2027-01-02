@@ -1,7 +1,14 @@
 import html2canvas from "html2canvas-pro";
 
 import type { NoScreenshot } from "../../core/files.ts";
-import { columns, rootsIn, secret, type WasPassword, whatShows } from "../surface/private.ts";
+import {
+  columns,
+  isPrivate,
+  rootsIn,
+  secret,
+  type WasPassword,
+  whatShows,
+} from "../surface/private.ts";
 import { drawMarks } from "./draw-marks.ts";
 
 export interface PictureWanted {
@@ -112,7 +119,7 @@ function sayWhatIsMissing(copy: Document, words: string): void {
 }
 
 const isLeftOut = (one: Element): boolean =>
-  one.matches(`[data-screen-feedback], meta, video:is(${secret})`);
+  one.matches("[data-screen-feedback], meta") || (one.matches("video") && isPrivate(one));
 
 function hideSecrets(copy: Document): void {
   const hidden = rootsIn(copy)
@@ -140,7 +147,15 @@ function isOutsideEverySlot(one: Element): boolean {
   return around !== undefined && isOutsideEverySlot(around);
 }
 
+const inPrivateSlots = (): Node[] =>
+  rootsIn(document)
+    .flatMap((root) => [...root.querySelectorAll("slot")])
+    .filter(isPrivate)
+    .flatMap((slot) => slot.assignedNodes({ flatten: true }));
+const blank = "\u{2002}";
 function whileCopied<Result>(wasPassword: WasPassword, copyPage: () => Result): Result {
+  const slotted = inPrivateSlots();
+  const texts = slotted.filter((one) => one instanceof Text);
   const changed = rootsIn(document).flatMap((root) => [
     ...[...root.querySelectorAll(alive)].map((one) => [one, takeLife] as const),
     ...[...root.querySelectorAll("input")]
@@ -153,15 +168,26 @@ function whileCopied<Result>(wasPassword: WasPassword, copyPage: () => Result): 
       .filter(isOrdinaryHost)
       .map((one) => [one, openRoot] as const),
   ]);
-  for (const [one, change] of changed) {
+  const all = [
+    ...changed,
+    ...slotted.filter((node) => node instanceof Element).map((one) => [one, markPrivate] as const),
+  ];
+  for (const [one, change] of all) {
     const { cloneNode } = one;
     one.cloneNode = () => change(cloneNode.call(one) as Element);
+  }
+  for (const one of texts) {
+    const words = one.data.replaceAll(/\S/g, blank);
+    Object.defineProperty(one, "data", { configurable: true, value: words });
   }
   try {
     return copyPage();
   } finally {
-    for (const [one] of changed) {
+    for (const [one] of all) {
       Reflect.deleteProperty(one, "cloneNode");
+    }
+    for (const one of texts) {
+      Reflect.deleteProperty(one, "data");
     }
   }
 }
@@ -175,10 +201,11 @@ function callEmptied(copy: Element): Element {
   copy.setAttribute(lacksGraphics, "");
   return copy;
 }
-function callPrivate(copy: Element): Element {
+function markPrivate(copy: Element): Element {
   copy.setAttribute("data-private", "");
-  return takeLife(copy);
+  return copy;
 }
+const callPrivate = (copy: Element): Element => takeLife(markPrivate(copy));
 const isOrdinaryHost = (one: Element): boolean =>
   one.shadowRoot !== null && !one.localName.includes("-");
 function openRoot(copy: Element): Element {

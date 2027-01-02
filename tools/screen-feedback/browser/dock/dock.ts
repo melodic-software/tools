@@ -302,7 +302,12 @@ export function openDock({
           hasBegun: false,
           isGivenUp: false,
         };
-        holdWindow(giveUp);
+        holdWindow(() => {
+          giveUp();
+          if (!grip.hasPointerCapture(event.pointerId)) {
+            grip.setPointerCapture(event.pointerId);
+          }
+        });
       },
       move(_, event) {
         last = pointOf(event);
@@ -384,7 +389,7 @@ export function openDock({
   node.addEventListener("focusin", comeToFront);
   node.addEventListener("keydown", (event) => {
     const step = arrows[event.key];
-    if (!step || event.target !== node) {
+    if (!step || event.target !== node || event.ctrlKey || event.metaKey) {
       return;
     }
     event.preventDefault();

@@ -7,7 +7,7 @@ import {
   windowBox,
 } from "@melodic-software/design-system";
 
-import { claimOf, letterOf, readCallout, sourcesIn } from "#core/callout.ts";
+import { claimOf, isWebAddress, letterOf, readCallout, sourcesIn } from "#core/callout.ts";
 import type { MovedMark, PlaceState, Places } from "#core/contracts.ts";
 import type { Callout } from "#core/generated/feedback-log.ts";
 import { answerTo as answerOf } from "#core/own-targets.ts";
@@ -83,7 +83,9 @@ const isInWindow = (box: Box): boolean =>
   box.width > 0 && isTouching(box, { x: 0, y: 0, width: innerWidth, height: innerHeight });
 
 const drawLink = ({ name, url }: ReturnType<typeof readCallout>["references"][number]) =>
-  make("a", { href: url, target: "_blank", rel: "noreferrer" }, name);
+  isWebAddress(url)
+    ? make("a", { href: url, target: "_blank", rel: "noreferrer" }, name)
+    : make("span", {}, name);
 function drawFinding({ finding, evidence }: ReturnType<typeof readCallout>): HTMLElement[] {
   const count = sourcesIn(evidence.flatMap(({ links }) => links));
   const isBare = evidence.length === 0;

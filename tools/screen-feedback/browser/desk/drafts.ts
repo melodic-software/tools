@@ -34,7 +34,7 @@ import type { DocumentSession, LeftBehind, UnstoredFile } from "../../core/wire.
 import type { Connection, Draft, Drafts } from "../slice.ts";
 import { word } from "../strings.ts";
 import type { Pictures } from "./pictures.ts";
-import { redoOf, type Step, sinceSent, type Turn, turned, undoOf } from "./undo-step.ts";
+import { asLeftNow, redoOf, type Step, sinceSent, type Turn, turned, undoOf } from "./undo-step.ts";
 import { isRefused, readable, reasonIn } from "./unreadable-file.ts";
 
 interface Given {
@@ -838,7 +838,7 @@ export function openDrafts(given: Given): OwnDrafts {
         return;
       }
       steps = steps.filter((one) => one !== step);
-      undone = [...undone, step];
+      undone = [...undone, asLeftNow(step, current(step.item.id))];
       await turn(step, undoOf(step));
     },
     canRedo: () => stepToRedo() !== undefined,
@@ -937,18 +937,20 @@ export function openDrafts(given: Given): OwnDrafts {
     },
     send: (id = draft?.item.id) =>
       id === undefined || id === draft?.item.id ? sendDraft() : sendClosed(id),
-    async sendAll(sendable) {
-      const all = (): readonly string[] => [...sendable(), ...unsaved.keys()];
+    async sendAll(sendable, others) {
       const closing = draft && close();
       const isOpen = draft !== undefined;
-      const ids = all();
+      const named = (): readonly string[] =>
+        others === "stay" ? sendable() : [...sendable(), ...unsaved.keys()];
+      const ids = named();
+      const all = (): readonly string[] => named().filter((id) => ids.includes(id));
       wishesToSend.add(all);
       changed();
       try {
         await Promise.all([closing, isOpen || untilMaySend(ids)]);
         if (wishesToSend.has(all)) {
           const isOnlyHere = (id: string): boolean => unsaved.has(id) || draft?.item.id === id;
-          const closed = sendable().filter((id) => !isOnlyHere(id));
+          const closed = sendable().filter((id) => ids.includes(id) && !isOnlyHere(id));
           for (const one of closed) {
             sentFromHere.set(one, contentOf(kept(one)));
           }

@@ -58,7 +58,6 @@ export interface Tool {
   begin?(): Mark | undefined;
 }
 
-/** Disconnected: the tool itself has stopped. Until it runs again, the agent hears nothing. */
 export type Connection = "connected" | "reconnecting" | "disconnected";
 export interface View extends Omit<SessionState, "drafts"> {
   readonly drafts: readonly (Comment | Reply)[];
@@ -100,7 +99,7 @@ export interface Drafts {
   areKept(id?: string): Promise<boolean>;
   discard(id: string): Promise<void>;
   send(id?: string): Promise<string | undefined>;
-  sendAll(sendable: () => readonly string[]): Promise<void>;
+  sendAll(sendable: () => readonly string[], others?: "stay"): Promise<void>;
   latest<One extends Comment | Reply>(item: One): One;
 }
 interface ResponsesHere {

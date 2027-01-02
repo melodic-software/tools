@@ -616,3 +616,69 @@ test("the next page opens in the tab that was used last", inBrowser, async () =>
   await run(["open", `${site}/next`]);
   assert.deepEqual([first.url(), popup.url()], [`${site}/page`, `${site}/next`]);
 });
+
+test("after Tab into a frame the page again cannot take the words", inBrowser, async () => {
+  await using cleanUp = new AsyncDisposableStack();
+  const { page, person } = await stageWith(
+    cleanUp,
+    '<input id="before"><iframe srcdoc="<input>"></iframe>',
+  );
+  await person.press("Whole page");
+  await person.write("One");
+  await page.click("#before");
+  await page.keyboard.press("Tab");
+  const isInFrame = (): Promise<boolean> =>
+    page.evaluate(() => document.activeElement?.localName === "iframe");
+  assert.equal(await valueAtLast(isInFrame, true), true);
+  await person.click('[aria-label="Comment"]');
+  await page.evaluate(() => document.querySelector<HTMLElement>("#before")?.focus());
+  await page.keyboard.type(" two");
+  assert.equal(await page.inputValue("#before"), "");
+  assert.equal(await person.words(field), "One two");
+});
+
+test("the page does not hear the words that a person drags in the tool", inBrowser, async () => {
+  await using cleanUp = new AsyncDisposableStack();
+  const { page, person } = await stageWith(cleanUp, "<h1>Next</h1>");
+  await page.evaluate(() => {
+    const dragged: string[] = [];
+    Reflect.set(globalThis, "dragged", dragged);
+    for (const type of ["dragstart", "drag", "dragend"]) {
+      addEventListener(type, (event) => {
+        dragged.push(`${type} ${(event as DragEvent).dataTransfer?.getData("text/plain")}`);
+      });
+    }
+  });
+  await person.press("Whole page");
+  await person.write("Unsent");
+  await page.keyboard.press("ControlOrMeta+a");
+  const from = await person.look((root) => {
+    const { x, y } = root.querySelector("textarea:focus")?.getBoundingClientRect() ?? new DOMRect();
+    return { x, y };
+  });
+  await page.mouse.move(from.x + 20, from.y + 14);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 40, from.y + 16, { steps: 5 });
+  await page.mouse.move(from.x + 60, from.y + 18, { steps: 5 });
+  await page.mouse.up();
+  assert.deepEqual(await page.evaluate(() => Reflect.get(globalThis, "dragged")), []);
+});
+
+test("a page that takes the focus does not get the words of the search", inBrowser, async () => {
+  await using cleanUp = new AsyncDisposableStack();
+  const { page, person } = await stageWith(cleanUp, '<input id="other">');
+  await person.press("Whole page");
+  await person.write("One");
+  await page.keyboard.press("Control+Enter");
+  await person.sees("Sent");
+  await page.keyboard.press("Escape");
+  await person.click(".search");
+  await page.keyboard.type("On");
+  await page.evaluate(() => document.querySelector<HTMLElement>("#other")?.focus());
+  await page.keyboard.type("e");
+  assert.equal(await page.inputValue("#other"), "");
+  const searched = await person.look(
+    (root) => root.querySelector<HTMLInputElement>(".search")?.value,
+  );
+  assert.equal(searched, "One");
+});

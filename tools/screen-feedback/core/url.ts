@@ -9,8 +9,16 @@ export const anyUrl = /[a-z][a-z\d+.-]{0,30}:\/\/[^\s"]+/gi;
 export const isSecretName = (name: string): boolean =>
   secret.test(name) || secretAsLastWord.test(name);
 
-export const haveSameOrigin = (one: string, other: string): boolean =>
-  URL.canParse(one) && URL.canParse(other) && new URL(one).origin === new URL(other).origin;
+export function haveSameOrigin(one: string, other: string): boolean {
+  if (!(URL.canParse(one) && URL.canParse(other))) {
+    return false;
+  }
+  const [a, b] = [new URL(one), new URL(other)];
+  if (a.protocol === "file:") {
+    return withoutQuery(one) === withoutQuery(other);
+  }
+  return a.origin !== "null" && a.origin === b.origin;
+}
 
 export function pageAt(url: string): string {
   if (!URL.canParse(url)) {
@@ -23,6 +31,7 @@ export function pageAt(url: string): string {
   return parsed.href;
 }
 
+const lastNameIn = (text: string): string => text.slice(text.lastIndexOf(";") + 1);
 const decodedRun = (run: string): string => {
   const whole = decoded(run);
   return whole === run ? run.replaceAll(/%[0-7][\da-f]/gi, decoded) : whole;
@@ -46,7 +55,7 @@ function withoutSecretFields(text: string, layers = mostLayers): string {
     (part, name: string, value: string | undefined) =>
       value === undefined
         ? withoutSecretsInBare(part, layers)
-        : `${name}=${isSecretName(name) ? veil : withoutSecretIn(value, layers)}`,
+        : `${name}=${isSecretName(lastNameIn(name)) ? veil : withoutSecretIn(value, layers)}`,
   );
 }
 const withoutKeysOf = (text: string): string => withoutKeys(text, veil);

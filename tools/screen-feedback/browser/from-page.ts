@@ -1,8 +1,16 @@
-import { type NewCallout, newCallout, readCallout } from "../core/callout.ts";
+import {
+  faultOfAddress,
+  isWebAddress,
+  linksIn,
+  type NewCallout,
+  newCallout,
+  readCallout,
+} from "../core/callout.ts";
 import type { AgentSession } from "../core/contracts.ts";
 import type { Callout } from "../core/generated/feedback-log.ts";
 import type { FeedbackRequest } from "../core/generated/feedback-request.ts";
 import { emptyState, merge } from "../core/log.ts";
+import { WrongRequest } from "../core/mistake.ts";
 import { requestOn } from "../core/request-now.ts";
 import { pageAt } from "../core/url.ts";
 
@@ -24,6 +32,10 @@ export async function showFromPage(
   page: string,
   { request, callouts = [] }: FromPage,
 ): Promise<void> {
+  const wrong = callouts.flatMap(linksIn).find(({ url }) => !isWebAddress(url));
+  if (wrong) {
+    throw new WrongRequest(faultOfAddress(wrong.url));
+  }
   const state = merge(emptyState, (await agent.read()).events);
   const before = requestOn(state, page);
   if (request) {

@@ -23,6 +23,11 @@ export const sinceSent = (
 export const undoOf = ({ before, after }: Step): Turn => [after, before];
 export const redoOf = ({ before, after }: Step): Turn => [before, after];
 
+export const asLeftNow = (step: Step, now: Item): Step =>
+  step.after && now?.motivation === "commenting"
+    ? { ...step, after: withSameLeftOut(step.after, now) }
+    : step;
+
 export const turned = (now: Item, [from, to]: Turn): Comment | undefined =>
   now?.motivation !== "commenting" || isReply(from) || isReply(to)
     ? undefined

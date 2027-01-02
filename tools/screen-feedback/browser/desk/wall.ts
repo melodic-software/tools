@@ -40,6 +40,9 @@ const pointed = [
 const onlyStopped: readonly string[] = [
   ...passiveEvents,
   "textInput",
+  "dragstart",
+  "drag",
+  "dragend",
   "selectionchange",
   "pointerover",
   "pointerout",
@@ -338,6 +341,8 @@ export function buildWall({
       leaving.add(pointer);
     } else if (["pointerup", "pointercancel", "mouseup"].includes(event.type)) {
       leaving.delete(pointer);
+    } else if (event.type === "focus" && event.target === window) {
+      leaving.clear();
     }
   }
 

@@ -42,6 +42,7 @@ const rightPress: readonly string[] = [
   "auxclick",
   "contextmenu",
 ];
+const endsOfPress: readonly string[] = ["pointerdown", "pointerup", "pointercancel"];
 const inWindow = ({ x, y }: Point): Point => ({
   x: Math.min(innerWidth - 1, Math.max(0, x)),
   y: Math.min(innerHeight - 1, Math.max(0, y)),
@@ -280,6 +281,17 @@ export function openPointer({
     }
   }
 
+  function takesRestOfPress(event: Event): boolean {
+    const isRelease = isPressed && event.type === "pointerup";
+    isPressEnding ||= isRelease;
+    isPressed &&= !endsOfPress.includes(event.type);
+    const isTaken = isRelease || (isPressEnding && restOfPress.includes(event.type));
+    if (isTaken) {
+      stopDefault(event);
+    }
+    return isTaken;
+  }
+
   function openMenuAt(point: Point): boolean {
     isPressed = false;
     endStroke();
@@ -393,8 +405,10 @@ export function openPointer({
       }
       isPressEnding &&= event.type !== "pointerdown";
       if (!tool) {
-        const isEnd = isPressEnding && restOfPress.includes(event.type);
-        const isTaken = isEnd || takesRightPress(event);
+        if (takesRestOfPress(event)) {
+          return true;
+        }
+        const isTaken = takesRightPress(event);
         if (isTaken && event.type !== "pointerdown") {
           stopDefault(event);
         }

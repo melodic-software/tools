@@ -76,7 +76,13 @@ export function intake(given: Intake, { attach, parted }: Pictures): Delivery {
   }
 
   async function postOnce(entry: Entry): Promise<Arrival> {
-    const arrivals = await Promise.all(partsOf(entry).map(postPart));
+    const [first, ...others] = partsOf(entry);
+    const withPictures = entry.attachments && (await postPart(first));
+    if (withPictures && withPictures.status !== "accepted") {
+      return withPictures;
+    }
+    const left = withPictures ? others : [first, ...others];
+    const arrivals = await Promise.all(left.map(postPart));
     return arrivals.find(({ status }) => status !== "accepted") ?? { status: "accepted" };
   }
   async function postPart(entry: Entry): Promise<Arrival> {
@@ -212,7 +218,7 @@ const firstPart = (one: Waiting): Entry => ({
   ...stateIn(one),
 });
 
-function partsOf(entry: Entry): readonly Entry[] {
+function partsOf(entry: Entry): readonly [Entry, ...Entry[]] {
   const { id, message } = entry;
   if (message.length <= mostLettersOfMessage) {
     return [entry];
@@ -222,10 +228,13 @@ function partsOf(entry: Entry): readonly Entry[] {
     const piece = message.slice(from, from + mostLettersOfMessage - lettersForName);
     pieces.push(endsInHalfOfALetter.test(piece) ? piece.slice(0, -1) : piece);
   }
-  return pieces.map((piece, at) => ({
-    ...(at === 0 ? entry : { id: `${id}-part-${at + 1}` }),
-    message: `Part ${at + 1} of ${pieces.length}\n${piece}`,
-  }));
+  const [first = "", ...others] = pieces.map(
+    (piece, at) => `Part ${at + 1} of ${pieces.length}\n${piece}`,
+  );
+  return [
+    { ...entry, message: first },
+    ...others.map((said, at) => ({ id: `${id}-part-${at + 2}`, message: said })),
+  ];
 }
 
 async function arrivalOf(response: Response): Promise<Arrival> {

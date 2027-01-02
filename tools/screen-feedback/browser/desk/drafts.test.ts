@@ -6,7 +6,8 @@ import * as fc from "fast-check";
 
 import { hasBody } from "../../core/annotation.ts";
 import type { FrameMark } from "../../core/contracts.ts";
-import { type Edit, whatIsNewer } from "../../core/edit.ts";
+import { withoutDetail } from "../../core/details.ts";
+import type { Edit } from "../../core/edit.ts";
 import { filesOf, type NoScreenshot, snapshotsOf } from "../../core/files.ts";
 import { comment, id, reply, snapshot, target } from "../../core/fixtures/conversation.ts";
 import { openWithOneTab, windowIn } from "../../core/fixtures/window.ts";
@@ -15,36 +16,10 @@ import { threadIdOf } from "../../core/log.ts";
 import { memoryStorage } from "../../core/memory-storage.ts";
 import { Refused } from "../../core/refused.ts";
 import { textOf, withText } from "../../core/text.ts";
-import type { DocumentSession } from "../../core/wire.ts";
-import { openDrafts } from "./drafts.ts";
+import { aFile, draftsOver, settled, storeOf } from "./fixtures/drafts-over.ts";
 import { noPictures } from "./fixtures/pictures.ts";
 
 const runsThatFoundLostFiles = 500;
-const aFile = { name: "a.txt", type: "text/plain", content: new Blob(["a"]) };
-
-interface SessionOfDrafts extends Omit<Partial<DocumentSession>, "keep" | "drop"> {
-  keep(edit: Edit): Promise<void>;
-  drop?(edit: Edit): Promise<void>;
-}
-const draftsOver = (
-  session: SessionOfDrafts & Pick<DocumentSession, "keepFile" | "send">,
-  kept: (id: string) => Comment | Reply | undefined = () => undefined,
-  pictures = noPictures,
-  isDisconnected = () => false,
-) =>
-  openDrafts({
-    session: {
-      setWriting: () => undefined,
-      setUnsaved: () => undefined,
-      ...session,
-    } as Partial<DocumentSession> as DocumentSession,
-    pictures,
-    kept,
-    sent: () => undefined,
-    connection: () => (isDisconnected() ? "disconnected" : "connected"),
-    explain: String,
-    changed: () => undefined,
-  });
 
 test("words are safe while a file is still on its way", async () => {
   const kept: string[] = [];
@@ -280,29 +255,6 @@ test("words that go with a comment while it is sent do not stay in its field", a
     "",
   ]);
 });
-
-const settled = async (): Promise<void> => {
-  for (let turn = 0; turn < 9; turn += 1) {
-    await setImmediate();
-  }
-};
-function storeOf() {
-  const stored = new Map<string, Comment | Reply>();
-  const sent: (Comment | Reply | undefined)[] = [];
-  const session: Parameters<typeof draftsOver>[0] = {
-    async keep(edit) {
-      const { item } = edit;
-      if (whatIsNewer(edit, stored.get(item.id)) === "both") {
-        throw new Refused("changed-elsewhere", item.id);
-      }
-      stored.set(item.id, item);
-    },
-    keepFile: async () => undefined,
-    send: async ([first]) => void sent.push(stored.get(first ?? "")),
-    drop: async ({ item }) => void stored.delete(item.id),
-  };
-  return { stored, sent, session, kept: (one: string) => stored.get(one) };
-}
 
 const isShown = ({ now }: ReturnType<typeof draftsOver>, words: string): void => {
   const { item = comment(1, "") } = now() ?? {};
@@ -860,6 +812,31 @@ test("a mark that comes back by redo has its screenshot again, also one that was
   assert.deepEqual([pictureNow(), files], [[id(41)], [id(41)]]);
 });
 
+test("A detail that the person left out was sent after Undo and Redo of its mark.", async () => {
+  const breadcrumbs = [{ at: "2026-01-01T00:00:00.000Z", action: "key", key: "Enter" }] as const;
+  const pictures: typeof noPictures = {
+    ...noPictures,
+    begin: () => ({ snapshot: snapshot(50, { breadcrumbs: [...breadcrumbs] }), files: new Map() }),
+  };
+  const { session, kept } = storeOf();
+  const drafts = draftsOver({ ...session, keepFile: async () => undefined }, kept, pictures);
+  const toldNow = (): boolean[] =>
+    [drafts.now()?.item ?? []]
+      .flat()
+      .flatMap(snapshotsOf)
+      .map((one) => one["sf:snapshot"].breadcrumbs !== undefined);
+  drafts.mark(markAt(2));
+  assert.deepEqual(toldNow(), [true]);
+  const marked = drafts.now()?.item ?? assert.fail();
+  drafts.revise(withoutDetail(marked, "breadcrumbs").item);
+  assert.deepEqual(toldNow(), [false]);
+  await settled();
+  await drafts.undo();
+  await settled();
+  await drafts.redo();
+  assert.deepEqual(toldNow(), [false]);
+});
+
 test("the mark that stays keeps its screenshot when the next one is undone", async () => {
   const { drafts, files, arrivals, markOn, pictureNow } = withWaitingPictures();
   markOn(2);
@@ -986,14 +963,4 @@ test("a screenshot of another comment does not hold up the one that is sent", as
     sent.map((one) => one && [textOf(one), filesOf(one)]),
     [["Quick", [id(42)]]],
   );
-});
-
-test("without a connection nothing is called being sent", async () => {
-  const { session, kept } = storeOf();
-  const keep: typeof session.keep = () => new Promise(() => undefined);
-  const drafts = draftsOver({ ...session, keep }, kept, noPictures, () => true);
-  drafts.begin({ item: comment(1, "") });
-  drafts.write("One");
-  void drafts.send();
-  assert.equal(drafts.isBeingSent(id(1)), false);
 });

@@ -68,6 +68,53 @@ for (const kind of kinds) {
       await (await personAtTool(page)).sees("Find your seat");
     });
 
+    test(
+      "a request that arrives after the person went on belongs to the page that asked",
+      here,
+      async () => {
+        await using cleanUp = new AsyncDisposableStack();
+        const beside = { "/visit.json": visit("Join a table"), "/callouts.json": callouts };
+        const { url } = await serveHosted(cleanUp, tag, beside);
+        const profile = await newProfile(kind, cleanUp);
+        const mayRead = Promise.withResolvers<void>();
+        await profile.route("**/visit.json", async (route) => {
+          await mayRead.promise;
+          await route.continue();
+        });
+        const page = await profile.newPage();
+        const isAsking = page.waitForRequest("**/visit.json");
+        await page.goto(`${url}/page`);
+        await toolStands(page);
+        await isAsking;
+        await page.evaluate(() => history.pushState(undefined, "", "/elsewhere"));
+        mayRead.resolve();
+        const requested = (): Promise<unknown> =>
+          page.evaluate(
+            (name) =>
+              new Promise((told, failed) => {
+                const opening = indexedDB.open(name);
+                opening.onerror = failed;
+                opening.onsuccess = () => {
+                  const reading = opening.result
+                    .transaction("events")
+                    .objectStore("events")
+                    .getAll();
+                  reading.onsuccess = () => {
+                    opening.result.close();
+                    told(
+                      reading.result
+                        .filter(({ type }) => type === "requested")
+                        .map(({ request }) => new URL(request.target[0].source).pathname),
+                    );
+                  };
+                };
+              }),
+            storageName,
+          );
+        assert.deepEqual(await valueAtLast(requested, ["/page"]), ["/page"]);
+      },
+    );
+
     test("two tabs that open at the same moment record a request once", here, async () => {
       await using cleanUp = new AsyncDisposableStack();
       const beside = { "/visit.json": visit("Join a table"), "/callouts.json": callouts };

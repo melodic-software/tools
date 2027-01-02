@@ -43,6 +43,26 @@ test("A text that stood in two fields was forgotten when one of them was emptied
   assert.equal(told.at(-1)?.filter((one) => one === "Anna Berg").length, 1);
 });
 
+test("A long text pushed out the words of every other field.", () => {
+  const [name, notes] = [new Element("input"), new Element("textarea")];
+  type(name, "Anna Berg");
+  const lines = Array.from({ length: 80 }, (_, at) => `line ${at}`);
+  type(notes, lines.join("\n"));
+  assert.deepEqual(
+    ["Anna Berg", ...lines].filter((one) => !told.at(-1)?.includes(one)),
+    [],
+  );
+});
+
+test("An element with a value of contenteditable that means nothing ended the hearing.", () => {
+  const plain = new Element("div");
+  Object.assign(plain, { value: undefined });
+  page.elements.push(plain);
+  plain.matches = () => true;
+  assert.doesNotThrow(() => typedNow());
+  page.elements.pop();
+});
+
 test("typed texts are told at once, before the page can open a URL with them", () => {
   const field = new Element("input");
   type(field, "Quince");

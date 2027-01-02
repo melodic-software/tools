@@ -31,6 +31,15 @@ export function letterOf(index: number): string {
   return before === 0 ? letter : letterOf(before - 1) + letter;
 }
 
+export const isWebAddress = (url: string): boolean =>
+  URL.canParse(url) && /^https?:$/.test(new URL(url).protocol);
+export const faultOfAddress = (url: string): string =>
+  `"${url}" is not a URL that begins with https:// or http://.`;
+export const linksIn = ({ references = [], finding }: NewCallout): readonly NewLink[] => [
+  ...references,
+  ...(finding?.evidence ?? []).flatMap(({ links }) => links),
+];
+
 type Part = Callout["body"][number];
 const linkTo = ({ name, url }: NewLink) =>
   ({ type: "SpecificResource", purpose: "linking", source: url, label: name }) as const;

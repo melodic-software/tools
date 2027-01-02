@@ -36,6 +36,7 @@ interface Around extends AroundSession {
 export function openWithDelivery(given: Destination, around: Around): void {
   const { storageName } = around;
   const { destination, notice = word("delivery.ready"), version, loadScreenshotModule } = given;
+  const page = urlHere();
   const settings = openSettings(localSettings({ screenshots: "on-request", ...given.settings }));
   onSettingsElsewhere(settings.readAgain);
 
@@ -91,7 +92,7 @@ export function openWithDelivery(given: Destination, around: Around): void {
   );
   void Promise.all([storing, opened, around.fromPage({ tools: toolNamesIn(slices) })])
     .then(([{ sharing }, { agent }, given]) =>
-      inOneTab("page", sharing, () => showFromPage(agent, urlHere(), given)),
+      inOneTab("page", sharing, () => showFromPage(agent, page, given)),
     )
     .catch(reportError);
   openWithSession(

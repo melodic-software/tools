@@ -31,7 +31,7 @@ test("without a connection the tries become rarer, and a look at the page tries 
     top: globalThis,
     document,
     sessionStorage,
-    location: { href: "http://localhost/?token=abc#access_token=def" },
+    location: { href: "http://localhost/?token=quince#access_token=medlar" },
     addEventListener: () => undefined,
     WebSocket: ClosedSocket,
   });
@@ -52,8 +52,33 @@ test("without a connection the tries become rarer, and a look at the page tries 
   t.mock.timers.tick(0);
   assert.equal(tries.length, before + 1);
   assert.match(addresses[0] ?? "", /page=http:\/\/localhost\/\?token=hidden#access_token=hidden/);
-  assert.doesNotMatch(addresses.join(), /abc|def/);
+  assert.doesNotMatch(addresses.join(), /quince|medlar/);
   over.abort();
   pass(60);
   assert.equal(tries.length, before + 1);
+});
+
+test("the tool opens where the browser blocks the storage of the page", () => {
+  const before = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+  const hadTab = Reflect.deleteProperty(globalThis, "screen-feedback tab");
+  assert.ok(hadTab);
+  Object.defineProperty(globalThis, "sessionStorage", {
+    configurable: true,
+    get() {
+      throw new DOMException("The page may store nothing.", "SecurityError");
+    },
+  });
+  const open = () => sessionOverSocket("http://localhost/session", { connected: () => undefined });
+  try {
+    assert.doesNotThrow(open);
+    const known: unknown = Reflect.get(globalThis, "screen-feedback tab");
+    assert.equal(typeof known, "string");
+    open();
+    assert.equal(Reflect.get(globalThis, "screen-feedback tab"), known);
+  } finally {
+    Reflect.deleteProperty(globalThis, "sessionStorage");
+    if (before) {
+      Object.defineProperty(globalThis, "sessionStorage", before);
+    }
+  }
 });
