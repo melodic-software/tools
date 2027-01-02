@@ -229,7 +229,7 @@ test("On a WSL that reaches no Windows, a browser of Linux came and nobody said 
 test("The address of a file was not known before the window on Windows was open.", {
   skip: noStandIn,
 }, () => {
-  const addressWith = (settings?: object): string => {
+  const addressWith = (settings?: object, file = "file:///srv/a.html?tab=2"): string => {
     const home = makeHome(settings);
     const programs = join(home.folder, "programs");
     writeProgram(
@@ -238,12 +238,14 @@ test("The address of a file was not known before the window on Windows was open.
     );
     const script = `${pretendToBeOn("WSL")}
 const { addressInHeadedBrowser } = await import(${address});
-process.stdout.write(await addressInHeadedBrowser("file:///srv/a.html?tab=2"));`;
+process.stdout.write(await addressInHeadedBrowser(${JSON.stringify(file)}));`;
     const env = { ...home.env, PATH: [programs, home.env["PATH"]].join(delimiter) };
     const words = ["--input-type=module", "--eval", script];
     return spawnSync(process.execPath, words, { env, encoding: "utf8" }).stdout;
   };
-  assert.equal(addressWith(), "file://wsl.localhost/Ubuntu/srv/a.html?tab=2");
+  const onWindows = "file://wsl.localhost/Ubuntu/srv/a.html?tab=2";
+  assert.equal(addressWith(), onWindows);
+  assert.equal(addressWith(undefined, onWindows), onWindows);
   const ofLinux = { headedBrowsers: ["local-chromium"] };
   assert.equal(addressWith(ofLinux), "file:///srv/a.html?tab=2");
 });

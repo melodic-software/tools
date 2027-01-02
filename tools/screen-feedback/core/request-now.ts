@@ -72,10 +72,7 @@ export function requestOn(
   isPutAway: (one: RequestNow) => boolean = () => false,
 ): RequestNow | undefined {
   const open = requestsOn(state, page).filter((one) => !isOver(one));
-  const newest = open.at(-1);
-  return newest && isPutAway(newest)
-    ? (open.findLast(({ isFinished }) => !isFinished) ?? newest)
-    : newest;
+  return open.findLast((one) => !isPutAway(one)) ?? open.at(-1);
 }
 export const requestsOverOn = (state: Pick<State, "threads">, page: string): RequestNow[] =>
   requestsOn(state, page).filter(isOver);
