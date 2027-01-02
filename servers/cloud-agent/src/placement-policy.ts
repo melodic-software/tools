@@ -7,7 +7,7 @@ import {
 
 export const DISPATCH_TOOL_NAME = "dispatch_cloud_workflow";
 
-const REFUSAL_CODE = Object.freeze({
+export const REFUSAL_CODE = Object.freeze({
   notEnabled: "NOT_ENABLED",
   notInstalled: "NOT_INSTALLED",
   stateUnknown: "STATE_UNKNOWN",
