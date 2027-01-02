@@ -8,7 +8,7 @@ function escaped(letter: string): string {
   const inJson = JSON.stringify(letter).slice(1, -1);
   return inJson === letter ? `\\u{${letter.codePointAt(0)?.toString(16)}}` : inJson;
 }
-export const inOneLine = (text: string): string => text.replaceAll(breaksLine, escaped);
+const inOneLine = (text: string): string => text.replaceAll(breaksLine, escaped);
 export const quoted = (text: string): string => inOneLine(JSON.stringify(text));
 
 export const selectorInText = (selector: string): string =>
