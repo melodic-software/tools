@@ -76,7 +76,7 @@ test("a mistake names the place, the value and what is allowed", () => {
   }
 });
 
-test("a name is counted in characters as people see them", () => {
+test("a name is counted in characters of Unicode, and not in the units of a string", () => {
   const most = "🎨".repeat(40);
   assert.deepEqual(mistakesOf({ ...head, name: most, values: {} }), []);
   assert.equal(mistakesOf({ ...head, name: `${most}🎨`, values: {} }).length, 1);

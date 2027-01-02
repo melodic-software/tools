@@ -85,7 +85,10 @@ test("no two windows stand in one corner, and the first keeps its own", async ()
 });
 
 test("nothing lands at a position that is not offered", async () => {
-  const point = fc.record({ x: fc.integer({ max: 1300 }), y: fc.integer({ max: 820 }) });
+  const point = fc.record({
+    x: fc.integer({ min: -20, max: 1300 }),
+    y: fc.integer({ min: -20, max: 820 }),
+  });
   await fc.assert(
     fc.property(point, point, fc.subarray([...docks]), (hand, at, positions) => {
       const position = landsAt(hand, { ...at, ...size }, positions);

@@ -22,6 +22,24 @@ test("no text that the page read as JSON is in the message of its error", async 
   );
 });
 
+test("An address without a host kept what its query said.", () => {
+  const said = [
+    "Error: GET /login?code=482913 failed (401)",
+    "Error: api?session=hunter2 and /cb#access_token=abc failed",
+    "Error: is it there, and/or why?",
+  ];
+  assert.deepEqual(said.map(messageWithoutContent), [
+    "Error: GET /login failed (401)",
+    "Error: api and /cb#access_token=… failed",
+    "Error: is it there, and/or why?",
+  ]);
+});
+
+test("A very long message without a pause took the tool many seconds.", { timeout: 2_000 }, () => {
+  assert.equal(messageWithoutContent("ab ".repeat(1_000_000)).length, 300);
+  assert.ok(messageWithoutContent("x".repeat(1_000_000)).length <= 300);
+});
+
 test("the message of an error keeps what tells the cause", () => {
   const said = [
     "TypeError: Cannot read properties of undefined (reading 'map')\n    at draw (app.js:1:2)",

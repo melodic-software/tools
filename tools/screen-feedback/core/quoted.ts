@@ -1,6 +1,8 @@
 const breaksLine = /[\p{Cc}\p{Zl}\p{Zp}]/gu;
 const namedKind = /^([\w-]+) "(.*)"$/s;
 const between = '" in "';
+const plainSelector =
+  /^(?:\[[\w-]+="[^\s"]*"\]|[^\s"[\]])+(?: >{1,3} (?:\[[\w-]+="[^\s"]*"\]|[^\s"[\]])+)*$/;
 
 function escaped(letter: string): string {
   const inJson = JSON.stringify(letter).slice(1, -1);
@@ -8,6 +10,9 @@ function escaped(letter: string): string {
 }
 export const inOneLine = (text: string): string => text.replaceAll(breaksLine, escaped);
 export const quoted = (text: string): string => inOneLine(JSON.stringify(text));
+
+export const selectorInText = (selector: string): string =>
+  plainSelector.test(selector) ? inOneLine(selector) : quoted(selector);
 
 export function quotedName(name: string): string {
   const [, kind, said] = namedKind.exec(name) ?? [];

@@ -7,6 +7,9 @@ export function previewOf({ name, type }: Pick<File, "name" | "type">): Preview 
   if (type.startsWith("image/")) {
     return "picture";
   }
+  if (type === "video/mp2t" && /\.ts$/i.test(name)) {
+    return "text";
+  }
   if (/^(?:video|audio)\//.test(type)) {
     return "video";
   }
