@@ -14,11 +14,11 @@ jobs:
     runs-on: ${{ vars.RUNNER_ROLE_HOSTED_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: 20
     env:
-      MEASURE: libraries/browser-fixtures/node/ring-gap.test.ts
+      MEASURE: libraries/design-system/browser/tooltips/drag-pictures.test.ts
     strategy:
       fail-fast: false
       matrix:
-        state: [3f912c400db994fbc91b890b633ae238b28ec25d, ecf5977a09c9503c1889b9c2848509a4d7b32717]
+        state: [877211b85ef87cd82121531aa530fa3561bb07be, 53514a69bcc2b029bdadfb2a677cd0cd34b13db3]
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
