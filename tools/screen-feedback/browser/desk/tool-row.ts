@@ -30,8 +30,9 @@ export function toolRow(nodes: readonly HTMLElement[]) {
   node.addEventListener("keydown", (event) => {
     const keys = usable();
     const at = keys.findIndex((key) => key === event.target);
+    const isWithOthers = event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
     const next = steps[event.key]?.(at, keys.length);
-    if (at >= 0 && next !== undefined) {
+    if (at >= 0 && next !== undefined && !isWithOthers) {
       event.preventDefault();
       event.stopPropagation();
       keys[next]?.focus();
