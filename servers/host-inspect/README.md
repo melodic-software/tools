@@ -70,7 +70,7 @@ Example `targets.json`:
 ```bash
 host-inspect-cli targets [--config <path>]
 host-inspect-cli workspaces [--format preflight-v1|json] [--target <name>] \
-  [--repo-slug <owner/repo>] [--include-clean] [--max-repos <n>] [--timeout-ms <ms>]
+  [--repo-slug <owner/repo>] [--skip-local] [--include-clean] [--max-repos <n>] [--timeout-ms <ms>]
 host-inspect-cli host-tools [--target <name>] [--timeout-ms <ms>]
 ```
 

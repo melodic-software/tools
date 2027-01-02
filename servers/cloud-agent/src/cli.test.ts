@@ -192,14 +192,25 @@ describe("cloud-agent CLI", () => {
     const written: string[] = [];
     const code = await runCli(["list-targets"], {
       fs: {
-        readFile: async () =>
-          JSON.stringify({ repositories: [TEST_REPOSITORY], factsCommand: ["facts"] }),
+        readFile: async () => JSON.stringify({ repositories: [TEST_REPOSITORY], futureOption: 1 }),
       },
       env: { get: () => undefined, homedir: () => "/srv/home" },
       io: { stdout: () => {}, stderr: (text) => void written.push(text) },
     });
     assert.equal(code, 0);
-    assert.match(written.join(""), /unknown keys.*factsCommand/);
+    assert.match(written.join(""), /unknown keys.*futureOption/);
+
+    const retiredStderr: string[] = [];
+    const retiredCode = await runCli(["list-targets"], {
+      fs: {
+        readFile: async () =>
+          JSON.stringify({ repositories: [TEST_REPOSITORY], factsCommand: ["facts"] }),
+      },
+      env: { get: () => undefined, homedir: () => "/srv/home" },
+      io: { stdout: () => {}, stderr: (text) => void retiredStderr.push(text) },
+    });
+    assert.notEqual(retiredCode, 0);
+    assert.match(retiredStderr.join(""), /CONFIG_INVALID/);
   });
 
   it("reads --body-file through injected fs/io ports without touching the real filesystem", async () => {

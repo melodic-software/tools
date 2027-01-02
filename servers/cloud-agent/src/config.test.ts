@@ -194,11 +194,15 @@ describe("settings for starting runs", () => {
     }
   });
 
-  it("warns about unknown and retired top-level keys without failing", () => {
+  it("rejects retired top-level safety keys and warns on unknown keys", () => {
+    assert.throws(() => parse({ factsCommand: ["facts"] }), isInvalid(/repoPolicyCommand/));
+    assert.throws(() => parse({ apiReserve: 500 }), isInvalid(/rateLimitHeadroomFloor/));
+    assert.throws(() => parse({ maxActiveTotal: 6 }), isInvalid(/concurrency|wipLimit/));
+
     const warnings: string[] = [];
-    parse({ maxActiveTotal: 6, factsCommand: ["facts"], apiReserve: 500 }, warnings);
+    parse({ futureOption: true }, warnings);
     assert.equal(warnings.length, 1);
-    assert.match(warnings[0] ?? "", /maxActiveTotal, factsCommand, apiReserve/);
+    assert.match(warnings[0] ?? "", /futureOption/);
     parse({}, warnings);
     assert.equal(warnings.length, 1);
   });

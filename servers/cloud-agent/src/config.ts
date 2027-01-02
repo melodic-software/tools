@@ -172,6 +172,27 @@ export function describeSchemaIssues(error: z.ZodError): string {
     .join("; ");
 }
 
+const RETIRED_TOP_LEVEL_KEYS: Readonly<Record<string, string>> = {
+  factsCommand: 'replaced by "repoPolicyCommand"',
+  apiReserve: 'replaced by "rateLimitHeadroomFloor"',
+  maxActiveTotal: "removed; enforce concurrency and wipLimit in the GitHub Actions workflow",
+};
+
+function rejectRetiredTopLevelKeys(decoded: unknown): void {
+  const present = Object.keys(Object(decoded)).filter((key) =>
+    Object.hasOwn(RETIRED_TOP_LEVEL_KEYS, key),
+  );
+  if (present.length === 0) {
+    return;
+  }
+  const details = present.map((key) => `"${key}" (${RETIRED_TOP_LEVEL_KEYS[key]})`).join("; ");
+  throw new CloudAgentError(
+    "CONFIG_INVALID",
+    `Retired cloud-agent config keys are no longer accepted: ${details}.`,
+    "Update your cloud-agent config to the replacement keys and remove retired keys.",
+  );
+}
+
 function warnAboutUnknownKeys(decoded: unknown, warn: WarningPort): void {
   const unknownKeys = Object.keys(Object(decoded)).filter(
     (key) => !Object.hasOwn(RawConfigSchema.shape, key),
@@ -197,6 +218,8 @@ export function parseCloudAgentConfig(
       "Fix JSON syntax in your cloud-agent config file.",
     );
   }
+
+  rejectRetiredTopLevelKeys(decoded);
 
   const parsed = RawConfigSchema.safeParse(decoded);
   if (!parsed.success) {

@@ -128,10 +128,41 @@ export function createAdmissionController(options: {
     return github.readActiveBackoff?.("rest");
   }
 
-  async function readRestHeadroom(): Promise<Reading<RateLimitStatus> | undefined> {
-    return config.rateLimitHeadroomFloor === 0
-      ? undefined
-      : toReading(() => github.getRestHeadroom());
+  type HeadroomOutcome =
+    | { readonly kind: "reading"; readonly reading: Reading<RateLimitStatus> | undefined }
+    | { readonly kind: "backoff"; readonly window: BackoffWindow };
+
+  async function resolveCapacityBackoff(error: DiagnosticError): Promise<BackoffWindow> {
+    const liveBackoff = await readActiveBackoff();
+    if (liveBackoff !== undefined) {
+      return liveBackoff;
+    }
+    const retryMs = error.retryAt === undefined ? Number.NaN : Date.parse(error.retryAt);
+    return {
+      schemaVersion: 1,
+      scope: "rest",
+      untilMs: Number.isFinite(retryMs) ? retryMs : now() + 60_000,
+      reason: error.message,
+      recordedAtMs: now(),
+    };
+  }
+
+  async function readRestHeadroom(): Promise<HeadroomOutcome> {
+    if (config.rateLimitHeadroomFloor === 0) {
+      return { kind: "reading", reading: undefined };
+    }
+    try {
+      return { kind: "reading", reading: { known: true, value: await github.getRestHeadroom() } };
+    } catch (error) {
+      if (error instanceof DiagnosticError && error.code === "CapacityRefused") {
+        return { kind: "backoff", window: await resolveCapacityBackoff(error) };
+      }
+      const rawCause = describeWithCause(error);
+      if (rawCause !== READ_FAILURE) {
+        log?.(`A cloud-agent read failed: ${rawCause}`);
+      }
+      return { kind: "reading", reading: { known: false, detail: READ_FAILURE } };
+    }
   }
 
   function readPolicy(repository: string): Promise<Reading<RepositoryPolicy>> {
@@ -164,7 +195,7 @@ export function createAdmissionController(options: {
   function startReading(repository: string) {
     let activeBackoffPromise: Promise<BackoffWindow | undefined> | undefined;
     let policyPromise: Promise<Reading<RepositoryPolicy>> | undefined;
-    let restHeadroomPromise: Promise<Reading<RateLimitStatus> | undefined> | undefined;
+    let restHeadroomPromise: Promise<HeadroomOutcome> | undefined;
 
     function activeBackoff(): Promise<BackoffWindow | undefined> {
       activeBackoffPromise ??= readActiveBackoff();
@@ -176,7 +207,7 @@ export function createAdmissionController(options: {
       return policyPromise;
     }
 
-    function restHeadroom(): Promise<Reading<RateLimitStatus> | undefined> {
+    function restHeadroom(): Promise<HeadroomOutcome> {
       restHeadroomPromise ??= (async () => {
         if (config.repoPolicyCommand !== undefined) {
           await policy();
@@ -198,12 +229,18 @@ export function createAdmissionController(options: {
     if (activeBackoff !== undefined) {
       return findBackoffRefusals(activeBackoff);
     }
-    const [policy, restHeadroom] = await Promise.all([readings.policy(), readings.restHeadroom()]);
+    const [policy, headroomOutcome] = await Promise.all([
+      readings.policy(),
+      readings.restHeadroom(),
+    ]);
+    if (headroomOutcome.kind === "backoff") {
+      return findBackoffRefusals(headroomOutcome.window);
+    }
     const request = {
       usesContextRepositories,
       activeBackoff,
       rateLimitHeadroomFloor: config.rateLimitHeadroomFloor,
-      restHeadroom,
+      restHeadroom: headroomOutcome.reading,
       policy,
       policyCommandConfigured: config.repoPolicyCommand !== undefined,
       publicStartsEnabled: config.publicStartsEnabled,
@@ -286,7 +323,10 @@ export function createAdmissionController(options: {
       }
       const policy =
         config.repoPolicyCommand === undefined ? undefined : await readPolicy(repository);
-      const restHeadroom = await readRestHeadroom();
+      const headroomOutcome = await readRestHeadroom();
+      if (headroomOutcome.kind === "backoff") {
+        assertNoRefusals("otherRun", repository, findBackoffRefusals(headroomOutcome.window));
+      }
       assertNoRefusals(
         "otherRun",
         repository,
@@ -294,7 +334,7 @@ export function createAdmissionController(options: {
           usesContextRepositories,
           activeBackoff,
           rateLimitHeadroomFloor: config.rateLimitHeadroomFloor,
-          restHeadroom,
+          restHeadroom: headroomOutcome.kind === "reading" ? headroomOutcome.reading : undefined,
           policy,
         }),
       );
@@ -306,14 +346,17 @@ export function createAdmissionController(options: {
       if (activeBackoff !== undefined) {
         assertNoRefusals("issue", repository, findBackoffRefusals(activeBackoff));
       }
-      const restHeadroom = await readRestHeadroom();
+      const headroomOutcome = await readRestHeadroom();
+      if (headroomOutcome.kind === "backoff") {
+        assertNoRefusals("issue", repository, findBackoffRefusals(headroomOutcome.window));
+      }
       assertNoRefusals(
         "issue",
         repository,
         findHeadroomRefusals({
           activeBackoff,
           rateLimitHeadroomFloor: config.rateLimitHeadroomFloor,
-          restHeadroom,
+          restHeadroom: headroomOutcome.kind === "reading" ? headroomOutcome.reading : undefined,
         }),
       );
     },

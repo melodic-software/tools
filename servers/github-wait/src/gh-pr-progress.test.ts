@@ -186,7 +186,11 @@ describe("waiting for a pull request", () => {
   for (const [state, reading, expected] of [
     ["merged", pr({ state: "MERGED" }), ["sub_ours"]],
     ["closed", pr({ state: "CLOSED" }), ["sub_ours"]],
-    ["checks-passed", pr({ mergeStateStatus: "CLEAN" }, [check("test", "SUCCESS")]), ["sub_ours"]],
+    [
+      "checks-passed (still open)",
+      pr({ mergeStateStatus: "CLEAN" }, [check("test", "SUCCESS")]),
+      [],
+    ],
     ["still open (merge-conflict on first read)", pr({ mergeStateStatus: "DIRTY" }), []],
   ] as const) {
     it(`deletes ${expected.length} subscriptions when the pull request is ${state}`, async () => {
@@ -196,12 +200,12 @@ describe("waiting for a pull request", () => {
     });
   }
 
-  it("releases subscriptions in finally on timeout and on caller abort", async () => {
+  it("preserves shared subscriptions on timeout and on caller abort while PR stays open", async () => {
     const running = pr({}, [check("test", null)]);
     const timedOutHarness = harness([running, running, running], [LISTEN_REFUSED], 0, listed);
     const timedOut = await timedOutHarness.wait(40);
     assert.equal(timedOut.timedOut, true);
-    assert.deepEqual(timedOutHarness.deleted, ["sub_ours"]);
+    assert.deepEqual(timedOutHarness.deleted, []);
 
     const controller = new AbortController();
     const abortedHarness = harness([running], [HEARD], 0, listed);
@@ -210,7 +214,7 @@ describe("waiting for a pull request", () => {
       () => abortedHarness.wait(600, controller.signal),
       (err: unknown) => err instanceof DiagnosticError && err.code === "ABORTED",
     );
-    assert.deepEqual(abortedHarness.deleted, ["sub_ours"]);
+    assert.deepEqual(abortedHarness.deleted, []);
   });
 
   it("limits the cleanup to seconds and lets the caller cancel it", async () => {

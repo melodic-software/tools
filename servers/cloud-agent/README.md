@@ -62,9 +62,9 @@ Every context repository must have the same owner and be listed in `repositories
 
 ### Limits of these tools
 
-**Your workflow enforces concurrency and sandbox limits.** Concurrency and WIP ceilings are enforced authoritatively on GitHub Actions (`concurrency` groups with `queue: max` and per-lane CONWIP `wipLimit`). Local admission is stateless: it checks repository policy, rate-limit headroom, and cross-process backoff windows without polling active runs across the estate.
+**Confirm your workflow enforces sandbox and concurrency limits.** These fixed-mode starts require no per-call human approval (see [ADR 0008](../../docs/adr/0008-fail-closed-remote-writes-without-verified-harness-approval.md)); the server sends only a closed `mode` input (`readonly`, `verify`, or `draft-pr`). Before enabling `readonlyRun`, `verifyRun`, or `draftPrRun`, confirm the named workflow on `main` enforces every mode (including no pushes, pull requests, or issue mutations in `verify`) as well as workflow-level `concurrency` and per-lane CONWIP `wipLimit` ceilings. Local admission is stateless: it checks repository policy, rate-limit headroom, and cross-process backoff windows without polling active runs across the estate.
 
-**A start sends text out of your machine.** On a public repository, assume anyone can read the title, task, logs, artifacts, and pull request. These tools refuse public repositories unless `publicStartsEnabled` is `true`. `dispatch`, where a person approves each call, works on public repositories either way.
+**A start sends unreviewed text out of your machine.** Task text is sent remotely without per-call human review, so prompt injection can disclose local file contents or secrets to everyone who can read the repository's logs, artifacts, and pull requests ([ADR 0008](../../docs/adr/0008-fail-closed-remote-writes-without-verified-harness-approval.md)). On a public repository, assume anyone can read them. These tools refuse public repositories unless `publicStartsEnabled` is `true`. `dispatch`, where a person approves each call, works on public repositories either way.
 
 | Setting                                 | Default          | Meaning                                                                                           |
 | --------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------- |
@@ -89,6 +89,7 @@ Every context repository must have the same owner and be listed in `repositories
 }
 ```
 
+- `visibility`: must be read live or revalidated with GitHub on every call because `PUBLIC_STARTS_OFF` depends on it to prevent unapproved disclosure when a private repository becomes public.
 - `workflowsEnabled`: checked on both public and private repositories (`false` denies with `WORKFLOWS_DISABLED`; `null` fails closed with `STATE_UNKNOWN`).
 - `includedComputeAvailable`: checked on non-public repositories (`false` denies with `INCLUDED_COMPUTE_EXHAUSTED`; `null` fails closed with `STATE_UNKNOWN`).
 - `changesAllowed`: `false` refuses `start-draft-pr` with `CHANGES_NOT_ALLOWED`; `null` defers to the cloud workflow.
@@ -101,14 +102,14 @@ Without `repoPolicyCommand`, `readonlyRun` and `verifyRun` start only on public 
 
 Refused calls start and create nothing, and classify cleanly into permanent policy denials vs. transient capacity backpressure:
 
-- **`PolicyDenied`** (permanent — do not retry in a loop):
+- **`PolicyDenied`** (do not retry in a blind loop):
   - `NOT_ENABLED`: setting or opt-in is off
   - `WORKFLOWS_DISABLED`: workflows are disabled for this repository
   - `INCLUDED_COMPUTE_EXHAUSTED`: included plan compute for non-public repositories is exhausted
   - `PUBLIC_STARTS_OFF`: repository is public and `publicStartsEnabled` is not `true`
   - `CONTEXT_REPOSITORIES_OFF`: cross-repository read is not enabled
   - `CHANGES_NOT_ALLOWED`: repository does not allow cloud changes (`start-draft-pr`)
-  - `STATE_UNKNOWN`: required repository policy or headroom state could not be read
+  - `STATE_UNKNOWN`: required repository policy or headroom state could not be read (may be caused by a transient network or policy-command error; verify connectivity or policy command health before retrying)
 - **`CapacityRefused`** (transient backpressure — carries `retryAt`; await `retryAt` before retrying):
   - `RATE_LIMIT_HEADROOM_LOW`: fewer REST calls remain than `rateLimitHeadroomFloor`
   - `RATE_LIMIT_BACKOFF_ACTIVE`: cross-process GitHub API backoff window is active

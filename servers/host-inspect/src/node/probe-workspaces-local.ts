@@ -6,6 +6,9 @@ import {
   bareCheckoutError,
   FILTER_SKIP_REASON,
   GIT_FATAL_EXIT,
+  MAX_CONFIG_BYTES,
+  MAX_POINTER_BYTES,
+  UNC_OR_DEVICE_PREFIX_PATTERN,
   UNSAFE_CROSS_USER_CONFIG_REASON,
 } from "../core/git-policy-constants.ts";
 import {
@@ -19,7 +22,11 @@ import {
 } from "../core/porcelain.ts";
 import { deriveRepoSlugFromPath, extractOriginSlugFromSanitizedConfig } from "../core/repo-slug.ts";
 import { type ExecPort, execFailed, formatExecError } from "./exec.ts";
-import { checkLocalCrossUserRepoSafety, crossUserBareCheckoutScope } from "./git-cross-user.ts";
+import {
+  checkLocalCrossUserRepoSafety,
+  crossUserBareCheckoutScope,
+  safeLstat,
+} from "./git-cross-user.ts";
 import {
   checkLocalRepoConfig,
   type DiscoveryState,
@@ -84,41 +91,85 @@ function hasGitIncludeDirective(configText: string | undefined): boolean {
   return configText !== undefined && GIT_INCLUDE_SECTION_PATTERN.test(configText);
 }
 
-async function readLocalOriginSlugFast(item: RepoLocation): Promise<string | undefined> {
+async function readBoundedRegularFile(
+  filePath: string,
+  maxBytes: number,
+): Promise<string | undefined> {
+  if (UNC_OR_DEVICE_PREFIX_PATTERN.test(filePath)) {
+    return undefined;
+  }
+  const st = await safeLstat(filePath);
+  if (st === undefined || st.isSymbolicLink() || !st.isFile() || st.size > maxBytes) {
+    return undefined;
+  }
   try {
-    let gitDir = join(item.path, ".git");
-    if (item.isWorktree) {
-      const pointer = (await readFile(gitDir, "utf8")).trim();
-      const match = /^gitdir:\s*(.+)$/i.exec(pointer);
-      if (match?.[1] === undefined) {
-        return undefined;
-      }
-      const rawTarget = match[1].trim();
-      gitDir = isAbsolute(rawTarget) ? rawTarget : resolve(item.path, rawTarget);
-      const commonDirRaw = await readFile(join(gitDir, "commondir"), "utf8").catch(() => undefined);
-      const worktreeConfig = await readFile(join(gitDir, "config.worktree"), "utf8").catch(
-        () => undefined,
-      );
-      const commonDir =
-        commonDirRaw === undefined
-          ? gitDir
-          : isAbsolute(commonDirRaw.trim())
-            ? commonDirRaw.trim()
-            : resolve(gitDir, commonDirRaw.trim());
-      const mainConfig = await readFile(join(commonDir, "config"), "utf8").catch(() => "");
-      if (hasGitIncludeDirective(mainConfig) || hasGitIncludeDirective(worktreeConfig)) {
-        return undefined;
-      }
-      return extractOriginSlugFromSanitizedConfig(mainConfig, worktreeConfig);
-    }
-    const configText = await readFile(join(gitDir, "config"), "utf8");
-    if (hasGitIncludeDirective(configText)) {
-      return undefined;
-    }
-    return extractOriginSlugFromSanitizedConfig(configText);
+    const text = await readFile(filePath, "utf8");
+    return text.includes("\0") ? undefined : text;
   } catch {
     return undefined;
   }
+}
+
+function isSafeSingleLineTarget(raw: string | undefined): raw is string {
+  return (
+    raw !== undefined &&
+    raw !== "" &&
+    !/[\r\n]/.test(raw) &&
+    !UNC_OR_DEVICE_PREFIX_PATTERN.test(raw)
+  );
+}
+
+async function resolveFastWorktreeDirs(
+  repoPath: string,
+): Promise<{ readonly gitDir: string; readonly commonDir: string } | undefined> {
+  const pointer = (await readBoundedRegularFile(join(repoPath, ".git"), MAX_POINTER_BYTES))?.trim();
+  const rawTarget =
+    pointer === undefined ? undefined : /^gitdir:\s*(.+)$/i.exec(pointer)?.[1]?.trim();
+  if (!isSafeSingleLineTarget(rawTarget)) {
+    return undefined;
+  }
+  const gitDir = isAbsolute(rawTarget) ? rawTarget : resolve(repoPath, rawTarget);
+  if (UNC_OR_DEVICE_PREFIX_PATTERN.test(gitDir)) {
+    return undefined;
+  }
+  const commonDirRaw = (
+    await readBoundedRegularFile(join(gitDir, "commondir"), MAX_POINTER_BYTES)
+  )?.trim();
+  if (commonDirRaw === undefined || commonDirRaw === "") {
+    return { gitDir, commonDir: gitDir };
+  }
+  if (!isSafeSingleLineTarget(commonDirRaw)) {
+    return undefined;
+  }
+  const commonDir = isAbsolute(commonDirRaw) ? commonDirRaw : resolve(gitDir, commonDirRaw);
+  return UNC_OR_DEVICE_PREFIX_PATTERN.test(commonDir) ? undefined : { gitDir, commonDir };
+}
+
+async function readLocalOriginSlugFast(item: RepoLocation): Promise<string | undefined> {
+  if (item.isWorktree) {
+    const dirs = await resolveFastWorktreeDirs(item.path);
+    if (dirs === undefined) {
+      return undefined;
+    }
+    const worktreeConfig = await readBoundedRegularFile(
+      join(dirs.gitDir, "config.worktree"),
+      MAX_CONFIG_BYTES,
+    );
+    const mainConfig =
+      (await readBoundedRegularFile(join(dirs.commonDir, "config"), MAX_CONFIG_BYTES)) ?? "";
+    if (hasGitIncludeDirective(mainConfig) || hasGitIncludeDirective(worktreeConfig)) {
+      return undefined;
+    }
+    return extractOriginSlugFromSanitizedConfig(mainConfig, worktreeConfig);
+  }
+  const configText = await readBoundedRegularFile(
+    join(item.path, ".git", "config"),
+    MAX_CONFIG_BYTES,
+  );
+  if (configText === undefined || hasGitIncludeDirective(configText)) {
+    return undefined;
+  }
+  return extractOriginSlugFromSanitizedConfig(configText);
 }
 
 async function inspectLocalCrossUserRepo(

@@ -20,7 +20,7 @@ const text = await testServedSkill({
   hasNumericDefaults: false,
 });
 
-const CODE_LITERAL = /["']([A-Z][A-Z0-9_]+)["']/g;
+const CODE_LITERAL = /["']([A-Z][A-Z0-9_]+|PolicyDenied|CapacityRefused)["']/g;
 const CATALOGS = [
   new URL("../src/errors.ts", import.meta.url),
   new URL("../src/admission-policy.ts", import.meta.url),

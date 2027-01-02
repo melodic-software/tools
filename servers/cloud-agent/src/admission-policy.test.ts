@@ -188,6 +188,69 @@ describe("admission-policy", () => {
     );
   });
 
+  it("enforces fail-closed unknown-policy and unknown-headroom rules", () => {
+    const unknownPolicy = { known: false as const, detail: "policy command failed" };
+    for (const finder of [findReadonlyRunRefusals, findVerifyRunRefusals]) {
+      assert.deepEqual(
+        finder({
+          usesContextRepositories: false,
+          rateLimitHeadroomFloor: 0,
+          restHeadroom: undefined,
+          policy: unknownPolicy,
+          policyCommandConfigured: false,
+          visibility: "public",
+          publicStartsEnabled: true,
+        }),
+        [],
+      );
+      for (const blockedCase of [
+        { visibility: "private", policyCommandConfigured: false, usesContextRepositories: false },
+        { visibility: undefined, policyCommandConfigured: false, usesContextRepositories: false },
+        { visibility: "public", policyCommandConfigured: false, usesContextRepositories: true },
+        { visibility: "public", policyCommandConfigured: true, usesContextRepositories: false },
+      ]) {
+        assert.deepEqual(
+          finder({
+            ...blockedCase,
+            rateLimitHeadroomFloor: 0,
+            restHeadroom: undefined,
+            policy: unknownPolicy,
+            publicStartsEnabled: true,
+          }).map((r) => r.code),
+          [REFUSAL_CODE.stateUnknown],
+        );
+      }
+    }
+
+    assert.deepEqual(
+      findDraftPrRunRefusals({
+        usesContextRepositories: false,
+        rateLimitHeadroomFloor: 0,
+        restHeadroom: undefined,
+        policy: unknownPolicy,
+        policyCommandConfigured: false,
+        publicStartsEnabled: true,
+      }).map((r) => r.code),
+      [REFUSAL_CODE.stateUnknown],
+    );
+    assert.deepEqual(
+      findOtherRunRefusals({
+        usesContextRepositories: false,
+        rateLimitHeadroomFloor: 0,
+        restHeadroom: undefined,
+        policy: unknownPolicy,
+      }).map((r) => r.code),
+      [REFUSAL_CODE.stateUnknown],
+    );
+    assert.deepEqual(
+      findHeadroomRefusals({
+        rateLimitHeadroomFloor: 500,
+        restHeadroom: { known: false, detail: "rate limit read failed" },
+      }).map((r) => r.code),
+      [REFUSAL_CODE.stateUnknown],
+    );
+  });
+
   it("lists every refusal code in the README", () => {
     const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
     const start = readme.indexOf("### Admission & Refusals");

@@ -51,11 +51,7 @@ const WATCHED_EVENTS = [
   "com.github.pull_request.merge_conflict.v1",
   "com.github.pull_request.review.submitted.v1",
 ];
-const CLEANUP_OUTCOMES: ReadonlySet<PrOutcome | undefined> = new Set([
-  "merged",
-  "closed",
-  "checks-passed",
-]);
+const CLEANUP_OUTCOMES: ReadonlySet<PrOutcome | undefined> = new Set(["merged", "closed"]);
 const DEFAULT_CHECK_INTERVAL_SECONDS = 30;
 const MISSED_EVENT_RECHECK_SECONDS = 90;
 const MAX_CONSECUTIVE_FAILURES = 3;
@@ -197,11 +193,7 @@ function recordListenFallback(
 function createChangeWaiter(
   runner: GhRunner,
   clock: ClockPort,
-  target: {
-    readonly repository: string;
-    readonly signal?: AbortSignal | undefined;
-    readonly onSubscriptionOpened?: ((resourceUrl: string) => void) | undefined;
-  },
+  target: { readonly repository: string; readonly signal?: AbortSignal | undefined },
   onAdvisory?: ((advisory: PreferredCapabilityAdvisory) => void) | undefined,
 ) {
   const fallback: FallbackState = {};
@@ -213,7 +205,6 @@ function createChangeWaiter(
     const remainingMs = () => Math.max(0, wait.deadlineMs - clock.now());
     if (fallback.reason === undefined && wait.prNumber !== undefined) {
       const resourceUrl = buildGitHubResourceUrl(target.repository, "pr", wait.prNumber);
-      target.onSubscriptionOpened?.(resourceUrl);
       const heard = await listenOnce(runner, {
         resourceUrl,
         events: WATCHED_EVENTS,
@@ -254,7 +245,6 @@ interface Watch<State> {
   readonly signal?: AbortSignal | undefined;
   readonly read: (request: ReadRequest) => Promise<TargetReading<State>>;
   readonly isDone: (state: State) => boolean;
-  readonly onSubscriptionOpened?: ((resourceUrl: string) => void) | undefined;
 }
 
 interface WatchResult<State> extends Partial<ObservedChange> {
@@ -375,58 +365,32 @@ export function createGitHubWaitPort(options: CreateGitHubWaitPortOptions = {}):
     },
 
     async watchRun({ repository, runId, timeoutSeconds, signal }): Promise<RunWaitResult> {
-      const openedUrls = new Set<string>();
-      try {
-        const { state: run, ...waited } = await watchUntilDone({
-          subject: "workflow run",
-          repository,
-          timeoutSeconds,
-          signal,
-          read: createRunReader(runner, { repository, runId }),
-          isDone: isRunCompleted,
-          onSubscriptionOpened: (url) => {
-            openedUrls.add(url);
-          },
-        });
-        return { ...waited, run };
-      } finally {
-        for (const resourceUrl of openedUrls) {
-          await releaseSubscriptions(runner, { resourceUrl, events: WATCHED_EVENTS, signal });
-        }
-      }
+      const { state: run, ...waited } = await watchUntilDone({
+        subject: "workflow run",
+        repository,
+        timeoutSeconds,
+        signal,
+        read: createRunReader(runner, { repository, runId }),
+        isDone: isRunCompleted,
+      });
+      return { ...waited, run };
     },
 
     async watchPr({ repository, prNumber, timeoutSeconds, signal }): Promise<PrWaitResult> {
       const resourceUrl = buildGitHubResourceUrl(repository, "pr", prNumber);
-      let openedSubscription = false;
-      let outcome: PrOutcome | undefined;
-      let timedOut = false;
-      let threw = false;
-      try {
-        const { state: pullRequest, ...waited } = await watchUntilDone({
-          subject: "pull request",
-          repository,
-          timeoutSeconds,
-          signal,
-          read: createPrReader(runner, { repository, prNumber }),
-          isDone: (pr) => settlePr(pr) !== undefined,
-          onSubscriptionOpened: () => {
-            openedSubscription = true;
-          },
-        });
-        outcome = pullRequest && settlePr(pullRequest);
-        timedOut = waited.timedOut;
-        return { ...waited, outcome, pullRequest };
-      } catch (error) {
-        threw = true;
-        throw error;
-      } finally {
-        const shouldRelease =
-          openedSubscription || timedOut || threw || CLEANUP_OUTCOMES.has(outcome);
-        if (shouldRelease) {
-          await releaseSubscriptions(runner, { resourceUrl, events: WATCHED_EVENTS, signal });
-        }
+      const { state: pullRequest, ...waited } = await watchUntilDone({
+        subject: "pull request",
+        repository,
+        timeoutSeconds,
+        signal,
+        read: createPrReader(runner, { repository, prNumber }),
+        isDone: (pr) => settlePr(pr) !== undefined,
+      });
+      const outcome = pullRequest && settlePr(pullRequest);
+      if (CLEANUP_OUTCOMES.has(outcome)) {
+        await releaseSubscriptions(runner, { resourceUrl, events: WATCHED_EVENTS, signal });
       }
+      return { ...waited, outcome, pullRequest };
     },
 
     readRunJobs: (request) => readRunJobs(runner, request),

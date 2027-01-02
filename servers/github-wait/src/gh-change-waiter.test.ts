@@ -214,6 +214,7 @@ describe("waiting for a workflow run", () => {
     const resources = h.listens().map((args) => args[args.indexOf("--resource") + 1]);
     assert.deepEqual(resources, [pull, pull]);
     assert.deepEqual(h.sleeps, []);
+    assert.deepEqual(h.subscriptions(), []);
   });
 
   it("finds a completion whose event was missed", async () => {

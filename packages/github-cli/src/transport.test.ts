@@ -400,6 +400,33 @@ describe("createGhRunner shared ETag-304 cache, rate-limit gate, write pacer, an
         "query=# leading comment\n  mutation {addSubIssue(input:{}){subIssue{number}}}",
       ]);
       assert.deepEqual(sleeps, [800]);
+
+      const gate = createFileRateLimitGate({ filePath: join(dir, "backoff.json") });
+      let queuedExecs = 0;
+      const gatedRunner = createGhRunner({
+        rateLimitGate: gate,
+        writePacer: {
+          async pace() {
+            await gate.recordBackoff(
+              { scope: "rest", untilMs: nowMs + 30_000, reason: "HTTP 429 during pace" },
+              nowMs,
+            );
+          },
+        },
+        now: () => nowMs,
+        exec: {
+          async execFile() {
+            queuedExecs += 1;
+            return { stdout: '{"ok":true}', stderr: "", exitCode: 0 };
+          },
+        },
+      });
+      await assert.rejects(
+        () => gatedRunner.runGh(["api", "-X", "POST", "/repos/acme/demo-app/issues", "-f", "a=1"]),
+        (err: unknown) =>
+          err instanceof DiagnosticError && err.code === "CapacityRefused" && err.noEffect === true,
+      );
+      assert.equal(queuedExecs, 0);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

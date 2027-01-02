@@ -248,7 +248,7 @@ export function createFileRateLimitGate(options: FileRateLimitGateOptions = {}):
         }
         const merged = computeMergedBackoff(existing, input, candidateUntilMs, nowMs);
         if (merged.changed) {
-          await writeAtomicFile0600(filePath, JSON.stringify(merged.window));
+          await writeAtomicFile0600(filePath, JSON.stringify(merged.window)).catch(() => undefined);
         }
         return merged.window;
       });

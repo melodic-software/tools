@@ -9,6 +9,7 @@ import {
   createFileHeadroomStore,
   createFileRateLimitGate,
   createNoopWritePacer,
+  DiagnosticError,
   type ExecPort,
 } from "@melodic-software/github-cli";
 
@@ -198,6 +199,103 @@ describe("createAdmissionController", () => {
         err instanceof CloudAgentError &&
         err.code === "PolicyDenied" &&
         err.reasons?.[0]?.code === "STATE_UNKNOWN",
+    );
+  });
+
+  it("falls back to repository metadata without repoPolicyCommand and fails closed on private or errors", async () => {
+    const noPolicyConfig = { ...CONFIG, repoPolicyCommand: undefined, publicStartsEnabled: true };
+    const { port: publicPort } = createFakeGitHub({
+      metadata: { [TEST_REPOSITORY]: { id: 1001, visibility: "public", isPrivate: false } },
+    });
+    const publicController = createAdmissionController({
+      config: noPolicyConfig,
+      allowDispatch: true,
+      allowDelete: false,
+      github: publicPort,
+      exec: createPolicyExec().exec,
+    });
+    const allowed = await publicController.authorizeFixedRun("readonlyRun", {
+      repository: TEST_REPOSITORY,
+      usesContextRepositories: false,
+    });
+    assert.equal(allowed.workflow, TEST_WORKFLOW);
+
+    const { port: privatePort } = createFakeGitHub({
+      metadata: { [TEST_REPOSITORY]: { id: 1001, visibility: "private", isPrivate: true } },
+    });
+    const privateController = createAdmissionController({
+      config: noPolicyConfig,
+      allowDispatch: true,
+      allowDelete: false,
+      github: privatePort,
+      exec: createPolicyExec().exec,
+    });
+    await assert.rejects(
+      () =>
+        privateController.authorizeFixedRun("readonlyRun", {
+          repository: TEST_REPOSITORY,
+          usesContextRepositories: false,
+        }),
+      (err: unknown) =>
+        err instanceof CloudAgentError &&
+        err.code === "PolicyDenied" &&
+        err.reasons?.[0]?.code === "STATE_UNKNOWN",
+    );
+
+    const failingMetaController = createAdmissionController({
+      config: noPolicyConfig,
+      allowDispatch: true,
+      allowDelete: false,
+      github: {
+        ...publicPort,
+        async getRepositoryMetadata() {
+          throw new Error("metadata lookup failed");
+        },
+      },
+      exec: createPolicyExec().exec,
+    });
+    await assert.rejects(
+      () =>
+        failingMetaController.authorizeFixedRun("verifyRun", {
+          repository: TEST_REPOSITORY,
+          usesContextRepositories: false,
+        }),
+      (err: unknown) =>
+        err instanceof CloudAgentError &&
+        err.code === "PolicyDenied" &&
+        err.reasons?.[0]?.code === "STATE_UNKNOWN",
+    );
+  });
+
+  it("preserves CapacityRefused with retryAt when backoff activates during headroom probe", async () => {
+    const retryAt = "2030-01-01T00:05:00.000Z";
+    const { port } = createFakeGitHub();
+    const controller = createAdmissionController({
+      config: CONFIG,
+      allowDispatch: true,
+      allowDelete: false,
+      github: {
+        ...port,
+        async getRestHeadroom() {
+          throw new DiagnosticError("CapacityRefused", "Rate limit backoff active", undefined, {
+            retryAt,
+          });
+        },
+      },
+      exec: createPolicyExec({ stdout: JSON.stringify(PRIVATE_POLICY) }).exec,
+    });
+
+    await assert.rejects(
+      () =>
+        controller.authorizeFixedRun("readonlyRun", {
+          repository: TEST_REPOSITORY,
+          usesContextRepositories: false,
+        }),
+      (err: unknown) =>
+        err instanceof CloudAgentError &&
+        err.code === "CapacityRefused" &&
+        err.retryAt === retryAt &&
+        err.reasons?.[0]?.code === "RATE_LIMIT_BACKOFF_ACTIVE",
     );
   });
 });

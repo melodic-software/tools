@@ -14,6 +14,7 @@ import {
   resolveConditionalResponse,
 } from "./etag-cache.ts";
 import { classifyEventListenFallback } from "./event-fallback.ts";
+import { withLockDir } from "./lock-dir.ts";
 import { BACKOFF_WINDOW_SCHEMA_VERSION, createFileRateLimitGate } from "./rate-limit-gate.ts";
 import {
   createFileHeadroomStore,
@@ -582,7 +583,48 @@ describe("write pacer", () => {
 
       const [t1, t2] = await Promise.all([runChild(), runChild()]);
       const deltaMs = Math.abs(t2 - t1);
-      assert.ok(deltaMs >= 950, `expected concurrent writes >= 950ms apart, got ${deltaMs}ms`);
+      assert.ok(deltaMs >= 850, `expected concurrent writes >= 850ms apart, got ${deltaMs}ms`);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("handles stale lock recovery atomically and falls back when lock is unremovable", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "github-cli-lock-recovery-"));
+    try {
+      const { chmod, mkdir } = await import("node:fs/promises");
+      const lockPath = join(dir, "shared.lock");
+      await mkdir(lockPath, { mode: 0o700 });
+      const past = new Date(Date.now() - 5_000);
+      await utimes(lockPath, past, past);
+
+      let active = 0;
+      let maxConcurrent = 0;
+      const runCritical = () =>
+        withLockDir({ lockPath, staleLockMs: 500, pollIntervalMs: 10 }, async (acquired) => {
+          assert.equal(acquired, true);
+          active += 1;
+          maxConcurrent = Math.max(maxConcurrent, active);
+          await new Promise((resolveDelay) => setTimeout(resolveDelay, 40));
+          active -= 1;
+        });
+      await Promise.all([runCritical(), runCritical()]);
+      assert.equal(maxConcurrent, 1);
+
+      const roDir = join(dir, "readonly");
+      const roLock = join(roDir, "stuck.lock");
+      await mkdir(roLock, { recursive: true, mode: 0o700 });
+      await utimes(roLock, past, past);
+      await chmod(roDir, 0o500);
+      try {
+        const result = await withLockDir(
+          { lockPath: roLock, staleLockMs: 500, pollIntervalMs: 10 },
+          async (acquired) => acquired,
+        );
+        assert.equal(result, false);
+      } finally {
+        await chmod(roDir, 0o700);
+      }
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

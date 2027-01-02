@@ -168,6 +168,7 @@ export function createGhRunner(options: GhRunnerOptions = {}): GhRunner {
       await assertBackoffInactive(rateLimitGate, prepared.scope, now());
       if (prepared.isMutating && writePacer !== undefined) {
         await writePacer.pace({ signal: opts?.signal });
+        await assertBackoffInactive(rateLimitGate, prepared.scope, now());
       }
       const res = await exec.execFile(gh, prepared.execArgs, {
         timeoutMs: opts?.timeoutMs ?? timeoutMs,
