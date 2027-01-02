@@ -19,7 +19,7 @@
   },
   "scripts": {
     "build:hosted": "node node/build-hosted.ts",
-    "scenarios": "node --test --test-concurrency=4 \"node/scenarios/*/*.test.ts\"",
+    "test:scenarios": "node --test --test-concurrency=4 \"node/scenarios/*/*.test.ts\"",
     "test": "node --test --test-concurrency=4"
   },
   "dependencies": {
