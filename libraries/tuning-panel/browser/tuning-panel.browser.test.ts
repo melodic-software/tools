@@ -243,16 +243,41 @@ test("Undo while the other one was looked at left the person in it.", inBrowser,
   assert.equal(await page.locator(".slot-a").getAttribute("aria-pressed"), "true");
 });
 
+const valueInBoth = (page: Page) =>
+  page.evaluate(() => {
+    const panel: import("./tuning-panel.ts").ValuePanel = Reflect.get(globalThis, "panel");
+    return (["A", "B"] as const).map(
+      (slot) => panel.valuesOf("Stapler", slot).values["Value 1"]?.now,
+    );
+  });
+
+test(
+  "A number typed right after a look at B was lost when B had the same.",
+  inBrowser,
+  async (t) => {
+    const page = await openPanel(t, { count: 1 });
+    const field = page.getByLabel("Value 1 in numbers");
+    await field.fill("3");
+    await page.getByRole("button", { name: "Compare" }).click();
+    await page.getByRole("button", { name: "Hold to see B" }).hover();
+    await page.mouse.down();
+    await page.locator(".slot-b[aria-pressed=true]").waitFor();
+    assert.equal(await field.inputValue(), "5");
+    await field.evaluate((input: HTMLInputElement) => {
+      dispatchEvent(new PointerEvent("pointerup"));
+      input.focus();
+      input.value = "5";
+      input.blur();
+    });
+    await page.mouse.up();
+    assert.deepEqual(await valueInBoth(page), [5, 5]);
+  },
+);
+
 test("What a person did around a look at B went into B.", inBrowser, async (t) => {
   const page = await openPanel(t, { count: 1 });
   const slider = page.getByRole("slider", { name: "Value 1", exact: true });
-  const inBoth = () =>
-    page.evaluate(() => {
-      const panel: import("./tuning-panel.ts").ValuePanel = Reflect.get(globalThis, "panel");
-      return (["A", "B"] as const).map(
-        (slot) => panel.valuesOf("Stapler", slot).values["Value 1"]?.now,
-      );
-    });
+  const inBoth = () => valueInBoth(page);
   const write = async (number: string): Promise<void> => {
     await slider.focus();
     await page.keyboard.type(number);
