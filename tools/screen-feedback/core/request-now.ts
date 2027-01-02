@@ -4,7 +4,7 @@ import type { Step } from "./generated/feedback-request.ts";
 import { isAboutRequest, newestOf, type RequestThread, type State } from "./log.ts";
 import { type AnswerToRequest, newestAnswers } from "./response.ts";
 import { isStep } from "./unread-reply.ts";
-import { isOnSameSite, pageAt } from "./url.ts";
+import { isOnSameSite, pageAt, sameForEachSystem } from "./url.ts";
 
 export interface RequestNow {
   readonly request: Request;
@@ -24,7 +24,7 @@ export function requestsOldestFirst({ threads }: Pick<State, "threads">): Reques
 }
 const pageOf = ({ request }: RequestThread): string => pageAt(request.target[0].source);
 const placeOf = (thread: RequestThread): string =>
-  JSON.stringify([pageOf(thread), thread.request.creator.name]);
+  JSON.stringify([sameForEachSystem(pageOf(thread)), thread.request.creator.name]);
 
 export const responsesThatCount = ({ messages }: RequestThread): Response[] =>
   messages
@@ -64,11 +64,13 @@ const pagesOf = ({ request, page }: RequestNow): string[] => [
   page,
   ...request["sf:request"].steps.flatMap((step) => {
     const own = pageOfStep(step, page);
-    return own === undefined ? [] : pageAt(own);
+    return own ?? [];
   }),
 ];
 const requestsOn = (state: Pick<State, "threads">, page: string): RequestNow[] =>
-  requestsNow(state).filter((one) => pagesOf(one).includes(pageAt(page)));
+  requestsNow(state).filter((one) =>
+    pagesOf(one).map(sameForEachSystem).includes(sameForEachSystem(page)),
+  );
 const isOver = ({ isReplaced, isWithdrawn }: RequestNow): boolean => isReplaced || isWithdrawn;
 export function requestsOpenOn(
   state: Pick<State, "threads">,

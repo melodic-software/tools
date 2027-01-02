@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout } from "node:timers/promises";
 
+import { chromium } from "playwright-core";
+
 import type { Slice } from "../browser/slice.ts";
 import { callouts } from "../browser/slices/callouts/callouts.ts";
 import { request } from "../browser/slices/request/request.ts";
@@ -63,6 +65,32 @@ test("a program that holds the session keeps it open without a page", limit, asy
   await running;
   assert.equal(await callProcess(store, { word: "comments" }), "never started");
 });
+
+test(
+  "The session ended while the browser of its first page was still starting.",
+  limit,
+  async (t) => {
+    const folder = mkdtempSync(join(tmpdir(), "process-"));
+    t.after(() => rmSync(folder, { recursive: true, force: true }));
+    process.env.XDG_CONFIG_HOME = join(folder, "config");
+    const store = storeIn(join(folder, "state"));
+    makeStore(store, folder);
+    const started = Promise.withResolvers<void>();
+    const idle = 300;
+    const running = runProcess(store, { started: started.resolve, build: buildOnce, idle });
+    await started.promise;
+    const ended = callProcess(store, { word: "listen" }).then(() => "ended");
+    const starting = Promise.withResolvers<string>();
+    t.mock.method(chromium, "connect", async () => {
+      starting.resolve(await Promise.race([ended, setTimeout(3 * idle, "still open")]));
+      throw new Error("No browser.");
+    });
+    const page = "http://127.0.0.1/page";
+    await callProcess(store, { word: "open", url: page, attach: "the browser" });
+    assert.equal(await starting.promise, "still open");
+    await running;
+  },
+);
 
 test("the process refuses the command of a part that is missing, and nothing names it", async (t) => {
   const folder = mkdtempSync(join(tmpdir(), "process-"));
