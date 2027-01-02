@@ -101,7 +101,7 @@ for (const kind of kinds) {
       assert.equal(await valueAtLast(isHigher, true), true);
       const grown = await edgesOf(person);
       assert.deepEqual([grown.right, grown.bottom], [fromEdge, fromEdge]);
-      await place({ position: "floating", isCollapsed: true, x: -50, y: -50 });
+      await place({ position: "floating", isCollapsed: true, x: 0, y: 0 });
       const atStart = async (): Promise<number[]> => {
         const { left, top } = await edgesOf(person);
         return [left, top];
@@ -121,8 +121,9 @@ for (const kind of kinds) {
       await person.click(".editor textarea");
       await person.write("Two beds wide");
       await page.keyboard.press("Control+Enter");
-      await person.isEmpty("Reply");
-      await person.sees("Two beds wide");
+      await person.seesNoLonger("Send now");
+      await person.press("1");
+      await person.seesKey("In the panel");
       await person.click(".editor textarea");
       const keys = await keysInTalk(person);
       assert.ok(keys.length > 2, `${keys.length} keys`);

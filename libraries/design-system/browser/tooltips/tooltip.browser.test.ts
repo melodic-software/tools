@@ -325,7 +325,7 @@ test("After a drag, a tooltip came to a mouse that rested.", inBrowser, async (t
         Object.assign(head.style, { left: `${x - 10}px`, top: `${y - 10}px` });
       }
     });
-    Reflect.get(globalThis, "root").getElementById("save").parentElement.append(head);
+    Reflect.get(globalThis, "root").append(head);
   });
   await moveTo(page, { x: 610, y: 110 });
   await page.mouse.down();
