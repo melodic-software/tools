@@ -5,18 +5,18 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: measure-ring-gap
+  group: measure-review-408
   cancel-in-progress: true
 jobs:
   test:
-    name: Test Again (${{ matrix.turn }})
+    name: Test ${{ matrix.turn }}
     if: ${{ vars.WORKFLOWS_DISABLED != 'true' }}
     runs-on: ${{ vars.RUNNER_ROLE_HOSTED_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        turn: [1, 2, 3, 4, 5, 6]
+        turn: [repaired, before]
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,23 +32,14 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Install the browser
         run: npx playwright-core install --with-deps --no-shell chromium firefox webkit
-      - name: Say what is unsaved
-        working-directory: tools/screen-feedback
+      - name: Take the sources from before the repairs
+        if: matrix.turn == 'before'
         run: |
-          python3 - <<'END'
-          p = "node/dev-server.browser.test.ts"
-          t = open(p).read()
-          a = '      await person.write("Too small");\n      await valueAtLast(() => asksBeforeItCloses(page), false);\n      await isAwayDuring'
-          assert a in t
-          b = a.replace('await valueAtLast(() => asksBeforeItCloses(page), false);', 'await valueAtLast(() => asksBeforeItCloses(page), false).catch(async (error) => { console.log("UNSAVED", JSON.stringify(await person.look((root) => root.textContent)), JSON.stringify(await ask({ word: "comments" }))); await sleep(4000); console.log("LATER", await asksBeforeItCloses(page)); throw error; });')
-          open(p, "w").write(t.replace(a, b))
-          END
-      - name: Repeat
+          git fetch --depth 1 origin 952e3d49df545a1fba1e2c5421dd5cfdfa339a36
+          git checkout 952e3d49df545a1fba1e2c5421dd5cfdfa339a36 -- tools/screen-feedback
+          git checkout HEAD -- tools/screen-feedback/node/{docking,details,request}.browser.test.ts
+      - name: Test
         working-directory: tools/screen-feedback
-        timeout-minutes: 15
         env:
           NEEDS_ALL_BROWSERS: "true"
-        run: |
-          failed=0
-          for n in 1 2 3 4; do node --test node/dev-server.browser.test.ts node/near-edges.browser.test.ts > out.txt 2>&1 && grep -E "^ℹ (tests|skipped)" out.txt || { failed=$((failed+1)); grep -E "✖|UNSAVED|LATER|Error|There is" out.txt | head -40; }; done
-          echo "failed $failed of 4"; test "$failed" = 0
+        run: node --test --test-name-pattern "Escape closed the field" --test-name-pattern "Private text was told" --test-name-pattern "Older comments of the next" node/docking.browser.test.ts node/details.browser.test.ts node/request.browser.test.ts
