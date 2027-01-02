@@ -160,7 +160,7 @@ export interface AgentSession {
   >;
   listen(signal: AbortSignal): Promise<Heard>;
   waiting(): readonly WaitingBatch[];
-  acknowledge(batch: string): Promise<void>;
+  acknowledge(batch: string): Promise<boolean>;
   tellProgress(text: string): Promise<void>;
   reply(replies: Some<NewAgentReply>): Promise<void>;
   takeReply(reply: DeliveredReply): Promise<void>;

@@ -216,8 +216,7 @@ function handlerOf(parts: Parts): Handle {
   }
 
   async function acknowledge(batch: string): Promise<Response> {
-    const isNew = agent.waiting().some(({ id }) => id === batch);
-    await agent.acknowledge(batch);
+    const isNew = await agent.acknowledge(batch);
     const { tell } = await now();
     const comments = tell.commentsOf(batch);
     const note = isNew ? hints.steps : hints.readBefore;
