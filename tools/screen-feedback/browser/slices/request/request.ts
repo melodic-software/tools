@@ -271,17 +271,21 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
       await pass(({ step, answers }) => withRestSkipped(step, answers, textIn));
     }
   }
+  const sendsAtOnce = (): boolean => asked?.request.send === "at-once" && stepNow() !== lastStep();
   async function pass(finished: (now: Here) => Answers): Promise<void> {
     const now = here();
     if (!asked || !now) {
       return;
     }
+    const [answering, at] = [asked, stepNow()];
     asked.kept.change(finished(now));
-    const isLast = stepNow() === lastStep();
-    if (asked.request.send === "at-once" && !isLast && !(await deliver(false))) {
+    if (sendsAtOnce() && !(await deliver(false))) {
       return;
     }
-    const next = asked.returnsToCheck ? lastStep() + 1 : stepNow() + 1;
+    if (asked !== answering || stepNow() !== at) {
+      return;
+    }
+    const next = asked.returnsToCheck ? lastStep() + 1 : at + 1;
     moveTo(isShort() ? 0 : next);
   }
   const sendable = (): View["drafts"][number][] =>
@@ -398,6 +402,7 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
   function showKeys(phase: Phase): void {
     const isSent = phase === "sent";
     nextKey.disabled = phase !== "step";
+    nextKey.title = word(sendsAtOnce() ? "request.nextSends" : "request.nextHelp");
     sendKey.disabled = isSent;
     if (isSent) {
       head.append(details);

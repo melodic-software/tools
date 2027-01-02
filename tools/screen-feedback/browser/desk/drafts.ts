@@ -677,7 +677,8 @@ export function openDrafts(given: Given): OwnDrafts {
     void close();
   }
   function handOver(): LeftBehind {
-    const toSend = [...wishesToSend].flatMap((ids) => ids());
+    const isOpen = (id: string): boolean => draft?.item.id === id;
+    const toSend = [...wishesToSend].flatMap((ids) => ids()).filter((id) => !isOpen(id));
     const left = {
       unsaved: [...unsaved.values()].map(basedOnStored),
       unstored: new Map(unstored),

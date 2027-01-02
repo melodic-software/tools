@@ -84,7 +84,7 @@ test("a refusal arrives with its reason", limit, async () => {
   await tab.ask({ type: "keep", edit: { item: comment(1, " ") } });
   assert.deepEqual(await tab.ask({ type: "send", ids: [id(1)] }), {
     isDone: false,
-    refused: { reason: "nothing-said", about: id(1) },
+    refused: { reason: "nothing-said", about: id(1), others: [] },
   });
   tab.leave();
 });

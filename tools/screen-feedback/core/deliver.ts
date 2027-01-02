@@ -152,10 +152,12 @@ export function openDeliveries({ agent, delivery, onTheWay, alone, changed }: Gi
     });
   }
   function deliverNext(): Promise<void> {
-    next ??= last.then(() => {
-      next = undefined;
-      return deliver();
-    });
+    next ??= last
+      .catch(() => undefined)
+      .then(() => {
+        next = undefined;
+        return deliver();
+      });
     last = next;
     return next;
   }

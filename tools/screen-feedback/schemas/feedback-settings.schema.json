@@ -105,7 +105,7 @@
     "browser": {
       "title": "Browser",
       "x-group": "Technical details",
-      "description": "Its name, language, colors and zoom.",
+      "description": "Its name, system, language, colors, zoom, motion preference and graphics processor.",
       "default": true,
       "oneOf": [{ "const": true, "title": "On" }, { "const": false, "title": "Off" }]
     },

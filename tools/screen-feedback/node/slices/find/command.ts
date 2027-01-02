@@ -126,10 +126,10 @@ async function find(
   const signIn = await window.signInAt(original);
   await using cleanUp = new AsyncDisposableStack();
   try {
-    const given = movedTo(eventsFor(comment, events), original, url);
+    const given = movedTo(eventsFor(comment, events), recorded, url);
     const wanted = { url, seen, signIn, events: given, numberedComments };
     const page = await openHeadlessPage(await window.scripts, wanted, cleanUp);
-    const places = await placesNow(page, movedTo(comment, original, url));
+    const places = await placesNow(page, movedTo(comment, recorded, url));
     return done(
       {
         comment: key,

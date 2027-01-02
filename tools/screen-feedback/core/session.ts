@@ -49,6 +49,9 @@ export interface Reader {
   readonly keepsFiles?: "always" | "until-taken";
 }
 
+const itemsIn = (events: readonly LogEvent[]): Item[] =>
+  events.flatMap((event) => (event.type === "sent" ? event.batch.first.items : []));
+
 export async function openSession(
   storage: Storage,
   settings: OpenSettings,
@@ -66,6 +69,7 @@ export async function openSession(
   const drafts = new Map(stored.drafts.map((item) => [item.id, item]));
   const presences = new Map<string | undefined, Presence>();
   const presencesNow = (): readonly Presence[] => [...presences.values()];
+  let isBehindLog = false;
   const tabs = new Set<ReturnType<typeof newTab>>();
   const watching = new Set<(seen: Seen) => void>();
   const listeners = new Map<string | undefined, PromiseWithResolvers<Heard>>();
@@ -147,8 +151,8 @@ export async function openSession(
     }
   }
   function takeIn(news: Stored): void {
-    const [first] = events;
-    const isCleared = first !== undefined && !isSame(first, news.events[0]);
+    const last = events.at(-1);
+    const isCleared = last !== undefined && !isSame(last, news.events[events.length - 1]);
     const added = isCleared ? [] : news.events.slice(events.length);
     const named = isCleared ? [] : news.numberedComments.slice(numberedComments.length);
     const readElsewhere = Object.entries(news.lastRead).filter(
@@ -220,7 +224,18 @@ export async function openSession(
     tell({ type: "kept", item });
   }
 
+  async function catchUp(): Promise<void> {
+    if (isBehindLog) {
+      await numberSent();
+      tellReplaced();
+      await followLog();
+      offerBatches();
+      isBehindLog = false;
+    }
+  }
+
   async function send(ids: readonly string[]): Promise<void> {
+    await catchUp();
     const items = [...new Set(ids)].flatMap((id) => drafts.get(id) ?? []);
     const [first, ...rest] = commentsFirst(items.filter((item) => !isSent(state, item)));
     if (first) {
@@ -277,7 +292,12 @@ export async function openSession(
 
   async function clear(): Promise<void> {
     refuseDrafts((item) => state.threads.has(threadIdOf(item)));
-    await storage.clearLog();
+    const wanted = new Set([...drafts.values()].flatMap(filesOf));
+    await storage.clearLog(
+      itemsIn(events)
+        .flatMap(filesOf)
+        .filter((id) => !wanted.has(id)),
+    );
     state = emptyState;
     events = [];
     lastRead = {};
@@ -311,14 +331,13 @@ export async function openSession(
     for (const item of drafts.values()) {
       await (item.motivation === "commenting" && giveNumber(item));
     }
+    const said =
+      keepsFiles === "always"
+        ? itemsIn(events)
+        : waitingBatches(state).flatMap(({ items }) => items);
+    await storage.keepOnlyFiles(new Set([...said, ...drafts.values()].flatMap(filesOf)));
   });
   sharing?.onNews(() => void inOrder(async () => undefined).catch(() => undefined));
-
-  const said =
-    keepsFiles === "always"
-      ? events.flatMap((event) => (event.type === "sent" ? event.batch.first.items : []))
-      : waitingBatches(state).flatMap(({ items }) => items);
-  await storage.keepOnlyFiles(new Set([...said, ...drafts.values()].flatMap(filesOf)));
 
   const isRecorded = (name: Happened["name"]): boolean => settings.now().now[name];
   const placesNow = (): Places => Object.assign({}, ...[...tabs].map((tab) => tab.places()));
@@ -424,12 +443,8 @@ export async function openSession(
         let count = 0;
         await inOrder(async () => {
           count = (await add(given)).length;
-          if (count > 0) {
-            await numberSent();
-            tellReplaced();
-            await followLog();
-            offerBatches();
-          }
+          isBehindLog ||= count > 0;
+          await catchUp();
         });
         return count;
       },

@@ -8,6 +8,7 @@ import {
 } from "../../core/wire.ts";
 import { fromBase64, toBase64 } from "../base64.ts";
 import type { Around } from "../open-feedback.ts";
+import { hearOtherPage } from "../surface/other-page.ts";
 import { sessionByAsking } from "./by-asking.ts";
 import { openRequests } from "./requests.ts";
 
@@ -107,6 +108,9 @@ export function sessionOverSocket(
     open(hear, signal) {
       listen(hear, signal);
       connect();
+      const tellPage = (): void =>
+        void ask({ type: "page-shown", url: location.href }).catch(() => undefined);
+      hearOtherPage(tellPage, signal);
       for (const [from, sign] of [
         [document, "visibilitychange"],
         [globalThis, "online"],

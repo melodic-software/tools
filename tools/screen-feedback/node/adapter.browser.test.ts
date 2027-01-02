@@ -88,7 +88,7 @@ suite("what a page hands over", () => {
       await page.keyboard.press("Control+Enter");
       await person.sees("Sent");
       const read = async () => (await ask({ word: "comments", comment: "c1" })).comment;
-      assert.equal((await read()).about, "a point in #game on Ball");
+      assert.equal((await read()).about, 'a point in #game on "Ball"');
 
       assert.deepEqual(await rows(person), ["Ball Faster", "Sent"]);
       const before = await leftOfMark(person);

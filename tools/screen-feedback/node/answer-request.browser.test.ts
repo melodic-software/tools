@@ -77,6 +77,26 @@ suite("answers to a request", { concurrency: 4 }, () => {
   );
 
   test(
+    "A step that sends at once said that nothing is sent, and two presses skipped the next one.",
+    inBrowser,
+    async () => {
+      await using cleanUp = new AsyncDisposableStack();
+      const stage = await asked(cleanUp, "choose", { send: "at-once" });
+      const { person } = stage;
+      await person.press("Cards");
+      const help = await person.look((root) => {
+        const next = [...root.querySelectorAll("button")].find((key) => key.textContent === "Next");
+        const said = next?.title;
+        next?.click();
+        next?.click();
+        return said;
+      });
+      assert.equal(help, "Send this answer and go on");
+      await person.sees("Set the space until it feels right.");
+    },
+  );
+
+  test(
     "a choice and a tuned value show on the page, and are read before they go out",
     inBrowser,
     async () => {

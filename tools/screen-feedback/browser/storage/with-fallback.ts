@@ -82,7 +82,10 @@ export function withFallback(first: Storage, tellNotKept: (what: NotKept) => voi
   return {
     load: () => on((storage) => storage.load()),
     append,
-    clearLog: () => on((storage) => storage.clearLog()),
+    async clearLog(named) {
+      await on((storage) => storage.clearLog(named));
+      await memory.clearLog(named);
+    },
     keep: (item) => on((storage) => storage.keep(item)),
     drop,
     giveNumber: (numbered) => on((storage) => storage.giveNumber(numbered)),

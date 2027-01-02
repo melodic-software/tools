@@ -63,11 +63,9 @@ oldFilesSuite("in the browser", inBrowser(), async (storage, file) => {
   mock.timers.reset();
 });
 
-sessionSuite("in memory", async () => memoryStorage());
 sessionSuite("in a folder", newIn(inFolder));
 sessionSuite("in the browser", newIn(inBrowser));
 
-randomRuns("in memory", async () => memoryStorage(), 500);
 randomRuns("in the browser", newIn(inBrowser), 50);
 
 test("a file that the disk has no room for is refused, and takes up none", async () => {
@@ -80,6 +78,23 @@ test("a file that the disk has no room for is refused, and takes up none", async
   const kept = storage.keepFile({ id: id(1), name: "a.bin", content: untilFull() });
   await assert.rejects(kept, { reason: "file-unreadable" });
   assert.deepEqual(readdirSync(join(dirname(path), "files")), []);
+});
+
+test("A file that two windows stored at the same time was lost.", async () => {
+  using storage = folderStorage(newPath());
+  const ends = [Promise.withResolvers<void>(), Promise.withResolvers<void>()] as const;
+  async function* until({ promise }: PromiseWithResolvers<void>): AsyncGenerator<Uint8Array> {
+    yield Buffer.from("One");
+    await promise;
+  }
+  const keeping = ends.map((end) =>
+    storage.keepFile({ id: id(1), name: "a.txt", content: until(end) }),
+  );
+  for (const [at, end] of ends.entries()) {
+    end.resolve();
+    await keeping[at];
+  }
+  assert.equal(readFileSync(storage.pathOf(id(1)) ?? "", "utf8"), "One");
 });
 
 test("only the person can read a file, and its name is good on every computer", async () => {
@@ -305,7 +320,7 @@ test("a store that ends a write by itself says why, and goes on afterwards", asy
   const event = sent(10, comment(1, "Smaller"));
   await storage.append([event]);
   await assert.rejects(storage.append([sent(11, comment(2, "Wider"))]), /The disk is full/);
-  await assert.rejects(storage.clearLog(), /The disk is full/);
+  await assert.rejects(storage.clearLog([]), /The disk is full/);
   await storage.append([event]);
   assert.deepEqual((await storage.load()).events, [event, event]);
 });

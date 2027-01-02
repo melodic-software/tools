@@ -63,7 +63,7 @@ suite("handles", { concurrency: 3 }, () => {
     await person.press("Send all");
     await person.seesAllSent();
     const { comments } = await ask({ word: "comments" });
-    assert.match(comments[0].about, /^an ellipse .* over your callout "Too large\nChange it"$/s);
+    assert.match(comments[0].about, /^an ellipse .* over your callout "Too large\\nChange it"$/s);
   });
 
   test("after a double click on a handle the mark does not follow", inBrowser, async () => {

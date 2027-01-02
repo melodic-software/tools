@@ -8,6 +8,10 @@ What the nouns mean that libraries, tools and servers share.
 
 In screen feedback, an agent confirms that it has read a [batch](#batch). Until then the batch is delivered again.
 
+### Answer
+
+In screen feedback, what a person says to a question of a [request](#request).
+
 ### Available
 
 In screen feedback, the agent is ready for comments.
@@ -38,7 +42,7 @@ In screen feedback, the tool itself has stopped. Until it runs again, the agent 
 
 ### Draft
 
-In screen feedback, a comment, a reply or an answer that the person has not sent.
+In screen feedback, a comment, a [reply](#reply) or an [answer](#answer) that the person has not sent.
 
 ### Harness
 
@@ -86,7 +90,7 @@ In screen feedback, the agent has read what was sent.
 
 ### Reply
 
-In screen feedback, what the agent or the person adds to a comment. Each reply of the agent has a status: in progress, done, declined, or a question. What a person says to a question of a [request](#request) is an answer.
+In screen feedback, what the agent or the person adds to a comment. Each reply of the agent has a status: in progress, done, declined, or a question.
 
 ### Request
 

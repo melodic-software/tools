@@ -18,10 +18,12 @@ export const allFilesOf = (
   kind: KindOfFiles = "all",
 ): FileOfComment[] =>
   [...comments]
-    .flatMap((known) =>
-      [...(known.thread?.messages.map(({ item }) => item) ?? []), ...known.drafts].flatMap((item) =>
+    .flatMap((known) => {
+      const all = [...(known.thread?.messages.map(({ item }) => item) ?? []), ...known.drafts];
+      const newest = new Map(all.map((item) => [item.id, item]));
+      return [...newest.values()].flatMap((item) =>
         attachmentsOf(item).map((attachment) => ({ attachment, known, at: item.created })),
-      ),
-    )
+      );
+    })
     .filter(kindsOfFiles[kind])
     .toSorted((one, other) => Date.parse(other.at) - Date.parse(one.at));

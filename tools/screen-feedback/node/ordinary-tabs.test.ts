@@ -57,3 +57,21 @@ test("a file waits in the page until the disk has taken what came before", async
   await allTaken.promise;
   assert.equal(bytesKept, pieces * pieceBytes);
 });
+
+test("After a page had changed its address, the agent still heard the first one.", async () => {
+  await using cleanUp = new AsyncDisposableStack();
+  const person: Partial<PersonSession> = { open: () => undefined };
+  const tabs = ordinaryTabs({ openTab: () => person as PersonSession, changed: () => undefined });
+  const server = createServer().on("upgrade", tabs.join);
+  await new Promise<void>((resolve) => void server.listen(0, "127.0.0.1", resolve));
+  cleanUp.defer(() => void server.close());
+  cleanUp.defer(() => tabs.close());
+  const { port } = server.address() as AddressInfo;
+  const [orders, customers] = ["http://localhost/orders", "http://localhost/customers"];
+  const page = new WebSocket(`ws://127.0.0.1:${port}/?tab=one&page=${orders}`);
+  await new Promise((resolve) => void page.once("open", resolve));
+  assert.equal(tabs.url(), orders);
+  page.send(JSON.stringify({ type: "page-shown", url: customers, request: "1" }));
+  await new Promise((resolve) => void page.once("message", resolve));
+  assert.deepEqual([tabs.url(), tabs.isAt(customers), tabs.isAt(orders)], [customers, true, false]);
+});

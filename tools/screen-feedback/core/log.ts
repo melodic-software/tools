@@ -185,7 +185,6 @@ export function batchToReplyTo({ threads }: State, comment: string): string {
 }
 
 const isReply = (item: Item): number => Number(item.motivation === "replying");
-/** A reply needs the thread that its comment begins. */
 export const commentsFirst = (items: readonly Item[]): Item[] =>
   items.toSorted((one, other) => isReply(one) - isReply(other));
 

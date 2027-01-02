@@ -1,0 +1,16 @@
+{
+  "$schema": "../repository-linter/schemas/module.schema.json",
+  "summary": "Bound concurrent host-heavy commands with auto-sized flock slots and a timeout",
+  "useWhen": [
+    "You are about to run a heavy build, a full test suite or a browser run on a host that other sessions share",
+    "You are about to scan a large local tree, such as a whole-repository lint or index, and other heavy commands may be running",
+    "Concurrent local commands exhaust the CPU or memory of a host, or a one-at-a-time lock leaves most of its cores idle",
+    "You want to see how many host-heavy commands run now, and how many may"
+  ],
+  "start": ["bash", "commands/host-gate.sh"],
+  "targets": {
+    "commands": {
+      "test": ["bash", "host-gate.test.sh"]
+    }
+  }
+}

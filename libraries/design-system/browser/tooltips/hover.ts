@@ -124,8 +124,9 @@ export function followMouse({ root, tooltip, signal }: Hover) {
   hear(root, "pointerdown", () => {
     pressed = under && { control: under, box: under.getBoundingClientRect() };
   });
-  hear(globalThis, "pointerup", ({ x, y }) =>
-    moveTo(root.elementFromPoint(x, y) ?? undefined, { x, y }),
-  );
+  hear(globalThis, "pointerup", ({ x, y }) => {
+    const found = root.elementFromPoint(x, y);
+    moveTo(found && root.contains(found) ? found : undefined, { x, y });
+  });
   return { isStillOnPressed: (control: HTMLElement): boolean => control === pressed?.control };
 }

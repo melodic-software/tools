@@ -166,7 +166,7 @@ suite("a comment on a callout", { concurrency: 3 }, () => {
     await person.press("Send all");
     await person.sees("Sent");
     const commentNow = async () => (await ask({ word: "comments" })).comments[0];
-    const said = '#save, "[Save]" and your callout "Too loud\nChange it"';
+    const said = '#save, "[Save]" and your callout "Too loud\\nChange it"';
     assert.equal((await commentNow()).about, said);
     await showCallouts(about("h1", "Too large"));
     await person.sees("Too large");
@@ -205,7 +205,7 @@ suite("a comment on a callout", { concurrency: 3 }, () => {
     const [comment] = (await ask({ word: "comments" })).comments;
     assert.match(
       comment.about,
-      /^#save, .* and your callout "Too small\nChange it", in the frame #design$/s,
+      /^#save, .* and your callout "Too small\\nChange it", in the frame #design$/s,
     );
     assert.equal(comment.place, undefined);
   });
@@ -239,7 +239,7 @@ suite("a comment on a callout", { concurrency: 3 }, () => {
     const { comments } = await ask({ word: "comments" });
     assert.deepEqual(
       comments.map((one: { about: string }) => one.about),
-      ['your callout "[Not there\nChange it]"', 'your callout "[Too loud\nChange it]"'],
+      ['your callout "[Not there\\nChange it]"', 'your callout "[Too loud\\nChange it]"'],
     );
   });
 

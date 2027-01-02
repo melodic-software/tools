@@ -58,7 +58,6 @@ type EdgeAcross = "left" | "right";
 type EdgeDown = "top" | "bottom";
 const edgesOf = (corner: Corner) => corner.split("-") as [EdgeDown, EdgeAcross];
 
-/** How much of the room another window takes at an edge, in pixels. */
 export type Taken = Readonly<Partial<Record<Side, number>>>;
 export interface Drag {
   readonly hand: Point;
