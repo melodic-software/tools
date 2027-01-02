@@ -363,8 +363,9 @@ export function openDock({
     );
     node.append(grip);
   }
-  handle.addEventListener("dblclick", () => {
-    if (!narrowWindow.matches) {
+  handle.addEventListener("dblclick", ({ target }) => {
+    const isOnKey = target instanceof Element && target.closest("button") !== null;
+    if (!isOnKey && !narrowWindow.matches) {
       const { lastDockPosition = start } = now();
       goTo(positionNow() === "floating" ? place.free(lastDockPosition) : "floating");
     }

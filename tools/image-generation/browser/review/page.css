@@ -254,8 +254,8 @@
   width: calc(2.5 * var(--u));
   height: calc(2.5 * var(--u));
   border-radius: var(--round);
-  background: var(--cap-lit);
-  color: var(--on-cap);
+  background: var(--on-glass);
+  color: var(--glass);
   font-size: calc(1.5 * var(--u));
   font-weight: 780;
 }
@@ -278,6 +278,9 @@
 .judge .judge-none {
   margin-left: var(--space-near);
   font-size: var(--small);
+}
+.verdict[aria-pressed="true"]:is(.best, .usable) {
+  color: var(--on-mark);
 }
 .verdict[aria-pressed="true"].best,
 .verdict[aria-pressed="true"].best:not([disabled]):hover {

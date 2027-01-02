@@ -13,6 +13,9 @@ const chosen =
 const ticked = "input:is([type=checkbox i], [type=radio i])";
 const keysOfNoUse = /^(?:Shift|Control|Alt|Meta|AltGraph|CapsLock|Dead|Process|Unidentified)$/;
 const keysToldInField = /^(?:Enter|Escape|Tab)$/;
+const keysThatWrite = /^(?:.|Backspace|Delete)$/u;
+const mayHoldClosedRoot =
+  /^(?:article|aside|blockquote|div|footer|h[1-6]|header|main|nav|p|section|span)$/;
 const leastPixelsOfDrag = 10;
 const mostLettersOfOption = 80;
 
@@ -36,6 +39,13 @@ const mayHoldClosedField = (element: Element): boolean =>
   element.shadowRoot === null &&
   !element.matches("html, body") &&
   (element.localName.includes("-") || (element as Partial<HTMLElement>).tabIndex === -1);
+function mayBeWords(element: Element, key: string): boolean {
+  if (isWritten(element) || mayHoldClosedField(element)) {
+    return !keysToldInField.test(key);
+  }
+  const mayHoldRoot = element.shadowRoot === null && mayHoldClosedRoot.test(element.localName);
+  return mayHoldRoot && keysThatWrite.test(key);
+}
 const pointOf = ({ clientX: x, clientY: y }: MouseEvent): Point => ({ x, y });
 
 function keyIn(event: KeyboardEvent): string | undefined {
@@ -46,8 +56,7 @@ function keyIn(event: KeyboardEvent): string | undefined {
   const isLetter = [...key].length === 1;
   const isChord = (ctrlKey || metaKey) && !event.getModifierState("AltGraph");
   const element = elementOf(event);
-  const isInField = element && (isWritten(element) || mayHoldClosedField(element));
-  if (!isChord && isInField && !keysToldInField.test(key)) {
+  if (!isChord && element && mayBeWords(element, key)) {
     return undefined;
   }
   if (isLetter && !isChord) {

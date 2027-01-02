@@ -9,8 +9,8 @@ import { pageOfStep } from "#core/request-now.ts";
 import type { Desk } from "../../slice.ts";
 import { word } from "../../strings.ts";
 import { isHere } from "../../surface/describe.ts";
+import { listToPickIn } from "./keyboard.ts";
 import { viewOf } from "./kinds.ts";
-import { listToPickIn } from "./list-to-pick-in.ts";
 import { tunesOf } from "./tunes.ts";
 
 export interface StepActs {

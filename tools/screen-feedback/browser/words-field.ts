@@ -25,6 +25,7 @@ export function wordsField(desk: Desk<"useTool">, name: string): WordsField {
   let shown: string | undefined;
   let inField = "";
   let trouble = "";
+  let picturesIn: Promise<boolean> | undefined;
   const picture = pictureKey(desk, (why) => box.tell(why));
   const box = openWritingBox({
     screen,
@@ -37,6 +38,14 @@ export function wordsField(desk: Desk<"useTool">, name: string): WordsField {
     },
     beside: [picture.key],
     changed: takeFiles,
+    about: () => drafts.now()?.item.id,
+    reading(areIn) {
+      picturesIn = areIn;
+      void areIn.finally(() => {
+        picturesIn = picturesIn === areIn ? undefined : picturesIn;
+      });
+      drafts.awaitPictures(areIn);
+    },
     draft: {
       read: () => "",
       keep(words) {
@@ -64,6 +73,9 @@ export function wordsField(desk: Desk<"useTool">, name: string): WordsField {
     }
   }
   async function send(): Promise<void> {
+    if (picturesIn && !(await picturesIn)) {
+      return;
+    }
     box.tell((await drafts.send()) ?? "");
   }
   async function sendAtOnce(): Promise<void> {

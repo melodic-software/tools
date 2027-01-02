@@ -1,6 +1,5 @@
 import {
   button,
-  colorRule,
   keyHelp,
   make,
   type PartsScreen,
@@ -39,12 +38,6 @@ interface Given {
   readonly opening: BlindOpening;
   readonly trouble: HTMLElement;
   readonly tell: (trouble: Trouble | undefined) => void;
-}
-
-function followLight({ root }: PartsScreen): void {
-  const light = new CSSStyleSheet();
-  light.replaceSync(`@media (prefers-color-scheme: light) { ${colorRule(":host", "light")} }`);
-  root.adoptedStyleSheets.push(light);
 }
 
 const pauseMilliseconds = 300;
@@ -359,7 +352,6 @@ export async function openBlindRound({ screen, opening, trouble, tell }: Given):
     () => (isStopped ? "reveal" : view),
   );
   const help = keyHelp({ actions, comfort: screen.comfort });
-  followLight(screen);
   screen.listen(actions);
   await screen.ready;
   screen.add(make("div", { class: "frame" }, page), help.node);
