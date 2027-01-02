@@ -3,9 +3,12 @@ import { test } from "node:test";
 
 import { randomRuns } from "../node/conformance/random-runs.ts";
 import { sessionSuite } from "../node/conformance/session.ts";
+import { piecesOf } from "../node/conformance/storage.ts";
 import type { Storage } from "./contracts.ts";
+import { newAttachment, withAttachment } from "./files.ts";
 import { comment, id, reply, sent } from "./fixtures/conversation.ts";
 import { openWithOneTab, windowIn } from "./fixtures/window.ts";
+import type { Comment } from "./generated/feedback-log.ts";
 import { memoryStorage } from "./memory-storage.ts";
 
 sessionSuite("in memory", async () => memoryStorage());
@@ -57,4 +60,29 @@ test("After the numbers of a log could not be stored, the windows never heard of
   isFull = false;
   assert.equal(await agent.import(log), 0);
   assert.deepEqual([shown().events.length, shown().numberedComments.length], [1, 1]);
+});
+
+test("The pictures of an unsent comment outlived the clearing of the history.", async () => {
+  const storage = memoryStorage();
+  const { person } = await openWithOneTab(storage);
+  const picture = { name: "page.png", type: "image/png" };
+  const withPicture = (number: number): Comment =>
+    withAttachment(comment(number, "Slow"), newAttachment(id(number + 10), picture));
+  for (const number of [1, 2, 3, 4]) {
+    await person.keepFile({ ...picture, id: id(number + 10), content: piecesOf("One") });
+  }
+  await person.keep(withPicture(1));
+  await person.send([id(1)]);
+  await person.keep(withPicture(2));
+  await person.keep(withPicture(3));
+  await person.keep(comment(3, "Without it"));
+  await person.keep(withPicture(4));
+  await person.drop(id(2));
+  const isThere = async (): Promise<boolean[]> =>
+    Promise.all(
+      [1, 2, 3, 4].map(async (one) => (await person.readFile(id(one + 10))) !== undefined),
+    );
+  assert.deepEqual(await isThere(), [true, true, true, true]);
+  await person.clear();
+  assert.deepEqual(await isThere(), [false, false, false, true]);
 });

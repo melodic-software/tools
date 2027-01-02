@@ -92,6 +92,7 @@ export interface Drafts {
   send(): Promise<string | undefined>;
   sendAll(sendable: () => readonly string[], others?: "stay"): Promise<readonly string[]>;
   latest<One extends Comment | Reply>(item: One): One;
+  onlyHere(): readonly (Comment | Reply)[];
 }
 interface ResponsesHere {
   hold(edit: Edit<Response>): void;

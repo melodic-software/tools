@@ -715,7 +715,7 @@ export function openDrafts(given: Given): OwnDrafts {
   }
   function deleteDraft({ id }: Comment | Reply): void {
     deleted.add(id);
-    void close();
+    void closeNow();
   }
   function handOver(): LeftBehind {
     const isOpen = (id: string): boolean => draft?.item.id === id;
@@ -927,6 +927,10 @@ export function openDrafts(given: Given): OwnDrafts {
       }
     },
     latest: <One extends Comment | Reply>(item: One) => (unsaved.get(item.id) as One) ?? item,
+    onlyHere: () => [
+      ...unsaved.values(),
+      ...(draft && isWanted(draft.item) && isChanged(draft.item) ? [draft.item] : []),
+    ],
     adopt(left) {
       for (const [id, file] of left.unstored) {
         unstored.set(id, file);
