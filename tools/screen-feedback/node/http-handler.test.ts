@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { on, once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { request as send } from "node:http";
@@ -31,7 +32,6 @@ async function openTab(url: string, tab: string, more = "") {
   const socket = new WebSocket(session, { origin: new URL(url).origin });
   const all = toldBy(socket);
   await once(socket, "open");
-  let requests = 0;
   return {
     socket,
     leave: () => socket.terminate(),
@@ -45,8 +45,7 @@ async function openTab(url: string, tab: string, more = "") {
       }
     },
     async ask(asked: Asked): Promise<Outcome> {
-      requests += 1;
-      const request = String(requests);
+      const request = randomUUID();
       const answers = toldBy(socket);
       socket.send(JSON.stringify({ ...asked, request }));
       for await (const told of answers) {

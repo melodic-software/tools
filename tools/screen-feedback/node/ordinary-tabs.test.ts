@@ -135,6 +135,45 @@ test(
   },
 );
 
+test("What a page asked for again after a break was done twice.", limit, async () => {
+  await using cleanUp = new AsyncDisposableStack();
+  const goOn = Promise.withResolvers<void>();
+  let times = 0;
+  const person: Partial<PersonSession> = {
+    open: () => undefined,
+    async clear() {
+      times += 1;
+      await goOn.promise;
+    },
+  };
+  const tabs = ordinaryTabs({ openTab: () => person as PersonSession, changed: () => undefined });
+  const server = createServer().on("upgrade", tabs.join);
+  await new Promise<void>((resolve) => void server.listen(0, "127.0.0.1", resolve));
+  cleanUp.defer(() => void server.close());
+  cleanUp.defer(() => tabs.close());
+  const { port } = server.address() as AddressInfo;
+  const askBy = async (request: string) => {
+    const page = new WebSocket(`ws://127.0.0.1:${port}/?tab=one`);
+    await once(page, "open");
+    const answer = once(page, "message").then(([text]) => JSON.parse(String(text)));
+    page.send(JSON.stringify({ type: "clear", request }));
+    return { leave: () => page.terminate(), answer };
+  };
+  const before = await askBy("1");
+  while (times === 0) {
+    await setTimeout(5);
+  }
+  before.leave();
+  const meanwhile = await askBy("1");
+  goOn.resolve();
+  const done = { type: "outcome", request: "1", outcome: { isDone: true } };
+  assert.deepEqual(await meanwhile.answer, done);
+  assert.deepEqual(await (await askBy("1")).answer, done);
+  assert.equal(times, 1);
+  await (await askBy("2")).answer;
+  assert.equal(times, 2);
+});
+
 test("Words that a page sent in a broken message landed in the notes of the session.", async (t) => {
   await using cleanUp = new AsyncDisposableStack();
   const noted = Promise.withResolvers<string>();
