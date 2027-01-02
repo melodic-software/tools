@@ -1,7 +1,7 @@
 // @generated from tools/screen-feedback/schemas/feedback-request.schema.json by npm run generate
 
 /**
- * The agent calls the request by it. c1, c2 and so on are the keys of comments.
+ * The agent calls the request by it. c1, c2 and so on are the ids of comments.
  */
 type RequestId = string;
 type Id = string;
@@ -149,7 +149,7 @@ export interface FeedbackRequest {
    * Shown one after the other. With only one the person sees no steps.
    *
    * @minItems 1
-   * @maxItems 20
+   * @maxItems 60
    */
   steps: [Step, ...Step[]];
 }
