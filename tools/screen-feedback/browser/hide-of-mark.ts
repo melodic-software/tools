@@ -10,7 +10,6 @@ interface Hiding {
   readonly hiddenAfter: readonly string[];
 }
 
-/** What hiding or showing the marks of a comment would do, if it would do something now. */
 export function hideOfMark(
   comment: string,
   { hiddenComments, places, comments, settings, filter, lastRead }: View,

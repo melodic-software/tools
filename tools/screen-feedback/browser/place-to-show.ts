@@ -4,7 +4,6 @@ import { isHere } from "./surface/describe.ts";
 
 const worthShowing: readonly PlaceState[] = ["unsure", "hidden", "shown"];
 
-/** The mark that "Show the place" leads to: none on another page, or once its place is gone. */
 export const placeToShow = (
   { comment, page }: Pick<KnownComment, "comment" | "page">,
   places: Places,

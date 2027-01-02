@@ -1,9 +1,7 @@
 export interface ContextThing {
   readonly about: "mark" | "comment" | "callout" | "page";
   readonly id: string;
-  /** The mark that was clicked, where its comment has several. */
   readonly target?: string;
-  /** The comments of the other marks at the same point. */
   readonly others?: readonly string[];
 }
 

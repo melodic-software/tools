@@ -11,13 +11,9 @@ import { rowsFor } from "../rows-for.ts";
 import type { ContextAction, View } from "../slice.ts";
 
 export interface OnPage {
-  /** What the tools to mark with offer at a point of the page. */
   rowsAt(point: PointInWindow, view: View): readonly MenuRow[];
-  /** The marks at a point, also where no number stands. The likeliest one is the first. */
   thingsAt(point: PointInWindow): readonly ContextThing[];
-  /** The mark just put down at this point, while the pointer rests there. */
   restedOn(point: PointInWindow): ContextThing | undefined;
-  /** Ends what a finger began to move. */
   letGo(): void;
 }
 interface Given {

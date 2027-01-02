@@ -19,7 +19,6 @@ export const rowsOfTools = (
       : [],
   );
 
-/** The rows of a menu: first what opens something, last and apart what removes it. */
 export const rowsFor = (
   actions: readonly ContextAction[],
   ...[thing, view, anchor]: Parameters<ContextAction["rowsOn"]>

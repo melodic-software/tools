@@ -89,7 +89,6 @@ export interface Drafts {
   clearMarks(): void;
   deleteMark(id: string, target: string): void;
   deleteDraft(id?: string): void;
-  /** The deletion that Undo takes back next, if it is one. */
   lastDeletion(): object | undefined;
   write(words: string): void;
   revise(item: Comment | Reply): void;
@@ -189,12 +188,10 @@ export interface PanelWindow extends Shown {
   opened?(): void;
 }
 export type Contribution = PanelPart | PanelWindow;
-/** One action. It alone decides where it applies: no row where it would change nothing now. */
 export interface ContextAction {
   readonly place: "context-menu";
   readonly about: readonly ContextThing["about"][];
   readonly section: "open" | "change" | "remove";
-  /** The control of the panel that does the same. Where the settings turn it off, there is no row. */
   readonly control?: string;
   nameOf?(thing: ContextThing, view: View): string | undefined;
   rowsOn(thing: ContextThing, view: View, anchor: Anchor): readonly MenuRow[];
