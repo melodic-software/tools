@@ -37,9 +37,11 @@ export function nameField() {
       node.requestSubmit(save);
     }
     if (event.key === "Escape") {
-      event.preventDefault();
       event.stopPropagation();
-      close();
+      if (!event.isComposing) {
+        event.preventDefault();
+        close();
+      }
     }
   });
   return {
