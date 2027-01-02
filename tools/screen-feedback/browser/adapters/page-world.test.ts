@@ -27,17 +27,18 @@ test("What a script of the page answered in the name of the adapter was taken un
     said = value;
     return ask();
   };
+  const bay = { name: "Bay", anchor: undefined };
   const right = { description: "Bay 4", data: '{"bay":4}' };
   const tooLong = { ...right, data: "1".repeat(limits.lettersOfState + 1) };
   assert.deepEqual(answers(right, page.readState), right);
   assert.equal(answers(tooLong, page.readState), undefined);
   assert.equal(
-    answers({ name: "Bay" }, () => page.objects.getByName({ name: "Bay" })),
+    answers({ name: "Bay" }, () => page.objects.getByName(bay)),
     undefined,
   );
   const drawn = { name: "Bay", box: { x: 1, y: 2, width: 3, height: 4 }, anchor: '{"at":1}' };
   assert.deepEqual(
-    answers(drawn, () => page.objects.getByName({ name: "Bay" })),
+    answers(drawn, () => page.objects.getByName(bay)),
     drawn,
   );
   assert.deepEqual(answers([{ id: 1 }], page.lists), []);
