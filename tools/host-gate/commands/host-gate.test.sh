@@ -260,6 +260,30 @@ if command -v python3 >/dev/null 2>&1; then
   else
     fail "stopping a terminal gate should end descendants and exit 143" "rc=$rc_pty_stop"
   fi
+
+  python3 "$SCRIPT_DIR/pty-check.py" orphan "$ENGINE" "$WORK/pty-orphan.pid" >/dev/null 2>&1
+  rc_pty_orphan=$?
+  if ((rc_pty_orphan == 7)); then
+    pass "a terminal command with a background child returns its own exit code promptly"
+  else
+    fail "a terminal command with a background child should exit 7 promptly" "rc=$rc_pty_orphan"
+  fi
+
+  pty_ctrlz="$(python3 "$SCRIPT_DIR/pty-check.py" ctrlz "$ENGINE")"
+  rc_pty_ctrlz=$?
+  if ((rc_pty_ctrlz == 0)) && [[ "$pty_ctrlz" == *"got:hello"* ]]; then
+    pass "Ctrl-Z does not freeze a terminal gate"
+  else
+    fail "Ctrl-Z should leave the terminal usable" "rc=$rc_pty_ctrlz out=$pty_ctrlz"
+  fi
+
+  python3 "$SCRIPT_DIR/pty-check.py" background "$ENGINE" "$WORK/pty-bg.started" >/dev/null 2>&1
+  rc_pty_bg=$?
+  if ((rc_pty_bg == 0)); then
+    pass "a background gate does not take the foreground terminal group"
+  else
+    fail "a background gate should not steal the foreground terminal group" "rc=$rc_pty_bg"
+  fi
 fi
 
 cat >"$WORK/probe.sh" <<'EOF'

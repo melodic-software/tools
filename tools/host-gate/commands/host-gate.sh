@@ -159,9 +159,9 @@ await_headroom() {
 }
 
 start_in_slot() {
-  local own="$2" idle=(nice -n 19) seconds
+  local own="$2" gate_pgrp="$3" idle=(nice -n 19) seconds
   printf '%d' "$$" >"$1"
-  shift 2
+  shift 3
   await_headroom "$own"
   if ionice -c3 true 2>/dev/null; then
     idle+=(ionice -c3)
@@ -169,7 +169,7 @@ start_in_slot() {
   export UseSharedCompilation=false HOST_GATE_HELD="$lock_dir"
   if [[ -t 0 ]] && command -v python3 >/dev/null 2>&1; then
     seconds="$(awk "BEGIN { printf \"%.6f\", $minutes * 60 }")"
-    exec "${idle[@]}" python3 "$script_dir/tty-run.py" "$seconds" "$kill_after_seconds" "$@"
+    exec "${idle[@]}" python3 "$script_dir/tty-run.py" "$seconds" "$kill_after_seconds" "$gate_pgrp" "$@"
   fi
   exec "${idle[@]}" timeout "--kill-after=$kill_after_seconds" "${minutes}m" "$@"
 }
@@ -185,11 +185,13 @@ stop() {
 }
 
 try_slot() {
-  local slot="$1" patience="$2" lock code
+  local slot="$1" patience="$2" lock code gate_pgrp
   shift 2
   lock="$(lock_of "$slot")"
+  gate_pgrp="$(ps -o pgid= -p "$$" 2>/dev/null | tr -d ' ' || true)"
+  gate_pgrp="${gate_pgrp:-0}"
   set -m
-  flock -o "$patience" -E "$slot_busy" "$lock" "$BASH" "$self" --in-slot "$ticket" "$lock" "$@" &
+  flock -o "$patience" -E "$slot_busy" "$lock" "$BASH" "$self" --in-slot "$ticket" "$lock" "$gate_pgrp" "$@" &
   gate_pid=$!
   set +m
   while :; do
