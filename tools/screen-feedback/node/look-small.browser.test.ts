@@ -41,7 +41,11 @@ for (const [w, h, t, ...extras] of cases) {
     }
     await person.press("Whole page");
     await person.write("Wider");
-    await page.keyboard.press("Control+Enter");
+    if (extra.includes("touch")) {
+      await person.press("Send now");
+    } else {
+      await page.keyboard.press("Control+Enter");
+    }
     await person.seesNoLonger("Send now");
     const [{ id }] = (await ask({ word: "listen" })).batches;
     await ask({ word: "ack", batch: id });
