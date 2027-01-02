@@ -76,6 +76,10 @@ test("After a page had changed its address, the agent still heard the first one.
   page.send(JSON.stringify({ type: "page-shown", url: customers, request: "1" }));
   await new Promise((resolve) => void page.once("message", resolve));
   assert.deepEqual([tabs.url(), tabs.isAt(customers), tabs.isAt(orders)], [customers, true, false]);
+  const cleared = `${orders}?token=hidden`;
+  page.send(JSON.stringify({ type: "page-shown", url: cleared, request: "2" }));
+  await new Promise((resolve) => void page.once("message", resolve));
+  assert.equal(tabs.isAt(`${orders}?token=abc`), true);
 });
 
 test(

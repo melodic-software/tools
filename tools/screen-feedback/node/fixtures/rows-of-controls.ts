@@ -1,3 +1,5 @@
+import { isClear } from "../../browser/surface/things.ts";
+
 export interface Box {
   readonly left: number;
   readonly top: number;
@@ -33,8 +35,6 @@ const around = (boxes: readonly Box[]): Box | undefined =>
         bottom: Math.max(...boxes.map(({ bottom }) => bottom)),
       };
 const plain = ({ left, top, right, bottom }: Box): Box => ({ left, top, right, bottom });
-const isClear = (color: string): boolean =>
-  color === "transparent" || /(,\s*0|\/\s*0%?)\)$/.test(color);
 const isSeen = (one: Element): boolean => {
   const { width, height } = one.getBoundingClientRect();
   return (

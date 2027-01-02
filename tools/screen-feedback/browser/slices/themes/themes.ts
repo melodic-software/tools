@@ -153,14 +153,22 @@ const themesWindow: PanelSlice<"set" | "changeThemes"> = (desk) => {
     attempt(async () => kept(await session.set("theme", name)));
 
   async function bringBack(): Promise<void> {
-    const { theme, wasChosen } = deleted ?? {};
-    if (theme) {
-      const { name, values } = theme;
-      await attempt(async () => {
-        await change({ act: "keep", theme: { name, values } });
-        return "";
-      });
-      await (wasChosen && choose(name));
+    const last = deleted;
+    if (!last) {
+      return;
+    }
+    const { name, values } = last.theme;
+    let isBack = false;
+    await attempt(async () => {
+      await change({ act: "keep", theme: { name, values } });
+      isBack = true;
+      return "";
+    });
+    if (!isBack) {
+      deleted = last;
+      undo.hidden = false;
+    } else if (last.wasChosen) {
+      await choose(name);
     }
   }
   function drop(theme: ThemeOnShelf): Promise<void> {
