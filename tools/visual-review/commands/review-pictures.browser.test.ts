@@ -280,3 +280,33 @@ test(
     await pressed("s", 2);
   },
 );
+
+test("The full size of a small or a very tall picture was another size.", inBrowser, async () => {
+  await using cleanUp = new AsyncDisposableStack();
+  const { page, shows, hasPictures } = await openReview(cleanUp, { port: 4674 });
+  for (const [width, height] of [
+    [160, 90],
+    [300, 12_000],
+  ] as const) {
+    const body = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"/>`;
+    await page.route(
+      ({ pathname }) => pathname.startsWith("/pictures/"),
+      (route) => route.fulfill({ contentType: "image/svg+xml", body }),
+    );
+    await page.reload();
+    await shows("Front door");
+    await hasPictures(2);
+    await page.keyboard.press("1");
+    const widths = (): Promise<number[]> =>
+      page
+        .locator(".pane img")
+        .evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().width)));
+    const showsPercent = (words: string): boolean =>
+      [...document.querySelectorAll("[data-screen]")].some((one) =>
+        one.shadowRoot?.textContent.includes(words),
+      );
+    await page.waitForFunction(showsPercent, "100%");
+    await page.waitForTimeout(700);
+    assert.deepEqual(await widths(), [width, width]);
+  }
+});

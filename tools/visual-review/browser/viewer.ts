@@ -48,7 +48,11 @@ async function pictureAt(name: string, address: string): Promise<ComparedPicture
 }
 
 export function openViewer({ screen, changed }: Given) {
-  const looking = new Looking({ host: screen.host, wear: wearOnPage });
+  const closestNow = (): number => Math.max(closest, full());
+  const looking = new Looking({ host: screen.host, wear: wearOnPage }, () => ({
+    farthest: Math.min(1, full()),
+    closest: closestNow(),
+  }));
   const table = new PictureTable({
     looking,
     choose: chosen,
@@ -95,7 +99,7 @@ export function openViewer({ screen, changed }: Given) {
     return {
       x: (x + width / 2) / picture.width,
       y: (y + height / 2) / picture.height,
-      zoom: clamp(areaInWindow / share, full(), closest),
+      zoom: clamp(areaInWindow / share, full(), closestNow()),
     };
   }
   function chosen(_name: string, spot: { x: number; y: number }): void {
@@ -104,7 +108,7 @@ export function openViewer({ screen, changed }: Given) {
       const zoom = stepsToClosest
         .map((step) => step * full())
         .find((one) => one > fit * clearlyCloser);
-      looking.zoomAt((zoom ?? closest) / fit, spot);
+      looking.zoomAt((zoom ?? closestNow()) / fit, spot);
     } else {
       looking.showWhole();
     }
