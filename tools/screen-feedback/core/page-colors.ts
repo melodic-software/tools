@@ -40,7 +40,6 @@ const steps = 14;
 
 export const oklchOf = (color: string): Oklch => ({ h: 0, ...(oklch(color) as Oklch) });
 export const hexOf = (color: Oklch): string => formatHex(clampChroma(color, "oklch")) ?? white;
-export const isColor = (text: string): boolean => parse(text) !== undefined;
 export const contrast = wcagContrast;
 export const luminance = wcagLuminance;
 const isDark = (color: string): boolean => contrast(white, color) >= contrast(black, color);
