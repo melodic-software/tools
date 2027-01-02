@@ -60,12 +60,12 @@ export interface Feedback {
 /**
  * What an application may hand over as globalThis.screenFeedback, before or after the tool starts.
  * Each field may be left out, and then nothing of it is shown. Points and boxes are in pixels of its
- * window. The tool takes copies, made of JSON text. "restore" and "act" refuse by throwing an Error,
+ * viewport. The tool takes copies, made of JSON text. "restore" and "act" refuse by throwing an Error,
  * and the person reads its message. "objects" are those that the application draws on a canvas.
- * "screenshot" is the whole window as it is now, without what is private. "subscribe" says when
+ * "screenshot" is the whole viewport as it is now, without what is private. "subscribe" says when
  * values, lists or places of objects are no longer what they were: call "changed" after drawing, also
  * in each frame, and the marks on objects follow. "onReady" comes again with another Feedback when
- * the tool takes the place of its button: keep only the newest.
+ * the tool replaces its button: keep only the newest.
  */
 export interface Adapter {
   pause?(): () => void;

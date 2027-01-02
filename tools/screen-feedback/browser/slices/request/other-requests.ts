@@ -43,8 +43,8 @@ export function otherRequests(turnTo: (request: string) => void) {
       node.hidden = next === undefined;
       if (next) {
         say(who, isSent ? whoWaits(next, waiting.length - 1) : whoAsks(shown, waiting.length));
-        say(label, word(isSent ? "request.showWaiting" : "request.other"));
-        key.title = word("request.otherHelp", { agent: nameOf(next) });
+        say(label, word(isSent ? "request.showWaiting" : "request.nextQuestion"));
+        key.title = word("request.nextQuestionHelp", { agent: nameOf(next) });
       }
     },
   };
