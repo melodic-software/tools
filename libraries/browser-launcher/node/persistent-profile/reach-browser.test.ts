@@ -117,11 +117,20 @@ test("Chromium on Windows opened a window that no tool could reach or close.", (
   assert.throws(() => reachBrowser([], new AsyncDisposableStack()), /Choose windows-chrome/);
 });
 
-test("Two browsers that started at the same moment ended the tool.", options, async (t) => {
-  const { begin } = reachWith(t, "exit 21");
-  const [code] = await once(begin(), "close");
-  assert.equal(code, 1);
-});
+for (const [loses, ending] of [
+  ["gave up", "exit 21"],
+  ["was killed by the other", "kill -9 $$"],
+]) {
+  test(
+    `Of two browsers that started at the same moment one ${loses}, and ended its tool.`,
+    options,
+    async (t) => {
+      const { begin } = reachWith(t, String(ending));
+      const [code] = await once(begin(), "close");
+      assert.equal(code, 1);
+    },
+  );
+}
 
 for (const { title, isStillThere, program } of [
   {
