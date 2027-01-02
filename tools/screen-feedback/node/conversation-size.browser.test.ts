@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { stageAt } from "./fixtures/callouts.ts";
+import type { Person } from "./fixtures/person.ts";
 import { inBrowser, standAtMark } from "./fixtures/stage.ts";
+import { valueAtLast } from "./fixtures/value-at-last.ts";
 
 test(
   "in a small window the editor stays inside at each edge, also while it grows",
@@ -73,3 +75,92 @@ test("in a narrow window the panel stays inside while a comment grows", inBrowse
   );
   assert.deepEqual(inside, [true, true, true]);
 });
+
+interface ScrollArea {
+  readonly name: string;
+  readonly inside?: string;
+}
+const scrollAreas = (person: Person): Promise<ScrollArea[]> =>
+  person.look((root) => {
+    const doesScroll = (one: Element): boolean =>
+      /auto|scroll/.test(getComputedStyle(one).overflowY) &&
+      one.checkVisibility() &&
+      one.scrollHeight > one.clientHeight + 1;
+    return [...root.querySelectorAll(".desk, .desk *, .own-window, .own-window *")]
+      .filter(doesScroll)
+      .map((one) => {
+        let around = one.parentElement;
+        while (around && !doesScroll(around)) {
+          around = around.parentElement;
+        }
+        return { name: one.className, ...(around && { inside: around.className }) };
+      });
+  });
+const outOfReach = (person: Person): Promise<string[]> =>
+  person.look((root) =>
+    [".desk > header button", ".editor textarea", ".editor button", ".desk > footer button"]
+      .flatMap((one) => [...root.querySelectorAll<HTMLElement>(one)])
+      .filter((one) => one.checkVisibility() && !one.matches(":disabled, .talk *"))
+      .filter((one) => {
+        const { x, top, bottom, width } = one.getBoundingClientRect();
+        return [top + 3, bottom - 3].some((y) => {
+          const hit = root.elementFromPoint(x + width / 2, y);
+          return !(hit && one.contains(hit));
+        });
+      })
+      .map((one) => one.ariaLabel ?? one.textContent),
+  );
+for (const [size, textSize, hasRoomForFile] of [
+  [{ width: 320, height: 480 }, 100, true],
+  [{ width: 320, height: 480 }, 160, false],
+  [{ width: 320, height: 568 }, 160, false],
+  [{ width: 375, height: 553 }, 160, true],
+  [{ width: 320, height: 640 }, 100, true],
+  [{ width: 320, height: 640 }, 160, true],
+  [{ width: 390, height: 844 }, 100, true],
+  [{ width: 640, height: 400 }, 100, false],
+] as const) {
+  const name = `${size.width} x ${size.height}, text ${textSize} %`;
+  test(`an open conversation scrolls in one area, ${name}`, inBrowser, async () => {
+    await using cleanUp = new AsyncDisposableStack();
+    const { page, person, ask } = await stageAt(cleanUp, "/page", size);
+    await ask({ word: "set", scope: "user", name: "textSize", value: textSize });
+    await person.press("Whole page");
+    await person.write("Wider");
+    await page.keyboard.press("Control+Enter");
+    await person.seesNoLonger("Send now");
+    const [{ id }] = (await ask({ word: "listen" })).batches;
+    await ask({ word: "ack", batch: id });
+    const text = "A long answer. ".repeat(60);
+    await ask({ word: "reply", replies: [{ comment: "c1", status: "question", text }] });
+    const isCollapsed = await person.look((root) =>
+      root.querySelector(".desk")?.hasAttribute("data-collapsed"),
+    );
+    if (isCollapsed) {
+      await person.press("Expand");
+    }
+    await person.press("1");
+    await person.seesKey("Send now");
+    const areas = () => scrollAreas(person);
+    assert.deepEqual(await valueAtLast(areas, [{ name: "talk" }]), [{ name: "talk" }]);
+    assert.deepEqual(await outOfReach(person), [], "each key can be reached");
+
+    for (let line = 0; line < 9; line += 1) {
+      await person.write("A line of a long reply");
+      await page.keyboard.press("Shift+Enter");
+    }
+    const sideBySide = [{ name: "talk" }, { name: "field writing-field" }];
+    assert.deepEqual(await valueAtLast(areas, sideBySide), sideBySide, "with a long reply");
+    assert.deepEqual(await outOfReach(person), [], "each key can be reached, with a long reply");
+
+    if (hasRoomForFile) {
+      const chooser = page.waitForEvent("filechooser");
+      await person.press("Add files");
+      const file = { name: "one.csv", mimeType: "text/csv", buffer: Buffer.from("a,b") };
+      await (await chooser).setFiles(file);
+      await person.seesKey("Open one.csv");
+      assert.deepEqual(await valueAtLast(areas, sideBySide), sideBySide, "with a file");
+      assert.deepEqual(await outOfReach(person), [], "each key can be reached, with a file");
+    }
+  });
+}
