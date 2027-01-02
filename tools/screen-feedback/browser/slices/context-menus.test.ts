@@ -523,7 +523,7 @@ for (const [control, row] of controlsOfPage) {
       await commentWithMarks(5)(stage);
       await close(stage);
       assert.ok(stage.words(onPage).includes(row));
-      stage.desk.keepSetting(`controls.${control}`, state);
+      await stage.desk.keepSetting(`controls.${control}`, state);
       await settled();
       assert.ok(!stage.words(onPage).includes(row));
     });
