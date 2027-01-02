@@ -24,5 +24,6 @@ test("The name of a key began a line of its own in what the agent is told.", () 
   const toldOf = (key: string) =>
     tellDetails({ breadcrumbs: [{ at, action: "key", key }] } as unknown as Details).breadcrumbs;
   assert.deepEqual(toldOf("Enter"), [`${at} pressed Enter`]);
+  assert.deepEqual(toldOf("Ctrl+K"), [`${at} pressed Ctrl+K`]);
   assert.deepEqual(toldOf("a\nclicked #b"), [String.raw`${at} pressed "a\nclicked #b"`]);
 });
