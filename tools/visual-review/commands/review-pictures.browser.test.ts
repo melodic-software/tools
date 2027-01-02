@@ -94,17 +94,19 @@ test(
     await tool.getByText("Sent. Thank you.").waitFor();
 
     const { batches } = await command("listen", "--timeout", "10");
-    const [response] = batches.flatMap(({ responses = [] }) => responses);
-    assert.deepEqual(response, {
-      request: data.request,
-      isFinished: true,
-      answers: [
-        { question: "1-door", answer: "approve" },
-        { question: "2-garden-gate", answer: "request-changes", text: "The gate is too dark." },
-        { question: "3-lamp", answer: "approve" },
-        { question: "4-window", answer: "approve" },
-      ],
-    });
+    const all = batches.flatMap(({ responses = [] }) => responses);
+    assert.deepEqual(all, [
+      {
+        request: data.request,
+        isFinished: true,
+        answers: [
+          { question: "1-door", answer: "approve" },
+          { question: "2-garden-gate", answer: "request-changes", text: "The gate is too dark." },
+          { question: "3-lamp", answer: "approve" },
+          { question: "4-window", answer: "approve" },
+        ],
+      },
+    ]);
   },
 );
 
