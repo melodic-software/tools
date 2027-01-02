@@ -13,7 +13,8 @@ export const drawn = [
 ].join();
 export const key = "button, summary, [role=button]";
 export const pressed = `${key}, a[href]`;
-const clear = /^transparent$|[,/] 0\)$/;
+export const isClear = (color: string): boolean =>
+  /^transparent$|^rgba\(.*, 0\)$|\/ 0\)$/.test(color);
 
 const hasOwnText = ({ childNodes }: Element): boolean =>
   [...childNodes].some((node) => node instanceof Text && node.data.trim() !== "");
@@ -25,7 +26,7 @@ export function showsNothing(element: Element): boolean {
   const { opacity, backgroundColor, backgroundImage, backdropFilter } = getComputedStyle(element);
   return (
     opacity === "0" ||
-    (clear.test(backgroundColor) && backgroundImage === "none" && backdropFilter === "none")
+    (isClear(backgroundColor) && backgroundImage === "none" && backdropFilter === "none")
   );
 }
 
@@ -86,9 +87,9 @@ const boxesOf = (element: Element): DOMRect[] =>
 function hasOwnLook(element: Element): boolean {
   const { backgroundColor, backgroundImage, boxShadow, borderWidth, borderColor } =
     getComputedStyle(element);
-  const hasBorder = !(/^0px( 0px)*$/.test(borderWidth) || clear.test(borderColor));
+  const hasBorder = !(/^0px( 0px)*$/.test(borderWidth) || isClear(borderColor));
   return (
-    hasBorder || !clear.test(backgroundColor) || backgroundImage !== "none" || boxShadow !== "none"
+    hasBorder || !isClear(backgroundColor) || backgroundImage !== "none" || boxShadow !== "none"
   );
 }
 export const seenBoxOf = (element: Element): DOMRect =>

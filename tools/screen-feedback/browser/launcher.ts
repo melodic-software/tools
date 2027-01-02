@@ -8,6 +8,7 @@ import { handedOver } from "./adapters/handed-over.ts";
 import { openHost } from "./desk/host.ts";
 import { buildWall, isStanding, openDoor } from "./desk/wall.ts";
 import type { openHosted } from "./hosted.ts";
+import { ownScript } from "./own-script.ts";
 import type { Opening } from "./second-tap.ts";
 import { isShortcut } from "./shortcut.ts";
 import { localSettings } from "./storage/local-settings.ts";
@@ -159,12 +160,11 @@ function launch(tag: Tag, url: string, wasPassword: WasPassword): void {
   }
 }
 
-const { currentScript: script, baseURI } = document;
+const script = ownScript();
 if (script && window === top) {
-  const here = new URL(script.getAttribute("src") ?? "", baseURI);
   launch(
-    readTag({ ...script.dataset }),
-    new URL(TOOL, here).href,
+    readTag({ ...script.tag }),
+    new URL(TOOL, script.src).href,
     watchPasswords(new AbortController().signal),
   );
 }

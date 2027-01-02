@@ -12,6 +12,7 @@ interface Given {
   readonly isAutomatic: () => boolean;
   readonly takesOnePicture?: boolean;
   readonly version?: string;
+  readonly titleOfPage: () => string | undefined;
   readonly host: HTMLElement;
   readonly details: (joined: Comment | undefined) => Details;
   readonly signal: AbortSignal;
@@ -39,6 +40,7 @@ export function openPictures({
   isAutomatic,
   takesOnePicture = false,
   version,
+  titleOfPage,
   host,
   details,
   signal,
@@ -117,6 +119,7 @@ export function openPictures({
 
   return {
     begin(joined, mark) {
+      const title = titleOfPage();
       const isToTake = isAutomatic() && !(takesOnePicture && isAnotherShown(joined, mark));
       const { ids, files } = isToTake ? takePages(mark) : { ids: {}, files: new Map() };
       const snapshot: Snapshot = {
@@ -128,7 +131,7 @@ export function openPictures({
           ...(version !== undefined && { version }),
           url: urlHere(),
           viewport: { width: innerWidth, height: innerHeight, pixelRatio: devicePixelRatio },
-          title: document.title,
+          ...(title !== undefined && { title }),
           scroll: { x: Math.round(scrollX), y: Math.round(scrollY) },
           ...(mark?.frame && { frame: { url: mark.mark.target.source, ...mark.frame } }),
           ...details(joined),

@@ -3,12 +3,23 @@ import { test } from "node:test";
 
 import {
   hasHiddenParts,
+  haveSameOrigin,
   pageAt,
   withoutQuery,
   withoutSecrets,
   withoutSecretsIn,
   withoutValues,
 } from "./url.ts";
+
+test("The state of a page was offered to a page of another origin.", () => {
+  const page = "http://localhost:4000/a";
+  assert.equal(haveSameOrigin(page, "http://localhost:4000/b?c=1"), true);
+  const others = ["https://localhost:4000/a", "http://localhost:4001/a", "http://example.org/", ""];
+  assert.deepEqual(
+    others.filter((one) => haveSameOrigin(page, one)),
+    [],
+  );
+});
 
 test("a URL keeps what names the page, and loses what opens it", () => {
   const cases = {
@@ -33,6 +44,12 @@ test("a URL keeps what names the page, and loses what opens it", () => {
     "http://localhost/app;jsessionid=1A2B3C/list": "http://localhost/app;jsessionid=hidden/list",
     "http://localhost/go/https%3A%2F%2Fanna%3Apw%40h%2Fcb%3Ftoken%3Dabc":
       "http://localhost/go/https:%2F%2Fh%2Fcb%3Ftoken=hidden",
+    "http://localhost/go/https://anna:pw@h/cb": "http://localhost/go/https://h/cb",
+    "http://localhost/#/go/https://anna:pw@h/cb": "http://localhost/#/go/https://h/cb",
+    "http://localhost/go/https%253A%252F%252Fanna%253Apw%2540h%252Fcb%253Ftoken%253Dabc":
+      "http://localhost/go/https:%252F%252Fh%252Fcb%253Ftoken=hidden",
+    "http://localhost/#/go/https%253A%252F%252Fanna%253Apw%2540h%252Fcb%253Ftoken%253Dabc":
+      "http://localhost/#/go/https:%252F%252Fh%252Fcb%253Ftoken=hidden",
     "http://localhost/a?passphrase=x&compass=y&passcode=1&pass=z":
       "http://localhost/a?passphrase=hidden&compass=y&passcode=hidden&pass=hidden",
     "http://localhost/a?q=%2525252525252561": "http://localhost/a?q=hidden",

@@ -254,6 +254,7 @@ export function openPanel(
   return {
     node,
     home,
+    titleOfPage: tabTitle.ofPage,
     enter(): void {
       root.append(node, dock.signs);
       lists.enter();

@@ -1,3 +1,4 @@
+import { newIdAlsoOnPlainHttp } from "../../core/annotation.ts";
 import { Refused } from "../../core/refused.ts";
 import {
   type DocumentSession,
@@ -8,6 +9,7 @@ import {
 } from "../../core/wire.ts";
 import { fromBase64, toBase64 } from "../base64.ts";
 import type { Around } from "../open-feedback.ts";
+import { urlHere } from "../surface/describe.ts";
 import { hearOtherPage } from "../surface/other-page.ts";
 import { sessionByAsking } from "./by-asking.ts";
 import { openRequests } from "./requests.ts";
@@ -35,7 +37,7 @@ export function sessionOverSocket(
 
   function connect(): void {
     nextTry = undefined;
-    address.searchParams.set("page", location.href);
+    address.searchParams.set("page", urlHere());
     const next = new WebSocket(address);
     socket = next;
     next.onopen = () => {
@@ -109,7 +111,7 @@ export function sessionOverSocket(
       listen(hear, signal);
       connect();
       const tellPage = (): void =>
-        void ask({ type: "page-shown", url: location.href }).catch(() => undefined);
+        void ask({ type: "page-shown", url: urlHere() }).catch(() => undefined);
       hearOtherPage(tellPage, signal);
       for (const [from, sign] of [
         [document, "visibilitychange"],
@@ -130,7 +132,7 @@ function tabNow(): string {
     return known;
   }
   const { sessionStorage: kept } = outermost;
-  const tab = kept.getItem(nameOfTab) ?? crypto.randomUUID();
+  const tab = kept.getItem(nameOfTab) ?? newIdAlsoOnPlainHttp();
   const forget = (): void => kept.removeItem(nameOfTab);
   forget();
   outermost.addEventListener("pageshow", forget);

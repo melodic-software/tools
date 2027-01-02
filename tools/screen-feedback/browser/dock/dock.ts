@@ -23,6 +23,7 @@ import { arrows } from "../keys.ts";
 import { word } from "../strings.ts";
 import { boxOf } from "../surface/box-of.ts";
 import type { Corners } from "./corners.ts";
+import { holdWindow } from "./held-window.ts";
 
 const narrow = "(width < 480px)";
 const sheetEdge: Edge = { across: 0, down: -1 };
@@ -297,7 +298,7 @@ export function openDock({
           hasBegun: false,
           isGivenUp: false,
         };
-        addEventListener("keydown", giveUpByKey, { capture: true });
+        holdWindow(giveUp);
       },
       move(_, event) {
         last = pointOf(event);
@@ -306,7 +307,7 @@ export function openDock({
         }
       },
       release() {
-        removeEventListener("keydown", giveUpByKey, { capture: true });
+        holdWindow(undefined);
         const held = hold;
         hold = undefined;
         hint();
@@ -322,13 +323,6 @@ export function openDock({
       passing = {};
       hint();
       dress();
-    }
-  }
-  function giveUpByKey(event: KeyboardEvent): void {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      giveUp();
     }
   }
 
