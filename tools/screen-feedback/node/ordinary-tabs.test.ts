@@ -130,3 +130,25 @@ test(
     assert.equal(kept.has("3"), false);
   },
 );
+
+test("Words that a page sent in a broken message landed in the notes of the session.", async (t) => {
+  await using cleanUp = new AsyncDisposableStack();
+  const noted = Promise.withResolvers<string>();
+  t.mock.method(process.stderr, "write", (note: string) => {
+    noted.resolve(note);
+    return true;
+  });
+  const person: Partial<PersonSession> = { open: () => undefined };
+  const tabs = ordinaryTabs({ openTab: () => person as PersonSession, changed: () => undefined });
+  const server = createServer().on("upgrade", tabs.join);
+  await new Promise<void>((resolve) => void server.listen(0, "127.0.0.1", resolve));
+  cleanUp.defer(() => void server.close());
+  cleanUp.defer(() => tabs.close());
+  const { port } = server.address() as AddressInfo;
+  const page = new WebSocket(`ws://127.0.0.1:${port}/?tab=one`);
+  await new Promise((resolve) => void page.once("open", resolve));
+  page.send("my private words");
+  const note = await noted.promise;
+  assert.match(note, /no JSON/);
+  assert.doesNotMatch(note, /private/);
+});

@@ -77,7 +77,7 @@ export function ordinaryTabs({ openTab, changed }: Given) {
     text: string,
     say: (told: ToDocument) => void,
   ): Promise<void> {
-    const { request, ...asked } = JSON.parse(text) as AskedOverSocket & { request: string };
+    const { request, ...asked } = readAsked(text);
     if (asked.type === "page-shown") {
       show(asked.url);
     }
@@ -148,6 +148,13 @@ export function ordinaryTabs({ openTab, changed }: Given) {
   };
 }
 
+function readAsked(text: string): AskedOverSocket & { request: string } {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error("A page sent something that is no JSON.");
+  }
+}
 const written = (content: PassThrough, piece: Buffer): Promise<void> =>
   new Promise((resolve) => void content.write(piece, () => resolve()));
 const tellProblem = (error: unknown): void => void process.stderr.write(`${String(error)}\n`);
