@@ -16,6 +16,14 @@ export const isRecord = (found: unknown): found is Given =>
   typeof found === "object" && found !== null && !Array.isArray(found);
 export const windowIn = (name: string): string | undefined =>
   /^windows\.([a-z][a-z-]*)$/.exec(name)?.[1];
+interface PartOfWindow {
+  readonly window: string;
+  readonly field: string;
+}
+export function partIn(name: string): PartOfWindow | undefined {
+  const [, window, field] = /^windows\.([^.]+)\.([^.]+)$/.exec(name) ?? [];
+  return window && field ? { window, field } : undefined;
+}
 const windowsOf = (given: Given | undefined): Given =>
   isRecord(given?.windows) ? given.windows : {};
 
@@ -51,6 +59,16 @@ export function withPlacement(given: Given, window: string, value: unknown): Giv
   return { ...given, windows: value === undefined ? others : { ...others, [window]: next } };
 }
 
+export function withoutPart(given: Given, { window, field }: PartOfWindow): Given {
+  const { [window]: before, ...others } = windowsOf(given);
+  if (!isRecord(before)) {
+    return given;
+  }
+  const { [field]: _reset, ...left } = before;
+  const isLeft = Object.keys(left).length > 0;
+  return { ...given, windows: { ...others, ...(isLeft && { [window]: left }) } };
+}
+
 export function placementsIn(ofLayers: readonly (Given | undefined)[]): Placements {
   const all = ofLayers.flatMap((given) => Object.entries(windowsOf(given)));
   const placements = new Map<string, WindowPlacement>();
@@ -67,8 +85,8 @@ export function readPlacement(
   name: string,
   text: string,
 ): { name: string; value: Given } | undefined {
-  const [, window, field] = /^(windows\.[^.]+)\.([^.]+)$/.exec(name) ?? [];
+  const { window, field } = partIn(name) ?? {};
   return window && field
-    ? { name: window, value: { [field]: readAs(rules[field], text) } }
+    ? { name: `windows.${window}`, value: { [field]: readAs(rules[field], text) } }
     : undefined;
 }

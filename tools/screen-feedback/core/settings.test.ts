@@ -150,6 +150,16 @@ test("setting a part of a window keeps the rest of it, and all other windows", (
   });
 });
 
+test("a part of a window is reset alone, and a window without any part is gone", () => {
+  const given = { windows: { panel: { position: "left", isCollapsed: true } } };
+  const withoutPosition = withChanges(given, { "windows.panel.position": undefined });
+  assert.deepEqual(withoutPosition, { windows: { panel: { isCollapsed: true } } });
+  assert.deepEqual(withChanges(withoutPosition, { "windows.panel.isCollapsed": undefined }), {
+    windows: {},
+  });
+  assert.deepEqual(withChanges(given, { "windows.files.position": undefined }), given);
+});
+
 test("a control is shown until the repository or the person says otherwise, and the person wins", () => {
   const repository = { controls: { point: "hidden", pen: "off", search: "off", ruler: "off" } };
   const user = withChanges({ font: "page" }, { "controls.point": "shown" });

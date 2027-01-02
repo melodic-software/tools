@@ -28,10 +28,12 @@ import {
   namedPlacements,
   nameOfWindows,
   type Placements,
+  partIn,
   placementsIn,
   readPlacement,
   windowIn,
   windowsNamedIn,
+  withoutPart,
   withPlacement,
 } from "./window-placements.ts";
 
@@ -93,8 +95,11 @@ export function withChanges(given: Given, changes: Given): Given {
   let next = given;
   for (const [name, value] of Object.entries(changes)) {
     const [window, control] = [windowIn(name), controlIn(name)];
+    const part = value === undefined ? partIn(name) : undefined;
     if (window !== undefined) {
       next = withPlacement(next, window, value);
+    } else if (part !== undefined) {
+      next = withoutPart(next, part);
     } else if (control === undefined) {
       next = { ...next, [name]: value };
     } else {
