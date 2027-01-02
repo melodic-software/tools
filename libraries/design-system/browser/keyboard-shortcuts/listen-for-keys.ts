@@ -112,6 +112,9 @@ function stopInTurn(root: ShadowRoot, signal: AbortSignal): void {
   addEventListener("keydown", hearLast, { capture: true, signal });
 }
 
+/** What has the focus in this root. The page can change what tellFocus says of it, but not this. */
+export const focusIn = (root: ShadowRoot): Holder => holderOf(root.activeElement);
+
 /**
  * For a part with a closed shadow root. A screen of the page cannot see what has the focus in there, so
  * it would leave every key to the part. With this, it takes those that the part does not need.

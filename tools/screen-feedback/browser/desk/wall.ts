@@ -1,3 +1,5 @@
+import { focusIn } from "@melodic-software/design-system";
+
 import { passiveEvents } from "../passive-events.ts";
 import { longestDoubleTapMilliseconds } from "../second-tap.ts";
 
@@ -346,7 +348,7 @@ export function buildWall({
   }
   function takeIn(event: Event, isInside: boolean): void {
     const isShared =
-      sharesKeyboard && isInside && event.type === "keydown" && host.dataset["focus"] !== "writing";
+      sharesKeyboard && isInside && event.type === "keydown" && focusIn(root) !== "writing";
     if (!isShared) {
       event.stopImmediatePropagation();
     }
