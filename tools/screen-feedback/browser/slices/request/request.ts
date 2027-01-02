@@ -323,12 +323,13 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
       const answers = asked.kept.now();
       const isGoingOut = ({ id }: View["drafts"][number]): boolean =>
         isFinished || commentsIn(answers).includes(id);
-      await drafts.sendAll(() => [
+      const ready = (): readonly string[] => [
         response,
         ...sendable()
           .filter(isGoingOut)
           .map(({ id }) => id),
-      ]);
+      ];
+      await drafts.sendAll(ready, isFinished ? undefined : "stay");
       return true;
     } catch (error) {
       acts.tell(explain(error));
