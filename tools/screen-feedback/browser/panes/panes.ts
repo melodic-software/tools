@@ -83,6 +83,8 @@ function openPane(
     keep,
     setSize,
     size: (): number => size,
+    isShown: (way: Way | undefined): boolean =>
+      !(node.hidden || isAway(node) || (content === undefined && way === "across")),
     isOpen: (): boolean => content !== undefined && !(node.hidden || isAway(node) || isCollapsed),
     count: (count: number): void => say(heading, word("panes.count", { title, count })),
     setCollapsed,
@@ -219,7 +221,7 @@ export function openPanes(offers: readonly PaneOffer[], { keepPlacement, keepOrd
     ),
   );
   const shownBefore = (pane: Pane): Pane | undefined =>
-    panes.slice(0, panes.indexOf(pane)).findLast((one) => !one.node.hidden);
+    panes.slice(0, panes.indexOf(pane)).findLast((one) => one.isShown(way));
   function draw(): void {
     for (const edge of edges) {
       edge.draw();
