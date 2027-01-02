@@ -15,6 +15,7 @@ const framesPerSecond = 60;
 const bitsPerSecondAt1080p = 12_000_000;
 const dotsOf1080p = 1920 * 1080;
 const chunkMilliseconds = 1000;
+const fullPictureLimitMilliseconds = 10_000;
 
 interface Recording {
   stop(): Promise<void>;
@@ -94,7 +95,13 @@ export async function recordTab(page: Page, file: string, milliseconds: number):
     height,
     frameRate: framesPerSecond,
   });
-  await page.evaluate(waitForFullPicture, { stream, width, height });
+  const { isFull, sizes } = await page.evaluate(waitForFullPicture, {
+    ...{ stream, width, height, limitMilliseconds: fullPictureLimitMilliseconds },
+  });
+  if (!isFull) {
+    const seen = sizes.join(", ") || "no picture";
+    throw new Error(`The browser does not show the tab at ${width}x${height}, but ${seen}.`);
+  }
   const recording = await page.evaluateHandle(startRecorder, {
     stream,
     videoBitsPerSecond: Math.round((bitsPerSecondAt1080p * width * height) / dotsOf1080p),
