@@ -8,6 +8,7 @@ import { id } from "#core/fixtures/conversation.ts";
 import type { Response } from "#core/generated/feedback-log.ts";
 import { Refused } from "#core/refused.ts";
 
+import { unstoredResponses } from "../../desk/unstored-responses.ts";
 import { keepAnswers } from "./kept-answers.ts";
 
 test("A window ignored an answer that another window had changed back.", async () => {
@@ -117,4 +118,26 @@ test("Answers that were taken back were lost when a later one could not be taken
   assert.deepEqual(answersIn(stored), [{ question: "layout", answer: "cards" }]);
   assert.equal(kept.now().length, 2);
   kept.stop();
+});
+
+test("An answer that another window had changed was gone after the tool had started again.", async () => {
+  const edit = { item: newResponse(id(1), { isFinished: false, answers: [] }) };
+  const item = {
+    ...edit.item,
+    "sf:response": { isFinished: false, answers: [{ question: "layout", answer: "table" }] },
+  } as Response;
+  for (const { reason, isHeld } of [
+    { reason: "changed-elsewhere", isHeld: true },
+    { reason: "request-withdrawn", isHeld: false },
+  ] as const) {
+    const refuse = (): Promise<never> => Promise.reject(new Refused(reason, item.id));
+    const responses = unstoredResponses({
+      session: { keep: refuse, drop: refuse },
+      left: [{ item }],
+      changed: () => undefined,
+    });
+    responses.storeAll();
+    await setImmediate();
+    assert.equal(responses.areAny(), isHeld, reason);
+  }
 });

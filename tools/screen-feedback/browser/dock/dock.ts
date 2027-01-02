@@ -26,6 +26,10 @@ import type { Corners } from "./corners.ts";
 import { holdWindow } from "./held-window.ts";
 
 const narrow = "(width < 480px)";
+const fields = ":is(input, select, textarea)";
+const controls = `:is(a[href], button, summary, ${fields})`;
+const isIn = ({ target }: Event, kind: string): boolean =>
+  target instanceof Element && target.closest(kind) !== null;
 const sheetEdge: Edge = { across: 0, down: -1 };
 const edges: readonly Edge[] = ([-1, 0, 1] as const).flatMap((across) =>
   ([-1, 0, 1] as const).flatMap((down) => (across === 0 && down === 0 ? [] : [{ across, down }])),
@@ -286,7 +290,11 @@ export function openDock({
     end: (held: Hold, hand: Point) => void,
   ): void {
     let last: Point = { x: 0, y: 0 };
-    grip.addEventListener("mousedown", (event) => event.preventDefault());
+    grip.addEventListener("mousedown", (event) => {
+      if (!isIn(event, fields)) {
+        event.preventDefault();
+      }
+    });
     grip.addEventListener("pointercancel", giveUp);
     followDrag(grip, {
       take(event) {
@@ -363,9 +371,8 @@ export function openDock({
     );
     node.append(grip);
   }
-  handle.addEventListener("dblclick", ({ target }) => {
-    const isOnKey = target instanceof Element && target.closest("button") !== null;
-    if (!isOnKey && !narrowWindow.matches) {
+  handle.addEventListener("dblclick", (event) => {
+    if (!isIn(event, controls) && !narrowWindow.matches) {
       const { lastDockPosition = start } = now();
       goTo(positionNow() === "floating" ? place.free(lastDockPosition) : "floating");
     }

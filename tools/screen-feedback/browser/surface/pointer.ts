@@ -263,7 +263,7 @@ export function openPointer({
 
   return {
     nodes: [aim.node, drawing.node, cross],
-    show({ tool: active }: Pick<View, "tool">): void {
+    show({ tool: active }: Pick<View, "tool">, isTakenUp = false): void {
       const next = tools.find(({ name }) => name === active);
       if (next === tool) {
         return;
@@ -273,7 +273,9 @@ export function openPointer({
       document.adoptedStyleSheets = tool ? [...others, sheet] : others;
       endStroke();
       rest();
-      pass(tool?.begin?.(), false);
+      if (isTakenUp) {
+        pass(tool?.begin?.(), false);
+      }
     },
     takes: (event: Event): boolean =>
       tool !== undefined &&

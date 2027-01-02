@@ -95,6 +95,32 @@ test("A comment went without the picture that was still being read.", async () =
   }
 });
 
+test("A comment that was deleted while its picture was being read came back.", async () => {
+  for (const areIn of [true, false]) {
+    const kept = new Map<string, Comment | Reply>();
+    const drafts = draftsOver(
+      {
+        keep: async ({ item }) => void kept.set(item.id, item),
+        drop: async ({ item }) => void kept.delete(item.id),
+        keepFile: async () => undefined,
+        send: async () => undefined,
+      },
+      (one) => kept.get(one),
+    );
+    drafts.begin({ item: comment(1, "") });
+    drafts.write("One");
+    await settled();
+    const reading = Promise.withResolvers<boolean>();
+    drafts.awaitPictures(reading.promise);
+    drafts.deleteDraft();
+    assert.equal(drafts.now(), undefined);
+    drafts.attach(id(2), aFile);
+    reading.resolve(areIn);
+    await settled();
+    assert.deepEqual([drafts.now(), [...kept.keys()]], [undefined, []]);
+  }
+});
+
 test("A comment that another window had changed kept a different one from being sent.", async () => {
   const sent: string[] = [];
   const answer = Promise.withResolvers<void>();
