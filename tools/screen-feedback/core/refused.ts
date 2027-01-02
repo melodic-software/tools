@@ -8,6 +8,7 @@ export type Reason =
   | "comment-withdrawn"
   | "request-withdrawn"
   | "batch-unknown"
+  | "batch-of-another-agent"
   | "batch-not-acknowledged"
   | "has-draft"
   | "changed-elsewhere"

@@ -5,10 +5,13 @@ import { type Box, boxAround, cornersOf, type Point, type Shape } from "../../co
 import type { DrawnThing } from "../adapters/check-handed-over.ts";
 import type { ObjectsHere } from "../adapters/hear-adapter.ts";
 import { elementAt } from "./describe.ts";
+import { isMarkedPrivate } from "./private.ts";
 import { seenBoxOf } from "./things.ts";
 
+const showsThings = (element: Element): boolean =>
+  element.matches("canvas") && !isMarkedPrivate(element);
 export const thingDrawnAt = (things: ObjectsHere, element: Element, point: Point) =>
-  element.matches("canvas") ? things.hitTest(point) : undefined;
+  showsThings(element) ? things.hitTest(point) : undefined;
 
 const withThing = (mark: Mark, { name, anchor }: DrawnThing): Mark => ({
   ...mark,
@@ -40,7 +43,7 @@ function onThings<Place extends Pick<Target, "selector" | "sf:covers">>(
 ): Place {
   const { path, shape } = readSelectors(place.selector);
   const element = path === undefined ? null : elementAt(path);
-  if (!shape || !element?.matches("canvas") || !isInside(shape)) {
+  if (!shape || !element || !showsThings(element) || !isInside(shape)) {
     return place;
   }
   const { x: left, y: top } = seenBoxOf(element);

@@ -102,6 +102,31 @@ suite("what a page hands over", () => {
     },
   );
 
+  test("A thing on a canvas that is private gave away its name.", inBrowser, async () => {
+    await using cleanUp = new AsyncDisposableStack();
+    const { open, ask } = await openLoop(cleanUp);
+    const page = await open("/game");
+    await handOverBall(page);
+    await page.locator("#game").evaluate((game) => game.setAttribute("data-private", ""));
+    const person = await personAt(page);
+    for (const tool of ["Point", "Rectangle"]) {
+      await person.press(tool);
+      await page.mouse.move(400, 300);
+      await person.mayMark();
+      await page.mouse.down();
+      const drawn = tool === "Rectangle" ? 30 : 0;
+      await page.mouse.move(400 + drawn, 300 + drawn);
+      await page.mouse.up();
+      await person.sees("Add");
+      await person.write("Faster");
+      await page.keyboard.press("Control+Enter");
+      await person.seesAllSent();
+    }
+    const { comments } = await ask({ word: "comments" });
+    assert.equal(comments.length, 2);
+    assert.doesNotMatch(JSON.stringify(comments), /Ball/);
+  });
+
   test(
     "a page whose things are faulty is marked as before, and hears it once",
     inBrowser,

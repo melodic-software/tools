@@ -384,6 +384,10 @@ export async function openSession(
       waiting: () => waitingFor(name),
       acknowledge: (batch) =>
         inOrder(async () => {
+          const waiting = waitingBatches(state).find(({ id }) => id === batch);
+          if (waiting && !isFor(waiting.agents, name)) {
+            throw new Refused("batch-of-another-agent", batch);
+          }
           const by = name !== undefined && { agent: name };
           await record({ type: "acknowledged", batch, at: timeAfter(state.latest), ...by });
           wasHere();

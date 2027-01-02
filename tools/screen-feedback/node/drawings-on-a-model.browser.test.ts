@@ -51,17 +51,17 @@ interface Drawing {
 }
 const rectangle: Drawing = {
   tool: "Rectangle",
-  about: "a rectangle in #view on Left door",
+  about: 'a rectangle in #view on "Left door"',
   pointsOf: corners,
   shown: same,
 };
 const drawings: readonly Drawing[] = [
   rectangle,
-  { ...rectangle, tool: "Ellipse", about: "an ellipse in #view on Left door", shown: boxOf },
-  { tool: "Pen", about: "a drawing in #view on Left door", pointsOf: same, shown: same },
+  { ...rectangle, tool: "Ellipse", about: 'an ellipse in #view on "Left door"', shown: boxOf },
+  { tool: "Pen", about: 'a drawing in #view on "Left door"', pointsOf: same, shown: same },
   {
     tool: "Arrow",
-    about: "an arrow from #view on Left door to #view on Left door",
+    about: 'an arrow from #view on "Left door" to #view on "Left door"',
     pointsOf: ends,
     shown: same,
   },

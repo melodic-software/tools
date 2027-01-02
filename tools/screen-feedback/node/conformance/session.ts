@@ -591,6 +591,8 @@ export const sessionSuite = (place: string, newStorage: () => Promise<Storage>):
       for (const { id: batch } of heard[0] ?? []) {
         await planner.acknowledge(batch);
       }
+      const [ofPainter = assert.fail("The painter heard nothing")] = heard[1] ?? [];
+      await assert.rejects(planner.acknowledge(ofPainter.id), { reason: "batch-of-another-agent" });
       assert.deepEqual(planner.waiting(), []);
       assert.deepEqual(session.agent.waiting(), [], "who acknowledges a comment first has it");
       assert.deepEqual(
