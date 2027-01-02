@@ -10,7 +10,7 @@ export interface Seen {
   readonly look: Look;
 }
 interface Given {
-  readonly read: () => { readonly description: string; readonly now: Seen };
+  readonly read: () => { readonly description: string; readonly data: Seen };
   readonly restore: (seen: Seen) => Promise<void>;
 }
 
