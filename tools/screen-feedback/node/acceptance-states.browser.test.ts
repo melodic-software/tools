@@ -81,10 +81,13 @@ async function enter(
   }
   await page.waitForTimeout(260);
 }
+const letGoOfWords = (page: Driven["page"]): Promise<void> =>
+  page.evaluate(() => getSelection()?.removeAllRanges());
 async function leave(state: State, { page }: Driven): Promise<void> {
   if (state === "pressed") {
     await page.mouse.move(away.x, away.y);
     await page.mouse.up();
+    await letGoOfWords(page);
     await page.waitForTimeout(120);
   }
 }
