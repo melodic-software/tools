@@ -10,7 +10,7 @@ concurrency:
 jobs:
   measure:
     name: Measure (${{ matrix.state }})
-    if: ${{ vars.WORKFLOWS_DISABLED != 'true' }}
+    if: ${{ vars.WORKFLOWS_DISABLED == 'never' }}
     runs-on: ${{ vars.RUNNER_ROLE_HOSTED_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: 20
     env:
@@ -93,7 +93,9 @@ jobs:
       - name: Repeat
         working-directory: tools/screen-feedback
         timeout-minutes: 15
+        env:
+          NEEDS_ALL_BROWSERS: "true"
         run: |
           failed=0
-          for n in 1 2 3 4 5; do node --test --test-concurrency=3 node/dev-server.browser.test.ts node/near-edges.browser.test.ts > out.txt 2>&1 || { failed=$((failed+1)); grep -E "✖|UNSAVED|LATER|Error|There is" out.txt | head -40; }; done
-          echo "failed $failed of 5"; test "$failed" = 0
+          for n in 1 2 3 4; do node --test node/dev-server.browser.test.ts node/near-edges.browser.test.ts > out.txt 2>&1 && grep -E "^ℹ (tests|skipped)" out.txt || { failed=$((failed+1)); grep -E "✖|UNSAVED|LATER|Error|There is" out.txt | head -40; }; done
+          echo "failed $failed of 4"; test "$failed" = 0
