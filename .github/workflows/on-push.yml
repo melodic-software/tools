@@ -26,6 +26,9 @@ jobs:
           - choices
           - journeys
           - themes
+          - details
+          - pages
+          - phone
           - list-answers
           - open-points
           - windows
