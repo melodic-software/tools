@@ -1,6 +1,7 @@
 import {
   assertPositiveInt,
   buildGitHubResourceUrl,
+  createDiskEtagCache,
   DiagnosticError,
   formatDiagnosticError,
   nodeExecPort,
@@ -103,6 +104,7 @@ export function createCloudAgentService(
       exec: options.exec,
       ghCommand: config.ghCommand,
       defaultTimeoutMs: config.defaultTimeoutMs,
+      etagCache: createDiskEtagCache(),
     });
   const usesConsole =
     (config.consoleWriteRouting ?? DEFAULT_CONSOLE_WRITE_ROUTING) ===
@@ -219,7 +221,9 @@ export function createCloudAgentService(
       const context = planContextDispatch({
         targetRepository: repository,
         contextRepos: input.contextRepos,
-        baseInputs: sanitizeInputs(buildTaskInputs(input.task, branch, closesIssue)),
+        baseInputs: sanitizeInputs(
+          buildTaskInputs({ title: input.title, task: input.task, branch, closesIssue }),
+        ),
       });
       for (const contextRepository of context.contextRepositories) {
         assertRepositoryAllowed(config, contextRepository);

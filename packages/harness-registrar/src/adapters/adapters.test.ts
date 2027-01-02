@@ -492,6 +492,26 @@ describe("antigravity adapter", () => {
     const removedAgain = await registrar.remove("antigravity", "miro", { mode: "plugin" });
     assert.equal(removedAgain.applied, false);
   });
+
+  it("defaults to plugin mode when mode is omitted", async () => {
+    const memFs = createMemoryFs();
+    const registrar = createRegistrar({ fs: memFs.port, env: fakeEnv });
+    const descriptor = createHttpDescriptor({
+      name: "miro",
+      url: "https://mcp.example.com/mcp",
+      capabilities: readOnlyCapabilities,
+    });
+
+    const applied = await registrar.apply("antigravity", descriptor);
+    assert.equal(applied.applied, true);
+    assert.deepEqual(applied.plan.warnings, []);
+    assert.equal(memFs.files.has("/virtual/user/.gemini/config/plugins/miro/plugin.json"), true);
+    assert.equal(memFs.files.has("/virtual/user/.gemini/config/mcp_config.json"), false);
+
+    const removed = await registrar.remove("antigravity", "miro");
+    assert.equal(removed.applied, true);
+    assert.deepEqual(memFs.removed, ["/virtual/user/.gemini/config/plugins/miro"]);
+  });
 });
 
 describe("generic-json adapter", () => {

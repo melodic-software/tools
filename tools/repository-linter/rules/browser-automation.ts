@@ -2,7 +2,14 @@ import { dirname } from "node:path/posix";
 
 import { hostBrowserProfilePattern } from "../browser-isolation.ts";
 import type { Report } from "../report.ts";
-import { isText, matches, type Repository, readText } from "../repository.ts";
+import {
+  isText,
+  matches,
+  parseJson,
+  type Repository,
+  readText,
+  selectedFiles,
+} from "../repository.ts";
 
 const scriptFile = /\.(?:[cm]?[tj]sx?|sh|bash|zsh|ps1|py)$/i;
 const hashCommentScript = /\.(?:sh|bash|zsh|ps1|py)$/i;
@@ -38,12 +45,25 @@ interface BrowserScript {
   readonly pkgGuard: PackageGuardState | undefined;
 }
 
-/** Automated browser scripts must run headless, isolated from host profiles, with pointer lock stubbed. */
+interface ToolCard {
+  readonly input?: { readonly properties?: OpeningOption };
+  readonly settings?: OpeningOption;
+}
+
+interface OpeningOption {
+  readonly openBrowser?: { readonly default?: unknown };
+}
+
+/**
+ * Automated browser scripts must run headless, isolated from host profiles, with pointer lock stubbed.
+ * A command opens a page for a person only when it is asked to.
+ */
 export function checkBrowserAutomation(repository: Repository, report: Report): void {
   const packageRoots = collectPackageRoots(repository.files);
-  const codeByPath = readScriptCodes(repository);
+  const codeByPath = readScriptCodes(repository, packageRoots);
   const guardByPackage = indexPackageGuards(codeByPath, packageRoots);
 
+  checkOpening(repository, report);
   for (const [path, code] of codeByPath) {
     checkVisibility(path, code, report);
     const usesDriver = driverLaunchPattern.test(code);
@@ -56,6 +76,23 @@ export function checkBrowserAutomation(repository: Repository, report: Report): 
     checkHeadless(script, report);
     checkProfileIsolation(script, report);
     checkPointerLockGuard(script, report);
+  }
+}
+
+function checkOpening(repository: Repository, report: Report): void {
+  for (const path of selectedFiles(repository).filter((file) => file.endsWith(".tool.json"))) {
+    const source = readText(repository.root, path);
+    const { input, settings }: ToolCard = parseJson(path, source);
+    for (const options of [input?.properties, settings]) {
+      const option = options?.openBrowser;
+      if (option && option.default !== false) {
+        report.refuse(
+          path,
+          `may open a page unasked: the default of openBrowser is ${JSON.stringify(option.default)}`,
+          'Write "default": false, and print the link',
+        );
+      }
+    }
   }
 }
 
@@ -74,15 +111,20 @@ function findPackageRoot(path: string, packageRoots: ReadonlySet<string>): strin
   return dirname(path);
 }
 
-function readScriptCodes(repository: Repository): Map<string, string> {
-  const codes = new Map<string, string>();
-  for (const path of repository.files) {
-    if (!scriptFile.test(path) || matches(path, skippedFiles) || !isText(repository.root, path)) {
-      continue;
-    }
-    codes.set(path, stripComments(path, readText(repository.root, path)));
-  }
-  return codes;
+function readScriptCodes(
+  { files, root, selection }: Repository,
+  packageRoots: ReadonlySet<string>,
+): Map<string, string> {
+  const rootOf = (path: string): string => findPackageRoot(path, packageRoots);
+  const mayMoveRoots = selection.includesSome((path) => path.endsWith("/package.json"));
+  const isSelected = (packageRoot: string): boolean =>
+    mayMoveRoots || selection.includesSome((path) => rootOf(path) === packageRoot);
+  const scripts = files.filter((path) => scriptFile.test(path) && !matches(path, skippedFiles));
+  const selected = [...Map.groupBy(scripts, rootOf)]
+    .filter(([packageRoot]) => isSelected(packageRoot))
+    .flatMap(([, paths]) => paths)
+    .filter((path) => isText(root, path));
+  return new Map(selected.map((path) => [path, stripComments(path, readText(root, path))]));
 }
 
 const guardIn = (code: string): PackageGuardState => ({

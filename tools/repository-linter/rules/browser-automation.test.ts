@@ -6,6 +6,7 @@ import test from "node:test";
 import { hostBrowserProfilePattern } from "../browser-isolation.ts";
 import { Report } from "../report.ts";
 import { house, type Repository } from "../repository.ts";
+import { Selection } from "../selection.ts";
 import { put } from "../try-rules.ts";
 import { checkBrowserAutomation } from "./browser-automation.ts";
 
@@ -50,7 +51,8 @@ function checkScripts(files: Readonly<Record<string, string>>): string {
       put(root, relativePath, content);
     }
     const report = new Report();
-    checkBrowserAutomation({ root, files: Object.keys(files) } as Repository, report);
+    const selection = Selection.everything;
+    checkBrowserAutomation({ root, files: Object.keys(files), selection } as Repository, report);
     return report.problems.map(({ where, what, fix }) => `${where} ${what}. ${fix}`).join("\n");
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -247,4 +249,23 @@ test("checkBrowserAutomation understands split capture packages while still refu
     }),
     /unguarded\.ts automates a browser without guarding Element\.prototype\.requestPointerLock/,
   );
+});
+
+const card = "tools/kites/commands/judge-kites.tool.json";
+const unasked = /judge-kites\.tool\.json may open a page unasked: the default of openBrowser is /;
+
+test("checkBrowserAutomation refuses a command that may open a page unasked", () => {
+  for (const value of [true, "true", null, undefined]) {
+    const openBrowser = { type: "boolean", default: value };
+    assert.match(checkScripts({ [card]: JSON.stringify({ settings: { openBrowser } }) }), unasked);
+    const input = { properties: { openBrowser } };
+    assert.match(checkScripts({ [card]: JSON.stringify({ input }) }), unasked);
+  }
+});
+
+test("checkBrowserAutomation accepts a command that opens a page only when it is asked to", () => {
+  const openBrowser = { type: "boolean", default: false };
+  for (const content of [{ settings: { openBrowser } }, { input: { properties: {} } }]) {
+    assert.equal(checkScripts({ [card]: JSON.stringify(content) }), "");
+  }
 });

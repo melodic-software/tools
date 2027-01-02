@@ -6,13 +6,21 @@ import { checkTypes } from "../check-types.ts";
 import { exitCodes, readCommandLine } from "../command-line.ts";
 import { inspect } from "../inspect.ts";
 import { mostWorkers, testTools } from "../open-projects/open-projects.ts";
-import { readPush, whatIsCheckedOut } from "../outgoing-commits.ts";
+import {
+  changedByPush,
+  type Outgoing,
+  onlyTheBranch,
+  readPush,
+  tipsElsewhere,
+  whatIsCheckedOut,
+} from "../outgoing-commits.ts";
 import { hiderFor } from "../private-words.ts";
 import { Report } from "../report.ts";
-import { house } from "../repository.ts";
+import { folderOfTheLinter, house, type Repository, selectedFiles } from "../repository.ts";
 import { checkDeadCode } from "../rules/dead-code.ts";
 import { isHookInstalled, millisecondsPerSecond, runBeside } from "../run.ts";
-import { readSettings, runs, type Settings, WrongSettings } from "../settings.ts";
+import { isInIndex, readStaged, Selection } from "../selection.ts";
+import { readSettings, runs, type Settings, settingsFile, WrongSettings } from "../settings.ts";
 
 const help = `Looks at every file, checks types and runs every test.
 
@@ -28,14 +36,22 @@ const help = `Looks at every file, checks types and runs every test.
                                                    of that folder, so only use it on a folder you trust
   npm run check -- --root <folder> --dead-code     also runs the knip that is installed in that folder,
                                                    so only use it on a folder you trust
-  npm run check -- --files-only --before-commit    for the commit hook
-  npm run check -- --files-only --before-push      for the hook: Git tells it which branches will be pushed
+  npm run check -- --files-only --staged           for the commit hook: looks at what the staged files can
+                                                   affect, and names what it left out
+  npm run check -- --files-only --before-push      for the push hook: Git tells it which branches will be pushed.
+                                                   Looks at what the files that they change can affect, and
+                                                   names what it left out. The changes count from the merge base
+                                                   with the default branch of the remote "origin". Looks at every
+                                                   file if there is no merge base, or if a pushed commit is not
+                                                   checked out
+
+Both hooks look at every file if ${settingsFile} or a rule of this linter changed.
 `;
 const { values } = readCommandLine(
   {
     root: { type: "string", default: house },
     "files-only": { type: "boolean", default: false },
-    "before-commit": { type: "boolean", default: false },
+    staged: { type: "boolean", default: false },
     "before-push": { type: "boolean", default: false },
     "skip-self-tests": { type: "boolean", default: false },
     only: { type: "string", default: "" },
@@ -67,6 +83,8 @@ const toolShard = (() => {
 const root = realpathSync(values.root);
 const hide = hiderFor(root);
 const report = new Report(hide);
+const isStagedOnly = values.staged;
+const isBeforePush = values["before-push"] && !isStagedOnly;
 const started = Date.now();
 
 const say = (news: string): void => {
@@ -112,7 +130,7 @@ function namePlainGaps(): void {
     "Every file",
     "Style, spelling, lint and secrets. Run Checks looks at those on GitHub, and the commit hook looks at the files you commit",
   );
-  if (!process.env["CI"] && !isHookInstalled(root)) {
+  if (!process.env["CI"] && !isStagedOnly && !isHookInstalled(root)) {
     report.cannotCheck(
       "This computer",
       "Whether a commit is looked at before it is made. The hook is missing. Run: npx lefthook install",
@@ -132,11 +150,109 @@ function requireSettings(): Settings {
   }
 }
 
+const howToLookAtAll = (flag: string): string => `Without ${flag}, this command looks at that too`;
+
+function nameSettingsNotStaged(differOnDisk: readonly string[]): void {
+  if (differOnDisk.includes(settingsFile) || !isInIndex(root, settingsFile)) {
+    report.cannotCheck(
+      settingsFile,
+      "The staged settings. The working tree has another version, and it was used. Stage it, or restore the staged version",
+    );
+  }
+}
+
+const changesTheRules = (path: string): boolean =>
+  path === settingsFile || (path.startsWith(`${folderOfTheLinter}/`) && !path.endsWith(".test.ts"));
+
+const selectChanged = (paths: readonly string[]): Selection =>
+  paths.some(changesTheRules) ? Selection.everythingInIndex : new Selection(paths);
+
+function selectStaged(): Selection {
+  const { paths, differOnDisk } = readStaged(root);
+  nameSettingsNotStaged(differOnDisk);
+  const selection = selectChanged(paths);
+  for (const path of differOnDisk.filter((one) => one !== settingsFile)) {
+    report.cannotCheck(
+      path,
+      selection.includes(path)
+        ? "The staged version. The working tree has another one. Stage it, or restore the staged version"
+        : "The version in the index. The file has unstaged changes, and the rules used the working tree",
+    );
+  }
+  return selection;
+}
+
+function selectPushed(pushed: Outgoing): Selection {
+  const { paths, differOnDisk } = readStaged(root);
+  const notCommitted = [...new Set([...paths, ...differOnDisk])];
+  for (const path of notCommitted) {
+    report.cannotCheck(
+      path,
+      "The committed version. The file has uncommitted changes, and the rules used the working tree",
+    );
+  }
+  const elsewhere = tipsElsewhere(root, pushed);
+  for (const commit of elsewhere) {
+    report.cannotCheck(
+      `Commit ${commit}`,
+      "The files of a pushed commit that is not checked out. The rules used the working tree. Check the commit out, and run this command there",
+    );
+  }
+  const changed = changedByPush(root, pushed);
+  if (changed === undefined) {
+    say(
+      "No merge base with the default branch of origin, so every file is looked at. If origin has one, run: git remote set-head origin --auto",
+    );
+  }
+  return changed === undefined || elsewhere.length > 0
+    ? Selection.everythingInIndex
+    : selectChanged([...changed, ...notCommitted]);
+}
+
+function nameUntouched(repository: Repository, { event, flag }: Record<"event" | "flag", string>) {
+  const others = repository.files.length - selectedFiles(repository).length;
+  if (others > 0) {
+    report.cannotCheck(
+      `${others} files`,
+      `What this ${event} does not touch. ${howToLookAtAll(flag)}`,
+    );
+  }
+}
+
+function nameWhatWaits(repository: Repository): void {
+  if (isBeforePush) {
+    nameUntouched(repository, { event: "push", flag: "--before-push" });
+  }
+  if (isStagedOnly) {
+    const flag = "--staged";
+    nameUntouched(repository, { event: "commit", flag });
+    report.cannotCheck(
+      "Every file",
+      `Whether anything is unused, and what earlier commits hold. ${howToLookAtAll(flag)}`,
+    );
+  }
+}
+
+async function readOutgoing(): Promise<Outgoing> {
+  if (isStagedOnly) {
+    return onlyTheBranch(root);
+  }
+  const told = isBeforePush ? await text(process.stdin) : "";
+  return told ? readPush(told) : whatIsCheckedOut(root);
+}
+
+function select(pushed: Outgoing): Selection {
+  if (isStagedOnly) {
+    return selectStaged();
+  }
+  return isBeforePush ? selectPushed(pushed) : Selection.everything;
+}
+
 const settings = requireSettings();
-const told = values["before-push"] ? await text(process.stdin) : "";
-const outgoing = told ? readPush(told) : whatIsCheckedOut(root);
+const outgoing = await readOutgoing();
+const selection = select(outgoing);
 const isKnipTrusted = root === house || values["dead-code"];
-const isDeadCodeWanted = runs(settings, "dead-code");
+const isDeadCodeWanted = runs(settings, "dead-code") && !isStagedOnly;
 if (isDeadCodeWanted && !isKnipTrusted) {
   report.cannotCheck(
     "Every file",
@@ -144,10 +260,11 @@ if (isDeadCodeWanted && !isKnipTrusted) {
   );
 }
 const deadCode = checkDeadCode({ root }, report, { enabled: isDeadCodeWanted && isKnipTrusted });
-const repository = await inspect(root, report, outgoing, settings);
+const repository = await inspect(root, report, { outgoing, selection, settings });
 if (repository) {
   namePlainGaps();
-  say(`${repository.files.length} files looked at`);
+  nameWhatWaits(repository);
+  say(`${selectedFiles(repository).length} of ${repository.files.length} files looked at`);
 } else {
   report.cannotCheck(
     "Everything else",
@@ -177,10 +294,5 @@ if (repository && !values["files-only"]) {
   await Promise.all([testing, serving]);
 }
 report.print();
-const { problems, gaps } = report;
-process.stdout.write(
-  problems.length > 0
-    ? `\nREFUSED: ${problems.length} to correct.\n`
-    : `\nGOOD, apart from ${gaps.size} things that were not checked.\n`,
-);
-process.exitCode = problems.length > 0 ? 1 : 0;
+process.stdout.write(`\n${report.summarize()}\n`);
+process.exitCode = report.problems.length > 0 ? 1 : 0;
