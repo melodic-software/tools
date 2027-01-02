@@ -393,7 +393,7 @@ test(
     await page.evaluate(() => scrollTo(0, 2000));
     await person.press("Take a screenshot");
     await person.press("This mark");
-    await person.sees("The mark is outside of the window.");
+    await person.sees("The mark is not in view.");
     await person.press("Send now");
     await person.sees("Sent");
     const { files } = (await ask({ word: "comments", comment: "c1" })).comment;

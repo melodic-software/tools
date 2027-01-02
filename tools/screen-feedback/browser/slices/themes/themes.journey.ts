@@ -36,7 +36,7 @@ export const themesJourney: Journey = {
       assert.deepEqual(await valueAtLast(async () => filesIn(personFile), wanted), wanted);
     };
     await pressInSettings(person, "Themes");
-    await person.sees("Neutral: built-in · Contrast: AA");
+    await person.sees("Neutral: built-in · Contrast: WCAG AA");
     await person.pressByKeyboard("Use the theme Light");
     await person.sees("Light: built-in");
     await keeps({ "settings.json": { theme: "Light" } });
@@ -86,6 +86,6 @@ export const themesJourney: Journey = {
     await person.sees("Imported: Neon");
     await person.pressByKeyboard("Use the theme Neon");
     await person.sees("Contrast too low");
-    await person.sees("Text on Panel: contrast 1.1, AA asks for 4.5");
+    await person.sees("Text on Panel: contrast 1.1, WCAG AA requires 4.5");
   },
 };
