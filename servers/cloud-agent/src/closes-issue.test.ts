@@ -5,21 +5,22 @@ import { HELP_TEXT, runCli } from "./cli.ts";
 import type { ResolvedCloudAgentConfig } from "./config.ts";
 import { createCloudAgentService } from "./core.ts";
 import {
-  STARTED_DRAFT_PR_RUN,
+  STARTED_RUN,
   TEST_CONFIG,
   TEST_REF,
   TEST_REPOSITORY,
   TEST_WORKFLOW,
 } from "./test-support/config.ts";
-import { createFactsExec } from "./test-support/facts-command.ts";
 import { createFakeGitHub } from "./test-support/github-port.ts";
 import { connectCloudAgent, parseToolJson } from "./test-support/mcp-client.ts";
+import { createPolicyExec } from "./test-support/policy-command.ts";
 
 const CONFIG: ResolvedCloudAgentConfig = {
   ...TEST_CONFIG,
-  factsCommand: ["facts"],
-  readonlyRun: { workflow: TEST_WORKFLOW, maxActivePerRepository: 1 },
-  draftPrRun: { workflow: TEST_WORKFLOW, maxActivePerRepository: 1 },
+  repoPolicyCommand: ["policy"],
+  readonlyRun: { workflow: TEST_WORKFLOW },
+  verifyRun: { workflow: TEST_WORKFLOW },
+  draftPrRun: { workflow: TEST_WORKFLOW },
 };
 const START = { repository: TEST_REPOSITORY, title: "Check the title", task: "Change it" };
 const START_ARGV = ["--repo", START.repository, "--title", "Check the title", "--task", START.task];
@@ -27,10 +28,10 @@ const DISPATCH = `gh.dispatch:${TEST_REPOSITORY}:${TEST_WORKFLOW}@${TEST_REF}:`;
 
 function openOptions() {
   const github = createFakeGitHub();
-  const facts = createFactsExec();
+  const policy = createPolicyExec();
   return {
-    options: { config: CONFIG, github: github.port, exec: facts.exec },
-    readCalls: () => [...github.calls, ...facts.calls],
+    options: { config: CONFIG, github: github.port, exec: policy.exec },
+    readCalls: () => [...github.calls, ...policy.calls],
   };
 }
 
@@ -83,8 +84,8 @@ describe("naming the issue that a draft pull request run completes", () => {
     it(`${name}, over MCP and the CLI`, async () => {
       const overMcp = await callTool("start_draft_pr_cloud_run", { closesIssue });
       const overCli = await callCli("start-draft-pr", ...argv);
-      assert.deepEqual(parseToolJson(overMcp.result), STARTED_DRAFT_PR_RUN);
-      assert.deepEqual(JSON.parse(overCli.stdout), STARTED_DRAFT_PR_RUN);
+      assert.deepEqual(parseToolJson(overMcp.result), STARTED_RUN);
+      assert.deepEqual(JSON.parse(overCli.stdout), STARTED_RUN);
       for (const { calls } of [overMcp, overCli]) {
         assert.ok(calls.includes(`${DISPATCH}${JSON.stringify(inputs)}`), JSON.stringify(calls));
       }
@@ -107,29 +108,29 @@ describe("naming the issue that a draft pull request run completes", () => {
       const { options, readCalls } = openOptions();
       await assert.rejects(
         () =>
-          createCloudAgentService(options).startBoundedRun("draftPrRun", { ...START, closesIssue }),
+          createCloudAgentService(options).startFixedRun("draftPrRun", { ...START, closesIssue }),
         { code: "USAGE" },
       );
       assert.deepEqual(readCalls(), []);
     }
   });
 
-  it("is refused for a read-only run", async () => {
-    const overCli = await callCli("start-readonly", "--closes-issue", "223");
-    assert.equal(overCli.exitCode, 2);
-    assert.match(JSON.parse(overCli.stderr).error, /Unknown flag "--closes-issue"/);
-    assert.deepEqual(overCli.calls, []);
+  it("is refused for read-only and verify runs", async () => {
+    for (const cmd of ["start-readonly", "start-verify"]) {
+      const overCli = await callCli(cmd, "--closes-issue", "223");
+      assert.equal(overCli.exitCode, 2);
+      assert.match(JSON.parse(overCli.stderr).error, /Unknown flag "--closes-issue"/);
+      assert.deepEqual(overCli.calls, []);
+    }
 
-    const { options, readCalls } = openOptions();
-    await assert.rejects(
-      () =>
-        createCloudAgentService(options).startBoundedRun("readonlyRun", {
-          ...START,
-          closesIssue: 223,
-        }),
-      { code: "USAGE", message: /Only a draft pull request run/ },
-    );
-    assert.deepEqual(readCalls(), []);
+    for (const kind of ["readonlyRun", "verifyRun"] as const) {
+      const { options, readCalls } = openOptions();
+      await assert.rejects(
+        () => createCloudAgentService(options).startFixedRun(kind, { ...START, closesIssue: 223 }),
+        { code: "USAGE", message: /Only a draft pull request run/ },
+      );
+      assert.deepEqual(readCalls(), []);
+    }
   });
 
   it("is described in the help text under start-draft-pr only", () => {

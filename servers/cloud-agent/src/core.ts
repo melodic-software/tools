@@ -1,12 +1,12 @@
 import {
   assertPositiveInt,
   buildGitHubResourceUrl,
-  createDiskEtagCache,
   DiagnosticError,
   formatDiagnosticError,
   nodeExecPort,
 } from "@melodic-software/github-cli";
 
+import { createAdmissionController } from "./admission-controller.ts";
 import {
   assertRepositoryAllowed,
   assertWorkflowAllowed,
@@ -29,8 +29,7 @@ import {
   validateDelegateInput,
 } from "./core-validation.ts";
 import {
-  applyBoundedRunMode,
-  type BoundedRunKind,
+  applyFixedRunMode,
   buildTaskInputs,
   planContextDispatch,
   resolveContextDispatchInputs,
@@ -41,9 +40,6 @@ import {
   isConsoleUnreachableError,
 } from "./errors.ts";
 import { createGhGitHubPort } from "./github-port.ts";
-import { createKeyedQueue } from "./keyed-queue.ts";
-import { findOverlappingWork } from "./overlapping-work.ts";
-import { createPlacementGate } from "./placement-gate.ts";
 import type {
   CloudAgentTransport,
   ConsolePort,
@@ -66,7 +62,6 @@ export type {
 } from "./core-types.ts";
 
 const UNKNOWN_RUN_NOTE = "The run started but its ID is unknown. Do not start it again.";
-const ORG_START_QUEUE_KEY = "__org__";
 
 async function withConsoleFallback<T>(options: {
   readonly consolePort: ConsolePort | undefined;
@@ -104,7 +99,11 @@ export function createCloudAgentService(
       exec: options.exec,
       ghCommand: config.ghCommand,
       defaultTimeoutMs: config.defaultTimeoutMs,
-      etagCache: createDiskEtagCache(),
+      etagCache: options.etagCache,
+      rateLimitGate: options.rateLimitGate,
+      writePacer: options.writePacer,
+      headroomStore: options.headroomStore,
+      now: options.clock?.now,
     });
   const usesConsole =
     (config.consoleWriteRouting ?? DEFAULT_CONSOLE_WRITE_ROUTING) ===
@@ -119,16 +118,16 @@ export function createCloudAgentService(
           probeTimeoutMs: config.consoleProbeTimeoutMs,
         });
   const consolePort = usesConsole ? (options.console ?? configuredConsole()) : undefined;
-  const gate = createPlacementGate({
+  const admission = createAdmissionController({
     config,
     allowDispatch: options.allowDispatch ?? false,
     allowDelete: options.allowDelete ?? false,
     github,
     exec: options.exec ?? nodeExecPort,
+    rateLimitGate: options.rateLimitGate,
     log: options.log,
     clock: options.clock,
   });
-  const runInTurn = createKeyedQueue();
 
   async function dispatchResolvedWorkflow(request: {
     readonly repository: string;
@@ -148,19 +147,16 @@ export function createCloudAgentService(
     };
   }
 
-  async function dispatchBoundedRun(
-    kind: BoundedRunKind,
+  async function dispatchFixedRun(
     request: Parameters<typeof dispatchResolvedWorkflow>[0],
   ): Promise<number | undefined> {
     try {
       const { workflowRunId } = await dispatchResolvedWorkflow(request);
-      gate.recordBoundedRun(kind, request, workflowRunId);
       return workflowRunId;
     } catch (error) {
       if (error instanceof DiagnosticError && error.noEffect) {
         throw error;
       }
-      gate.recordBoundedRun(kind, request, undefined);
       options.log?.(`A cloud-agent start has no answer: ${formatDiagnosticError(error).error}`);
       throw new CloudAgentError(
         "UPSTREAM_FAILED",
@@ -171,26 +167,26 @@ export function createCloudAgentService(
     }
   }
 
-  async function applyIssueMetadata(options: {
+  async function applyIssueMetadata(meta: {
     readonly repository: string;
     readonly issueNumber: number;
     readonly parentIssueNumber: number | undefined;
     readonly triggerLabels: readonly string[];
   }): Promise<boolean> {
     let linkedSubIssue = false;
-    if (options.parentIssueNumber !== undefined) {
+    if (meta.parentIssueNumber !== undefined) {
       await github.linkSubIssue({
-        repository: options.repository,
-        parentIssueNumber: options.parentIssueNumber,
-        childIssueNumber: options.issueNumber,
+        repository: meta.repository,
+        parentIssueNumber: meta.parentIssueNumber,
+        childIssueNumber: meta.issueNumber,
       });
       linkedSubIssue = true;
     }
-    if (options.triggerLabels.length > 0) {
+    if (meta.triggerLabels.length > 0) {
       await github.addIssueLabels({
-        repository: options.repository,
-        issueNumber: options.issueNumber,
-        labels: options.triggerLabels,
+        repository: meta.repository,
+        issueNumber: meta.issueNumber,
+        labels: meta.triggerLabels,
       });
     }
     return linkedSubIssue;
@@ -208,10 +204,10 @@ export function createCloudAgentService(
     },
 
     async describeTarget(input) {
-      return gate.describe(assertRepositoryAllowed(config, input.repository));
+      return admission.describe(assertRepositoryAllowed(config, input.repository));
     },
 
-    async startBoundedRun(kind, input) {
+    async startFixedRun(kind, input) {
       const repository = assertRepositoryAllowed(config, input.repository);
       const branch = input.branch === undefined ? undefined : assertValidBranch(input.branch);
       const closesIssue =
@@ -228,40 +224,22 @@ export function createCloudAgentService(
       for (const contextRepository of context.contextRepositories) {
         assertRepositoryAllowed(config, contextRepository);
       }
-      const queueKey = config.maxActiveTotal === undefined ? repository : ORG_START_QUEUE_KEY;
-      const { runId, buildingWork } = await runInTurn(queueKey, async () => {
-        const { settings, activeRuns } = await gate.authorizeBoundedRun(kind, {
-          repository,
-          usesContextRepositories: context.contextRepositories.length > 0,
-        });
-        const { workflow, capability, verifyMode } = settings;
-        const inputs = await resolveContextDispatchInputs(context, github);
-        const buildingWork =
-          kind === "draftPrRun"
-            ? {
-                otherActiveDraftPrRuns: activeRuns,
-                lookup: findOverlappingWork(github, { repository, task: input.task }),
-              }
-            : undefined;
-        const runId = await dispatchBoundedRun(kind, {
-          repository,
-          workflow,
-          ref: DEFAULT_REF,
-          inputs: applyBoundedRunMode({ kind, capability, inputs, verifyMode }),
-        });
-        return { runId, buildingWork };
+      const { workflow, capability } = await admission.authorizeFixedRun(kind, {
+        repository,
+        usesContextRepositories: context.contextRepositories.length > 0,
+      });
+      const inputs = await resolveContextDispatchInputs(context, github);
+      const runId = await dispatchFixedRun({
+        repository,
+        workflow,
+        ref: DEFAULT_REF,
+        inputs: applyFixedRunMode({ kind, capability, inputs }),
       });
       return {
         repository,
         ...(runId === undefined
           ? { note: UNKNOWN_RUN_NOTE }
           : { runId, url: buildGitHubResourceUrl(repository, "run", runId) }),
-        ...(buildingWork === undefined
-          ? {}
-          : {
-              otherActiveDraftPrRuns: buildingWork.otherActiveDraftPrRuns,
-              overlappingWork: await buildingWork.lookup,
-            }),
       };
     },
 
@@ -275,7 +253,7 @@ export function createCloudAgentService(
         prefetchUrls: input.prefetchUrls,
         baseInputs: sanitizeInputs(input.inputs),
       });
-      await gate.authorizeOtherRun({
+      await admission.authorizeOtherRun({
         repository,
         usesContextRepositories: context.contextRepositories.length > 0,
       });
@@ -290,9 +268,9 @@ export function createCloudAgentService(
           ? undefined
           : planDelegateDispatch(validated.repository, validated.workflow, input);
       if (plan === undefined && validated.triggerLabels.length === 0) {
-        await gate.authorizeIssue(validated.repository);
+        await admission.authorizeIssue(validated.repository);
       } else {
-        await gate.authorizeOtherRun({
+        await admission.authorizeOtherRun({
           repository: validated.repository,
           usesContextRepositories: (plan?.context.contextRepositories.length ?? 0) > 0,
         });
@@ -366,7 +344,7 @@ export function createCloudAgentService(
     async cancelRun(input) {
       const repository = assertRepositoryAllowed(config, input.repository);
       const runId = assertPositiveInt(input.runId, "runId");
-      gate.authorizeCancel(repository);
+      admission.authorizeCancel(repository);
       const resolved = await withConsoleFallback({
         consolePort,
         runConsole: (port) => port.cancelRun({ repository, runId }),
@@ -387,7 +365,7 @@ export function createCloudAgentService(
     async deleteRun(input) {
       const repository = assertRepositoryAllowed(config, input.repository);
       const runId = assertPositiveInt(input.runId, "runId");
-      gate.authorizeDelete(repository);
+      admission.authorizeDelete(repository);
       const resolved = await withConsoleFallback({
         consolePort,
         runConsole: (port) => port.deleteRun({ repository, runId }),

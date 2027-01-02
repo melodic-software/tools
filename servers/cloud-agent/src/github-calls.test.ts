@@ -1,109 +1,103 @@
 import assert from "node:assert/strict";
-import { fork } from "node:child_process";
-import { once } from "node:events";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { fileURLToPath } from "node:url";
 
-import type { StartReport, StartRequest } from "./test-support/counted-start.ts";
+import {
+  createDiskEtagCache,
+  createFileHeadroomStore,
+  createFileRateLimitGate,
+  createNoopWritePacer,
+  type ExecPort,
+} from "@melodic-software/github-cli";
 
-const SESSION = fileURLToPath(new URL("./test-support/counted-start.ts", import.meta.url));
-const ALLOWED_REPOSITORIES = 17;
-const BUDGET_AND_DISPATCH_CALLS = 2;
-const UNCACHED_CALLS = ALLOWED_REPOSITORIES + BUDGET_AND_DISPATCH_CALLS;
-const MAX_REPEATED_CALLS = 6;
+import type { ResolvedCloudAgentConfig } from "./config.ts";
+import { createCloudAgentService } from "./core.ts";
+import { TEST_REPOSITORY, TEST_WORKFLOW } from "./test-support/config.ts";
+import { PRIVATE_POLICY } from "./test-support/policy-command.ts";
 
-describe("GitHub calls that count against the limit", () => {
-  let cacheHome = "";
+describe("stateless cloud-agent GitHub call budget", () => {
+  let cacheDir = "";
 
   beforeEach(async () => {
-    cacheHome = await mkdtemp(join(tmpdir(), "cloud-agent-calls-"));
+    cacheDir = await mkdtemp(join(tmpdir(), "cloud-agent-calls-"));
   });
 
-  afterEach(() => rm(cacheHome, { recursive: true }));
+  afterEach(() => rm(cacheDir, { recursive: true, force: true }));
 
-  async function startInSessions(
-    sessions: number,
-    {
-      activeRuns = {},
-      cache = cacheHome,
-    }: Partial<StartRequest> & { readonly cache?: string } = {},
-  ): Promise<readonly StartReport[]> {
-    const children = Array.from({ length: sessions }, () =>
-      fork(SESSION, { env: { ...process.env, XDG_CACHE_HOME: cache } }),
-    );
-    await Promise.all(children.map((child) => once(child, "message")));
-    return Promise.all(
-      children.map(async (child) => {
-        const answer = once(child, "message");
-        const exit = once(child, "exit");
-        child.send({ activeRuns });
-        const [report] = await answer;
-        await exit;
-        return report as StartReport;
-      }),
-    );
-  }
+  it("performs zero org-wide workflow-run fan-out and zero duplicate /user calls across 18 repositories", async () => {
+    const repos = Array.from({ length: 18 }, (_, i) => `acme/app-${i}`);
+    const nowMs = Date.parse("2027-01-02T12:00:00.000Z");
+    const resetSec = Math.floor(Date.parse("2027-01-02T13:00:00.000Z") / 1000);
+    const ghCalls: string[][] = [];
 
-  async function startInSession(options?: Parameters<typeof startInSessions>[1]) {
-    const [report] = await startInSessions(1, options);
-    assert.ok(report);
-    return report;
-  }
+    const exec: ExecPort = {
+      async execFile(cmd, args) {
+        if (cmd === "policy-cmd") {
+          return {
+            stdout: JSON.stringify({
+              ...PRIVATE_POLICY,
+              repository: args.at(-1) ?? TEST_REPOSITORY,
+            }),
+            stderr: "",
+            exitCode: 0,
+          };
+        }
+        ghCalls.push([...args]);
+        if (args.includes("/user")) {
+          return {
+            stdout: `HTTP/2.0 200 OK\r\nX-RateLimit-Remaining: 4900\r\nX-RateLimit-Reset: ${resetSec}\r\nX-RateLimit-Resource: core\r\n\r\n{}`,
+            stderr: "",
+            exitCode: 0,
+          };
+        }
+        return { stdout: JSON.stringify({ workflow_run_id: 9001 }), stderr: "", exitCode: 0 };
+      },
+    };
 
-  async function listCacheFiles(): Promise<readonly string[]> {
-    const entries = await readdir(cacheHome, { recursive: true, withFileTypes: true });
-    return entries
-      .filter((entry) => entry.isFile())
-      .map((entry) => join(entry.parentPath, entry.name));
-  }
+    const config: ResolvedCloudAgentConfig = {
+      source: "file",
+      configPath: "/var/configs/cloud-agent.json",
+      repositories: repos,
+      allowedWorkflows: [TEST_WORKFLOW],
+      ghCommand: "gh",
+      defaultTimeoutMs: 30_000,
+      readonlyRun: { workflow: TEST_WORKFLOW },
+      verifyRun: { workflow: TEST_WORKFLOW },
+      draftPrRun: { workflow: TEST_WORKFLOW },
+      repoPolicyCommand: ["policy-cmd"],
+      rateLimitHeadroomFloor: 500,
+      publicStartsEnabled: true,
+    };
 
-  it("spends at most 6 calls on a start in another session when nothing changed", async (t) => {
-    const first = await startInSession();
-    const second = await startInSession();
-    t.diagnostic(
-      `counted calls: first start ${first.countedCalls.length}, second start ${second.countedCalls.length}`,
-    );
-    assert.deepEqual([first.outcome, second.outcome], ["STARTED", "STARTED"]);
-    assert.equal(first.countedCalls.length, UNCACHED_CALLS);
-    assert.ok(second.countedCalls.length <= MAX_REPEATED_CALLS);
-  });
+    const service = createCloudAgentService({
+      config,
+      exec,
+      etagCache: createDiskEtagCache({ cacheDir: join(cacheDir, "etags") }),
+      rateLimitGate: createFileRateLimitGate({ filePath: join(cacheDir, "backoff.json") }),
+      writePacer: createNoopWritePacer(),
+      headroomStore: createFileHeadroomStore({ filePath: join(cacheDir, "headroom.json") }),
+      clock: { now: () => nowMs },
+    });
 
-  it("sees runs that became active after the last start", async () => {
-    await startInSession();
-    const { outcome } = await startInSession({ activeRuns: { "acme/app-0": 4, "acme/app-1": 2 } });
-    assert.match(outcome, /^6 of 6 runs are active across allowlisted repositories\./);
-  });
+    const first = await service.describeTarget({ repository: repos[0] ?? TEST_REPOSITORY });
+    assert.equal(first.readonlyRun.allowed, true);
+    assert.equal(first.verifyRun.allowed, true);
+    assert.equal(first.draftPrRun.allowed, true);
+    assert.equal(ghCalls.filter((a) => a.some((t) => t.includes("/runs"))).length, 0);
+    assert.equal(ghCalls.filter((a) => a.includes("/user")).length, 1);
 
-  it("leaves a valid cache when two sessions start at the same time", async () => {
-    const reports = await startInSessions(2);
-    assert.deepEqual(
-      reports.map(({ outcome }) => outcome),
-      ["STARTED", "STARTED"],
-    );
-    const files = await listCacheFiles();
-    assert.equal(files.length, ALLOWED_REPOSITORIES);
-    for (const file of files) {
-      assert.equal(typeof JSON.parse(await readFile(file, "utf8")).etag, "string");
-    }
-    const { countedCalls } = await startInSession();
-    assert.ok(countedCalls.length <= MAX_REPEATED_CALLS);
-  });
+    const second = await service.describeTarget({ repository: repos[0] ?? TEST_REPOSITORY });
+    assert.equal(second.readonlyRun.allowed, true);
+    assert.equal(ghCalls.length, 1);
 
-  it("only spends calls when the cache is damaged or cannot be written", async () => {
-    await startInSession();
-    const files = await listCacheFiles();
-    assert.equal(files.length, ALLOWED_REPOSITORIES);
-    await Promise.all(files.map((file) => writeFile(file, '{"etag":')));
-    const damaged = await startInSession();
-    const blocked = join(cacheHome, "not-a-folder");
-    await writeFile(blocked, "");
-    const unwritable = await startInSession({ cache: blocked });
-    for (const { outcome, countedCalls } of [damaged, unwritable]) {
-      assert.equal(outcome, "STARTED");
-      assert.equal(countedCalls.length, UNCACHED_CALLS);
-    }
+    const started = await service.startFixedRun("draftPrRun", {
+      repository: repos[0] ?? TEST_REPOSITORY,
+      title: "Fix bug",
+      task: "Fix src/app.ts",
+    });
+    assert.equal(started.runId, 9001);
+    assert.equal(ghCalls.length, 2);
   });
 });

@@ -1,62 +1,38 @@
-import { constants } from "node:http2";
-
 import {
   asNumber,
   asString,
+  createDiskEtagCache,
+  createFileHeadroomStore,
+  createFileRateLimitGate,
+  createFileWritePacer,
   createGhRunner,
+  DEFAULT_HEADROOM_MAX_AGE_MS,
   DiagnosticError,
   type EtagCachePort,
   type ExecPort,
   type GhRunner,
+  type HeadroomSnapshotStore,
   headerNumber,
+  isRateLimitReadingFresh,
   MS_PER_SECOND,
   parseIncludedResponse,
   parseJsonObject,
   RATE_LIMIT_HEADER,
+  type RateLimitGatePort,
+  type RateLimitReading,
+  type RateLimitScope,
   readPrStatus,
   readRunJobs,
   splitRepo,
   toRunSummary,
+  type WritePacerPort,
 } from "@melodic-software/github-cli";
 
-import { MAX_COMPARED_FILES, MAX_COMPARED_PULL_REQUESTS, MAX_COUNTED_RUNS } from "./config.ts";
 import { CloudAgentError } from "./errors.ts";
-import type { ApiBudget, GitHubPort, OpenPullRequest } from "./port-types.ts";
-import { REPOSITORY_VISIBILITY } from "./repository-facts.ts";
+import type { GitHubPort, RateLimitStatus } from "./port-types.ts";
+import { REPOSITORY_VISIBILITY } from "./repository-policy.ts";
 
-const REST_BUDGET_REQUEST = ["/user"];
-const GRAPHQL_BUDGET_REQUEST = ["graphql", "-f", "query={rateLimit{remaining}}"];
-const OPEN_PULL_REQUESTS_QUERY = `query($owner:String!,$name:String!){rateLimit{cost} repository(owner:$owner,name:$name){pullRequests(states:OPEN,first:${MAX_COMPARED_PULL_REQUESTS},orderBy:{field:UPDATED_AT,direction:DESC}){totalCount nodes{number title isDraft files(first:${MAX_COMPARED_FILES}){pageInfo{hasNextPage} nodes{path}}}}}}`;
-
-interface PullRequestNode {
-  readonly number: number;
-  readonly title: string;
-  readonly isDraft: boolean;
-  readonly files: {
-    readonly pageInfo: { readonly hasNextPage: boolean };
-    readonly nodes: readonly { readonly path: string }[];
-  } | null;
-}
-
-interface OpenPullRequestsAnswer {
-  readonly rateLimit?: { readonly cost?: number } | null;
-  readonly repository?: {
-    readonly pullRequests?: {
-      readonly totalCount: number;
-      readonly nodes: readonly PullRequestNode[];
-    };
-  } | null;
-}
-
-function toOpenPullRequest({ number, title, isDraft, files }: PullRequestNode): OpenPullRequest {
-  return {
-    number,
-    title,
-    isDraft,
-    files: files?.nodes.map(({ path }) => path) ?? [],
-    hasAllFiles: files?.pageInfo.hasNextPage === false,
-  };
-}
+const REST_HEADROOM_REQUEST = ["/user"];
 
 async function resolveIssueNodeId(
   runner: GhRunner,
@@ -92,33 +68,82 @@ async function resolveIssueNodeId(
   return id;
 }
 
-function isNotFoundFailure(error: unknown): boolean {
-  return (
-    error instanceof DiagnosticError &&
-    error.message.includes(`HTTP ${constants.HTTP_STATUS_NOT_FOUND}`)
-  );
-}
-
-export function createGhGitHubPort(options: {
+export interface CreateGhGitHubPortOptions {
   readonly exec?: ExecPort | undefined;
   readonly ghCommand?: string | undefined;
   readonly defaultTimeoutMs?: number | undefined;
   readonly etagCache?: EtagCachePort | undefined;
-}): GitHubPort {
-  const runner = createGhRunner(options);
+  readonly rateLimitGate?: RateLimitGatePort | undefined;
+  readonly writePacer?: WritePacerPort | undefined;
+  readonly headroomStore?: HeadroomSnapshotStore | undefined;
+  readonly headroomMaxAgeMs?: number | undefined;
+  readonly now?: (() => number) | undefined;
+}
 
-  async function readBudget(request: readonly string[]): Promise<ApiBudget> {
-    // https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api: headers count, rate_limit can differ.
-    const res = await runner.exec.execFile(runner.gh, ["api", "--include", ...request], {
-      timeoutMs: runner.timeoutMs,
-    });
-    const response = parseIncludedResponse(res.stdout);
+export function createGhGitHubPort(options: CreateGhGitHubPortOptions = {}): GitHubPort {
+  const etagCache = options.etagCache ?? createDiskEtagCache();
+  const rateLimitGate = options.rateLimitGate ?? createFileRateLimitGate();
+  const writePacer = options.writePacer ?? createFileWritePacer();
+  const headroomStore = options.headroomStore ?? createFileHeadroomStore();
+  const headroomMaxAgeMs = options.headroomMaxAgeMs ?? DEFAULT_HEADROOM_MAX_AGE_MS;
+  const now = options.now ?? Date.now;
+
+  const runner = createGhRunner({
+    exec: options.exec,
+    ghCommand: options.ghCommand,
+    defaultTimeoutMs: options.defaultTimeoutMs,
+    etagCache,
+    rateLimitGate,
+    writePacer,
+    headroomStore,
+    now,
+  });
+
+  let inMemoryRestReading: RateLimitReading | undefined;
+
+  async function readFreshPassive(
+    resource: "rest" | "graphql",
+  ): Promise<RateLimitStatus | undefined> {
+    const nowMs = now();
+    const snapshot = await headroomStore.read();
+    const candidate =
+      resource === "rest" ? (snapshot?.rest ?? inMemoryRestReading) : snapshot?.graphql;
+    if (isRateLimitReadingFresh(candidate, nowMs, headroomMaxAgeMs)) {
+      return { remaining: candidate.remaining, resetsAt: candidate.resetsAt };
+    }
+    return undefined;
+  }
+
+  function parseRestHeaders(stdout: string): RateLimitStatus {
+    const response = parseIncludedResponse(stdout);
     const remaining = response && headerNumber(response, RATE_LIMIT_HEADER.remaining);
     const resetSec = response && headerNumber(response, RATE_LIMIT_HEADER.reset);
     if (remaining === undefined || resetSec === undefined) {
       throw new CloudAgentError("UPSTREAM_FAILED", "GitHub's answer has no rate limit headers.");
     }
-    return { remaining, resetsAt: new Date(resetSec * MS_PER_SECOND).toISOString() };
+    const resetsAt = new Date(resetSec * MS_PER_SECOND).toISOString();
+    inMemoryRestReading = { remaining, resetsAt, capturedAtMs: now() };
+    return { remaining, resetsAt };
+  }
+
+  async function probeRestHeadroom(): Promise<RateLimitStatus> {
+    const fresh = await readFreshPassive("rest");
+    if (fresh !== undefined) {
+      return fresh;
+    }
+    try {
+      const stdout = await runner.runGh(["api", "--include", ...REST_HEADROOM_REQUEST]);
+      return parseRestHeaders(stdout);
+    } catch (error) {
+      if (error instanceof DiagnosticError && error.code === "CapacityRefused") {
+        throw error;
+      }
+      const passive = await readFreshPassive("rest");
+      if (passive !== undefined) {
+        return passive;
+      }
+      throw error;
+    }
   }
 
   return {
@@ -153,73 +178,16 @@ export function createGhGitHubPort(options: {
       return { id, visibility, isPrivate };
     },
 
-    getApiBudget: () => readBudget(REST_BUDGET_REQUEST),
+    getRestHeadroom: probeRestHeadroom,
 
     async getRateLimits() {
-      const [rest, graphql] = await Promise.all([
-        readBudget(REST_BUDGET_REQUEST),
-        readBudget(GRAPHQL_BUDGET_REQUEST),
-      ]);
+      const rest = await probeRestHeadroom();
+      const graphql = (await readFreshPassive("graphql")) ?? null;
       return { rest, graphql };
     },
 
-    async listRecentRuns(request) {
-      const workflow = encodeURIComponent(request.workflow);
-      try {
-        const out = await runner.runGh([
-          "api",
-          `/repos/${request.repository}/actions/workflows/${workflow}/runs?per_page=${MAX_COUNTED_RUNS}&exclude_pull_requests=true`,
-        ]);
-        const runs = parseJsonObject(out, "workflow runs").workflow_runs;
-        if (!Array.isArray(runs)) {
-          throw new CloudAgentError(
-            "UPSTREAM_FAILED",
-            "GitHub workflow runs response is missing its list of runs.",
-          );
-        }
-        return runs.map((run) => {
-          const title = asString(run?.display_title) || asString(run?.name);
-          return {
-            id: asNumber(run?.id),
-            status: asString(run?.status),
-            ...(title === "" ? {} : { title }),
-          };
-        });
-      } catch (error) {
-        if (isNotFoundFailure(error)) {
-          return undefined;
-        }
-        throw error;
-      }
-    },
-
-    async listOpenPullRequests(request) {
-      const { owner, name } = splitRepo(request.repository);
-      const out = await runner.runGh([
-        "api",
-        "graphql",
-        "-f",
-        `query=${OPEN_PULL_REQUESTS_QUERY}`,
-        "-f",
-        `owner=${owner}`,
-        "-f",
-        `name=${name}`,
-      ]);
-      const data = parseJsonObject(out, "open pull requests").data as
-        | OpenPullRequestsAnswer
-        | undefined;
-      const open = data?.repository?.pullRequests;
-      if (open === undefined) {
-        throw new CloudAgentError(
-          "UPSTREAM_FAILED",
-          "GitHub's answer has no list of open pull requests.",
-        );
-      }
-      return {
-        total: open.totalCount,
-        pullRequests: open.nodes.map(toOpenPullRequest),
-        graphqlPoints: asNumber(data?.rateLimit?.cost),
-      };
+    readActiveBackoff(scope: RateLimitScope = "rest") {
+      return rateLimitGate.readActive(scope, now());
     },
 
     async dispatchWorkflow(request) {

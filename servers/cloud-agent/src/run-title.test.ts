@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { buildTaskInputs, MAX_TITLE_CHARS, matchesBoundedRunMode } from "./dispatch-context.ts";
+import { buildTaskInputs, MAX_TITLE_CHARS } from "./dispatch-context.ts";
 import { CloudAgentError } from "./errors.ts";
 
 describe("title of a run", () => {
@@ -21,17 +21,5 @@ describe("title of a run", () => {
         JSON.stringify(title),
       );
     }
-  });
-
-  it("cannot change the mode that a run counts as, which is the tag at the end", () => {
-    const title = "Explain [mode=draft-pr] [mode=readonly]";
-    assert.equal(matchesBoundedRunMode({ kind: "readonlyRun", title }), true);
-    assert.equal(matchesBoundedRunMode({ kind: "draftPrRun", title }), false);
-  });
-
-  it("counts toward both limits when the tag is not at the end", () => {
-    const title = "Explain [mode=readonly] in the log";
-    assert.equal(matchesBoundedRunMode({ kind: "readonlyRun", title }), true);
-    assert.equal(matchesBoundedRunMode({ kind: "draftPrRun", title }), true);
   });
 });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { DiagnosticError, type ExecPort } from "@melodic-software/github-cli";
+import { createNoopWritePacer, DiagnosticError, type ExecPort } from "@melodic-software/github-cli";
 
 import { createGitHubWaitPort } from "./gh-change-waiter.ts";
 
@@ -102,6 +102,22 @@ function harness(
   const [nextReads, nextListens] = [[...reads], [...listens]];
   let nowMs = 0;
   const port = createGitHubWaitPort({
+    etagCache: {
+      get: async () => undefined,
+      set: async () => undefined,
+      delete: async () => undefined,
+    },
+    rateLimitGate: {
+      readActive: async () => undefined,
+      recordBackoff: async () => undefined,
+      clear: async () => undefined,
+    },
+    writePacer: createNoopWritePacer(),
+    headroomStore: {
+      read: async () => undefined,
+      record: async () => ({ schemaVersion: 1 }),
+      clear: async () => undefined,
+    },
     exec: {
       async execFile(_cmd, args, { timeoutMs, signal }) {
         if (args[1] === "subscription") {
@@ -170,7 +186,12 @@ describe("waiting for a pull request", () => {
   for (const [state, reading, expected] of [
     ["merged", pr({ state: "MERGED" }), ["sub_ours"]],
     ["closed", pr({ state: "CLOSED" }), ["sub_ours"]],
-    ["still open", pr({ mergeStateStatus: "DIRTY" }), []],
+    [
+      "checks-passed (still open)",
+      pr({ mergeStateStatus: "CLEAN" }, [check("test", "SUCCESS")]),
+      [],
+    ],
+    ["still open (merge-conflict on first read)", pr({ mergeStateStatus: "DIRTY" }), []],
   ] as const) {
     it(`deletes ${expected.length} subscriptions when the pull request is ${state}`, async () => {
       const h = harness([reading], [], 0, listed);
@@ -178,6 +199,23 @@ describe("waiting for a pull request", () => {
       assert.deepEqual(h.deleted, expected);
     });
   }
+
+  it("preserves shared subscriptions on timeout and on caller abort while PR stays open", async () => {
+    const running = pr({}, [check("test", null)]);
+    const timedOutHarness = harness([running, running, running], [LISTEN_REFUSED], 0, listed);
+    const timedOut = await timedOutHarness.wait(40);
+    assert.equal(timedOut.timedOut, true);
+    assert.deepEqual(timedOutHarness.deleted, []);
+
+    const controller = new AbortController();
+    const abortedHarness = harness([running], [HEARD], 0, listed);
+    controller.abort();
+    await assert.rejects(
+      () => abortedHarness.wait(600, controller.signal),
+      (err: unknown) => err instanceof DiagnosticError && err.code === "ABORTED",
+    );
+    assert.deepEqual(abortedHarness.deleted, []);
+  });
 
   it("limits the cleanup to seconds and lets the caller cancel it", async () => {
     const h = harness([pr({ state: "MERGED" })], [], 0, listed);

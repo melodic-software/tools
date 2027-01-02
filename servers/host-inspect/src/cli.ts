@@ -67,6 +67,7 @@ async function probeTargetSafely(
     readonly exec: ExecPort;
     readonly includeClean: boolean;
     readonly maxRepos?: number | undefined;
+    readonly repoSlug?: string | undefined;
   },
 ): Promise<GitWorkspacesResult> {
   const startedAt = Date.now();
@@ -89,6 +90,7 @@ async function probeTargetSafely(
 function selectTargetsFromFlags(
   config: ResolvedHostInspectConfig,
   flags: ParsedFlags,
+  options?: { readonly skipLocal?: boolean | undefined },
 ): readonly TargetConfig[] {
   const timeoutMs = parseBoundedInt(
     flags.singles.get("timeout-ms"),
@@ -96,7 +98,7 @@ function selectTargetsFromFlags(
     MIN_TIMEOUT_MS,
     MAX_TIMEOUT_MS,
   );
-  return selectCliTargets(config, flags.singles.get("target"), timeoutMs);
+  return selectCliTargets(config, flags.singles.get("target"), timeoutMs, options);
 }
 
 function formatProbeResults(results: readonly unknown[]): string {
@@ -126,11 +128,12 @@ async function runWorkspacesCommand(
   const maxRepos = parseBoundedInt(flags.singles.get("max-repos"), "max-repos", 1, MAX_REPOS_LIMIT);
   const repoSlug = parseRepoSlugFlag(flags.singles.get("repo-slug"));
   const includeClean = flags.booleans.has("include-clean");
+  const skipLocal = flags.booleans.has("skip-local");
 
-  const targets = selectTargetsFromFlags(config, flags);
+  const targets = selectTargetsFromFlags(config, flags, { skipLocal });
   const targetMetaByName = buildTargetMetaByName(targets);
   const rawResults = await Promise.all(
-    targets.map((target) => probeTargetSafely(target, { exec, includeClean, maxRepos })),
+    targets.map((target) => probeTargetSafely(target, { exec, includeClean, maxRepos, repoSlug })),
   );
 
   if (format === "json") {

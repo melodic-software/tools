@@ -19,8 +19,40 @@ export interface ProbeWorkspacesOptions {
   readonly exec?: ExecPort | undefined;
   readonly includeClean?: boolean | undefined;
   readonly maxRepos?: number | undefined;
+  readonly repoSlug?: string | undefined;
   readonly includeDirtyPaths?: boolean | undefined;
   readonly maxDirtyPaths?: number | undefined;
+}
+
+function runRemoteWorkspaceProbe(
+  exec: ExecPort,
+  target: TargetConfig,
+  roots: readonly string[],
+  params: {
+    readonly maxRepos: number;
+    readonly dirtyPathLimit: number | undefined;
+    readonly repoSlug: string | undefined;
+  },
+) {
+  const allowCrossUser = Boolean(target.allowCrossUserGitRepos);
+  if (target.transport === "wsl-interop" || target.os === "windows") {
+    const script = buildWindowsWorkspaceScript(
+      roots,
+      params.maxRepos,
+      allowCrossUser,
+      params.dirtyPathLimit,
+      params.repoSlug,
+    );
+    return runPowerShellProbe(exec, target, script);
+  }
+  const command = buildPosixWorkspaceCommand(roots, {
+    maxRepos: params.maxRepos,
+    osName: target.os,
+    allowCrossUser,
+    dirtyPathLimit: params.dirtyPathLimit,
+    repoSlug: params.repoSlug,
+  });
+  return runRemotePosixProbe(exec, target, command);
 }
 
 export async function probeGitWorkspaces(
@@ -37,6 +69,7 @@ export async function probeGitWorkspaces(
     Math.min(MAX_DIRTY_PATHS, options.maxDirtyPaths ?? DEFAULT_MAX_DIRTY_PATHS),
   );
   const dirtyPathLimit = options.includeDirtyPaths ? maxDirtyPaths : undefined;
+  const repoSlug = options.repoSlug?.trim() || undefined;
 
   if (roots.length === 0) {
     return finalizeWorkspaceResult(target, [], [], {
@@ -52,31 +85,21 @@ export async function probeGitWorkspaces(
       includeClean,
       startedAt,
       dirtyPathLimit,
+      repoSlug,
     });
   }
 
-  const allowCrossUser = Boolean(target.allowCrossUserGitRepos);
-  const res =
-    target.transport === "wsl-interop" || target.os === "windows"
-      ? await runPowerShellProbe(
-          exec,
-          target,
-          buildWindowsWorkspaceScript(roots, maxRepos, allowCrossUser, dirtyPathLimit),
-        )
-      : await runRemotePosixProbe(
-          exec,
-          target,
-          buildPosixWorkspaceCommand(roots, maxRepos, target.os, allowCrossUser, dirtyPathLimit),
-        );
-
+  const res = await runRemoteWorkspaceProbe(exec, target, roots, {
+    maxRepos,
+    dirtyPathLimit,
+    repoSlug,
+  });
   const durationMs = Date.now() - startedAt;
   const parsed = parseRemoteOutput(res.stdout, maxRepos, dirtyPathLimit);
-
   const failed = execFailed(res);
-  const canReturnPartial =
-    (res.timedOut || res.truncated) &&
-    (parsed.truncated || parsed.workspaces.length > 0 || parsed.unavailableRoots.length > 0);
-  if (failed && !canReturnPartial) {
+  const hasPartialData =
+    parsed.truncated || parsed.workspaces.length > 0 || parsed.unavailableRoots.length > 0;
+  if (failed && !((res.timedOut || res.truncated) && hasPartialData)) {
     return {
       target: target.name,
       online: false,

@@ -5,14 +5,14 @@ import {
   type GitHubCliErrorCode,
 } from "@melodic-software/github-cli";
 
-import type { Refusal } from "./placement-policy.ts";
+import type { Refusal } from "./admission-policy.ts";
 
 export type CloudAgentErrorCode =
   | GitHubCliErrorCode
   | "CONFIG_INVALID"
   | "CONFIG_NOT_FOUND"
   | "ALLOWLIST_DENIED"
-  | "POLICY_DENIED"
+  | "PolicyDenied"
   | "CONFIRMATION_REQUIRED";
 
 export class CloudAgentError extends DiagnosticError<CloudAgentErrorCode> {

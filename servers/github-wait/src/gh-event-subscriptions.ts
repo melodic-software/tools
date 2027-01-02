@@ -21,26 +21,27 @@ function isSubscription(value: unknown): value is Subscription {
 
 async function listSubscriptions(
   runner: GhRunner,
-  options: Parameters<GhRunner["exec"]["execFile"]>[2],
+  options: { readonly timeoutMs: number; readonly signal?: AbortSignal | undefined },
 ): Promise<readonly Subscription[]> {
-  const res = await runner.exec.execFile(
-    runner.gh,
-    [
-      "event",
-      "subscription",
-      "list",
-      "--limit",
-      String(MAX_SUBSCRIPTIONS),
-      "--json",
-      "id,resourceUrl,eventTypes",
-    ],
-    options,
-  );
-  if (res.exitCode !== 0) {
+  let stdout: string;
+  try {
+    stdout = await runner.runGh(
+      [
+        "event",
+        "subscription",
+        "list",
+        "--limit",
+        String(MAX_SUBSCRIPTIONS),
+        "--json",
+        "id,resourceUrl,eventTypes",
+      ],
+      options,
+    );
+  } catch {
     return [];
   }
   try {
-    const listed = parseExternalJson(res.stdout, "gh event subscription list");
+    const listed = parseExternalJson(stdout, "gh event subscription list");
     return Array.isArray(listed) ? listed.filter(isSubscription) : [];
   } catch {
     return [];
@@ -55,13 +56,14 @@ export async function releaseSubscriptions(
     readonly signal?: AbortSignal | undefined;
   },
 ): Promise<void> {
-  const options = { timeoutMs: RELEASE_CALL_TIMEOUT_MS, signal: target.signal };
+  const effectiveSignal = target.signal?.aborted ? undefined : target.signal;
+  const options = { timeoutMs: RELEASE_CALL_TIMEOUT_MS, signal: effectiveSignal };
   const wanted = new Set(target.events);
   const isOurs = ({ resourceUrl, eventTypes }: Subscription) =>
     resourceUrl === target.resourceUrl &&
     eventTypes.length === wanted.size &&
     eventTypes.every((type) => wanted.has(type));
   for (const { id } of (await listSubscriptions(runner, options)).filter(isOurs)) {
-    await runner.exec.execFile(runner.gh, ["event", "subscription", "delete", id], options);
+    await runner.runGh(["event", "subscription", "delete", id], options).catch(() => undefined);
   }
 }

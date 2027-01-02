@@ -21,7 +21,7 @@ describe("cloud-agent CLI entrypoint", () => {
         repositories: [TEST_REPOSITORY],
         allowedWorkflows: [TEST_WORKFLOW],
         ghCommand: join(folder, "missing-gh"),
-        apiReserve: 0,
+        rateLimitHeadroomFloor: 0,
       }),
     );
   });
@@ -30,8 +30,9 @@ describe("cloud-agent CLI entrypoint", () => {
 
   function readErrorCode(args: readonly string[], env: Record<string, string>): Promise<unknown> {
     const command = [ENTRYPOINT, ...args, "--config", join(folder, "config.json")];
+    const isolatedEnv = { XDG_CACHE_HOME: join(folder, "cache"), ...env };
     return new Promise((resolve) => {
-      execFile(process.execPath, command, { env }, (_error, _stdout, stderr) =>
+      execFile(process.execPath, command, { env: isolatedEnv }, (_error, _stdout, stderr) =>
         resolve(JSON.parse(stderr).code),
       );
     });
@@ -52,11 +53,11 @@ describe("cloud-agent CLI entrypoint", () => {
         readErrorCode(remove, deleteOptIn),
       ]),
       [
-        "POLICY_DENIED",
-        "POLICY_DENIED",
+        "PolicyDenied",
+        "PolicyDenied",
         "UPSTREAM_FAILED",
-        "POLICY_DENIED",
-        "POLICY_DENIED",
+        "PolicyDenied",
+        "PolicyDenied",
         "UPSTREAM_FAILED",
       ],
     );

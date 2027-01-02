@@ -1,13 +1,20 @@
 import { constants } from "node:http2";
 
-import { DEFAULT_UNTIMED_COOLDOWN_MS, parseRetryAfterMs } from "./cooldown-latch.ts";
 import { DiagnosticError, formatGhFailure } from "./errors.ts";
 import type { GhRunner } from "./ports.ts";
+import {
+  DEFAULT_UNTIMED_BACKOFF_MS,
+  parseRateLimitBackoff,
+  type RateLimitScope,
+} from "./rate-limit-gate.ts";
+import { parseRateLimitReadingFromHeaders, type RateLimitResource } from "./rate-limit-headroom.ts";
 import { MS_PER_SECOND } from "./time-units.ts";
 
 export const RATE_LIMIT_HEADER = Object.freeze({
   remaining: "x-ratelimit-remaining",
   reset: "x-ratelimit-reset",
+  resource: "x-ratelimit-resource",
+  pollInterval: "x-poll-interval",
 });
 
 export interface HttpResponse {
@@ -42,6 +49,11 @@ export function headerNumber(response: HttpResponse, name: string): number | und
   return raw !== undefined && /^\d+$/.test(raw) ? Number(raw) : undefined;
 }
 
+export function parsePollIntervalMs(response: HttpResponse): number | undefined {
+  const seconds = headerNumber(response, RATE_LIMIT_HEADER.pollInterval);
+  return seconds !== undefined && seconds > 0 ? seconds * MS_PER_SECOND : undefined;
+}
+
 interface RateLimited {
   readonly kind: "limited";
   readonly resumeAtMs?: number | undefined;
@@ -58,50 +70,59 @@ export interface ReadRequest {
   readonly signal?: AbortSignal | undefined;
 }
 
-const hasGraphqlErrors = (body: string) => /"errors"\s*:\s*\[/.test(body);
+const GRAPHQL_ENDPOINT_PATTERN = /^\/?graphql(?:[?#]|$)/i;
 const isGraphqlNotFound = (body: string) => /"type"\s*:\s*"NOT_FOUND"/.test(body);
 
-function readRateLimit(response: HttpResponse, nowMs: number): RateLimited | undefined {
-  const isTooManyRequests = response.status === constants.HTTP_STATUS_TOO_MANY_REQUESTS;
-  const isRefusedQuery =
-    response.status === constants.HTTP_STATUS_OK && hasGraphqlErrors(response.body);
-  if (
-    !isTooManyRequests &&
-    !isRefusedQuery &&
-    response.status !== constants.HTTP_STATUS_FORBIDDEN
-  ) {
+function inferResource(args: readonly string[]): RateLimitResource {
+  return args.some((arg) => GRAPHQL_ENDPOINT_PATTERN.test(arg)) ? "graphql" : "rest";
+}
+
+function readRateLimit(
+  response: HttpResponse,
+  nowMs: number,
+  defaultScope: RateLimitScope,
+):
+  | { readonly limited: RateLimited; readonly scope: RateLimitScope; readonly reason: string }
+  | undefined {
+  const parsed = parseRateLimitBackoff(
+    response.status,
+    response.headers,
+    response.body,
+    nowMs,
+    defaultScope,
+  );
+  if (parsed === undefined) {
     return undefined;
   }
-  const retryAfterUntilMs = parseRetryAfterMs(response.headers.get("retry-after"), nowMs);
-  if (retryAfterUntilMs !== undefined) {
-    return { kind: "limited", resumeAtMs: retryAfterUntilMs };
-  }
-  if (headerNumber(response, RATE_LIMIT_HEADER.remaining) === 0) {
-    const resetSec = headerNumber(response, RATE_LIMIT_HEADER.reset);
-    return {
-      kind: "limited",
-      resumeAtMs: resetSec === undefined ? undefined : resetSec * MS_PER_SECOND,
-    };
-  }
-  return isTooManyRequests || /rate limit/i.test(response.body) ? { kind: "limited" } : undefined;
+  const hasExplicitResume =
+    response.headers.get("retry-after") !== undefined ||
+    (headerNumber(response, RATE_LIMIT_HEADER.remaining) === 0 &&
+      headerNumber(response, RATE_LIMIT_HEADER.reset) !== undefined);
+  return {
+    limited: { kind: "limited", ...(hasExplicitResume ? { resumeAtMs: parsed.untilMs } : {}) },
+    scope: parsed.scope,
+    reason: parsed.reason,
+  };
 }
 
 async function recordReadLimit(
   runner: GhRunner,
-  status: number,
-  limited: RateLimited,
+  detected: {
+    readonly limited: RateLimited;
+    readonly scope: RateLimitScope;
+    readonly reason: string;
+  },
   nowMs: number,
 ): Promise<RateLimited> {
-  if (runner.cooldownLatch === undefined) {
-    return limited;
+  if (runner.rateLimitGate === undefined) {
+    return detected.limited;
   }
-  const targetUntilMs = limited.resumeAtMs ?? nowMs + DEFAULT_UNTIMED_COOLDOWN_MS;
-  const recorded = await runner.cooldownLatch.recordLimit(
-    targetUntilMs,
-    `HTTP ${status} rate limit`,
+  const targetUntilMs = detected.limited.resumeAtMs ?? nowMs + DEFAULT_UNTIMED_BACKOFF_MS;
+  const recorded = await runner.rateLimitGate.recordBackoff(
+    { scope: detected.scope, untilMs: targetUntilMs, reason: detected.reason },
     nowMs,
   );
-  return { kind: "limited", resumeAtMs: recorded?.untilMs ?? limited.resumeAtMs };
+  return { kind: "limited", resumeAtMs: recorded?.untilMs ?? detected.limited.resumeAtMs };
 }
 
 /** Throws only when a retry cannot help, such as for a missing resource. */
@@ -113,8 +134,9 @@ export async function readResource(
   if (request.signal?.aborted) {
     throw new DiagnosticError("ABORTED", "Wait cancelled by caller signal.");
   }
-  const active = runner.cooldownLatch
-    ? await runner.cooldownLatch.readActive(request.now())
+  const resource = inferResource(args);
+  const active = runner.rateLimitGate
+    ? await runner.rateLimitGate.readActive(resource, request.now())
     : undefined;
   if (active !== undefined) {
     return { kind: "limited", resumeAtMs: active.untilMs };
@@ -132,13 +154,19 @@ export async function readResource(
   if (response === undefined || response.status >= constants.HTTP_STATUS_INTERNAL_SERVER_ERROR) {
     return { kind: "failed", detail };
   }
+  const nowMs = request.now();
+  if (runner.headroomStore !== undefined) {
+    const headroom = parseRateLimitReadingFromHeaders(response.headers, nowMs, resource);
+    if (headroom !== undefined) {
+      await runner.headroomStore.record(headroom.resource, headroom.reading);
+    }
+  }
   if (response.status === constants.HTTP_STATUS_NOT_MODIFIED) {
     return { kind: "response", response };
   }
-  const nowMs = request.now();
-  const limited = readRateLimit(response, nowMs);
-  if (limited !== undefined) {
-    return recordReadLimit(runner, response.status, limited, nowMs);
+  const detected = readRateLimit(response, nowMs, resource);
+  if (detected !== undefined) {
+    return recordReadLimit(runner, detected, nowMs);
   }
   if (response.status !== constants.HTTP_STATUS_OK || isGraphqlNotFound(response.body)) {
     throw formatGhFailure(args, detail);

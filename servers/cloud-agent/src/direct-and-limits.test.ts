@@ -5,10 +5,7 @@ import { parseCloudAgentConfig, type ResolvedCloudAgentConfig } from "./config.t
 import { createHttpConsolePort } from "./console-port.ts";
 import { CloudAgentError, createCloudAgentService } from "./core.ts";
 import { isConsoleUnreachableError, toUnsentError } from "./errors.ts";
-import { createGhGitHubPort } from "./github-port.ts";
-import { createPlacementGate } from "./placement-gate.ts";
-import { findDraftPrRunRefusals, findReadonlyRunRefusals } from "./placement-policy.ts";
-import type { ConsolePort, FetchPort, ListedRun } from "./port-types.ts";
+import type { ConsolePort, FetchPort } from "./port-types.ts";
 import {
   TEST_CONFIG,
   TEST_REF,
@@ -16,12 +13,10 @@ import {
   TEST_RUN_ID,
   TEST_WORKFLOW,
 } from "./test-support/config.ts";
-import { createFactsExec, PUBLIC_FACTS } from "./test-support/facts-command.ts";
 import { createFakeGitHub } from "./test-support/github-port.ts";
+import { createPolicyExec } from "./test-support/policy-command.ts";
 
-const OTHER_REPOSITORY = "acme/other-app";
-
-describe("Problem 3: direct-github write routing and pre-dispatch fallback", () => {
+describe("direct-github write routing and pre-dispatch fallback", () => {
   it("parses consoleWriteRouting and consoleProbeTimeoutMs with safe defaults and bounds", () => {
     const defaults = parseCloudAgentConfig(JSON.stringify({ repositories: [TEST_REPOSITORY] }));
     assert.equal(defaults.consoleWriteRouting, "direct-github");
@@ -55,7 +50,7 @@ describe("Problem 3: direct-github write routing and pre-dispatch fallback", () 
     }
   });
 
-  it("routes dispatch, bounded starts, cancel, and delete directly to GitHub by default even when console is configured", async () => {
+  it("routes dispatch, fixed starts, cancel, and delete directly to GitHub by default even when console is configured", async () => {
     const { port, calls } = createFakeGitHub();
     const consoleCalls: string[] = [];
     const failingConsole: ConsolePort = {
@@ -74,8 +69,9 @@ describe("Problem 3: direct-github write routing and pre-dispatch fallback", () 
     };
     const config: ResolvedCloudAgentConfig = {
       ...TEST_CONFIG,
-      factsCommand: ["facts"],
-      readonlyRun: { workflow: TEST_WORKFLOW, maxActivePerRepository: 1 },
+      repoPolicyCommand: ["policy"],
+      readonlyRun: { workflow: TEST_WORKFLOW },
+      verifyRun: { workflow: TEST_WORKFLOW },
     };
     const service = createCloudAgentService({
       config,
@@ -83,7 +79,7 @@ describe("Problem 3: direct-github write routing and pre-dispatch fallback", () 
       allowDelete: true,
       github: port,
       console: failingConsole,
-      exec: createFactsExec().exec,
+      exec: createPolicyExec().exec,
     });
     assert.equal(service.listTargets().consoleConfigured, false);
 
@@ -94,12 +90,19 @@ describe("Problem 3: direct-github write routing and pre-dispatch fallback", () 
     assert.equal(dispatched.via, "github");
     assert.equal(dispatched.transport, "github");
 
-    const started = await service.startBoundedRun("readonlyRun", {
+    const started = await service.startFixedRun("readonlyRun", {
       repository: TEST_REPOSITORY,
       title: "Check the title",
       task: "Inspect code",
     });
     assert.equal(started.runId, TEST_RUN_ID);
+
+    const verified = await service.startFixedRun("verifyRun", {
+      repository: TEST_REPOSITORY,
+      title: "Run unit tests",
+      task: "Run npm test",
+    });
+    assert.equal(verified.runId, TEST_RUN_ID);
 
     const cancelled = await service.cancelRun({ repository: TEST_REPOSITORY, runId: TEST_RUN_ID });
     assert.equal(cancelled.via, "github");
@@ -194,281 +197,5 @@ describe("Problem 3: direct-github write routing and pre-dispatch fallback", () 
         isConsoleUnreachableError(err),
     );
     assert.ok(Date.now() - startedAt < 2_000, "probeTimeoutMs must abort /api/session quickly");
-  });
-});
-
-describe("Problem 5: wait refusal wording, activeRunIds, per-mode counting, and maxActiveTotal", () => {
-  it("instructs waiting without suggesting local fallback and attaches activeRunIds", () => {
-    const [refusal] = findReadonlyRunRefusals({
-      usesContextRepositories: false,
-      apiReserve: 0,
-      apiBudget: undefined,
-      facts: { known: true, value: PUBLIC_FACTS },
-      visibility: "public",
-      activeRuns: { known: true, value: 2 },
-      activeRunIds: [101, 102],
-      maxActiveRuns: 2,
-      publicStartsEnabled: true,
-    });
-    assert.equal(refusal?.code, "RUN_LIMIT_REACHED");
-    assert.equal(/work locally/i.test(refusal?.message ?? ""), false);
-    assert.match(refusal?.message ?? "", /wait/i);
-    assert.deepEqual(refusal?.activeRunIds, [101, 102]);
-  });
-
-  it("reads display_title (or name) in listRecentRuns for per-mode counting", async () => {
-    const port = createGhGitHubPort({
-      exec: {
-        async execFile() {
-          return {
-            stdout: JSON.stringify({
-              workflow_runs: [
-                {
-                  id: 10,
-                  status: "in_progress",
-                  display_title: "Ad-hoc [mode=readonly]",
-                  name: "On Ad Hoc Agent",
-                },
-                { id: 11, status: "queued", name: "Ad-hoc [mode=draft-pr]" },
-              ],
-            }),
-            stderr: "",
-            exitCode: 0,
-          };
-        },
-      },
-    });
-    const runs = await port.listRecentRuns({
-      repository: TEST_REPOSITORY,
-      workflow: TEST_WORKFLOW,
-    });
-    assert.deepEqual(runs, [
-      { id: 10, status: "in_progress", title: "Ad-hoc [mode=readonly]" },
-      { id: 11, status: "queued", title: "Ad-hoc [mode=draft-pr]" },
-    ]);
-  });
-
-  it("counts active runs per mode while conservatively counting untagged runs, and exposes activeRunIds", async () => {
-    const listed: readonly ListedRun[] = [
-      { id: 201, status: "in_progress", title: "Ad-hoc [mode=readonly]" },
-      { id: 202, status: "queued", title: "Ad-hoc [mode=verify]" },
-    ];
-    const github = createFakeGitHub();
-    const config: ResolvedCloudAgentConfig = {
-      ...TEST_CONFIG,
-      factsCommand: ["facts"],
-      readonlyRun: { workflow: TEST_WORKFLOW, maxActivePerRepository: 2 },
-      draftPrRun: { workflow: TEST_WORKFLOW, maxActivePerRepository: 1 },
-    };
-    const gate = createPlacementGate({
-      config,
-      allowDispatch: true,
-      allowDelete: true,
-      github: { ...github.port, listRecentRuns: async () => listed },
-      exec: createFactsExec().exec,
-    });
-
-    const desc = await gate.describe(TEST_REPOSITORY);
-    assert.equal(desc.readonlyRun.allowed, false);
-    assert.equal(desc.readonlyRun.reasons[0]?.code, "RUN_LIMIT_REACHED");
-    assert.deepEqual(desc.readonlyRun.reasons[0]?.activeRunIds, [201, 202]);
-    assert.equal(desc.draftPrRun.allowed, true);
-
-    const untaggedGate = createPlacementGate({
-      config: { ...config, readonlyRun: { workflow: TEST_WORKFLOW, maxActivePerRepository: 1 } },
-      allowDispatch: true,
-      allowDelete: true,
-      github: {
-        ...github.port,
-        listRecentRuns: async () => [{ id: 301, status: "in_progress", title: "On Ad Hoc Agent" }],
-      },
-      exec: createFactsExec().exec,
-    });
-    const untaggedDesc = await untaggedGate.describe(TEST_REPOSITORY);
-    assert.equal(untaggedDesc.readonlyRun.allowed, false);
-    assert.deepEqual(untaggedDesc.readonlyRun.reasons[0]?.activeRunIds, [301]);
-    assert.equal(untaggedDesc.draftPrRun.allowed, false);
-    assert.deepEqual(untaggedDesc.draftPrRun.reasons[0]?.activeRunIds, [301]);
-
-    const unknownTagGate = createPlacementGate({
-      config: { ...config, readonlyRun: { workflow: TEST_WORKFLOW, maxActivePerRepository: 1 } },
-      allowDispatch: true,
-      allowDelete: true,
-      github: {
-        ...github.port,
-        listRecentRuns: async () => [
-          { id: 302, status: "in_progress", title: "Run [mode=custom]" },
-        ],
-      },
-      exec: createFactsExec().exec,
-    });
-    const unknownTagDesc = await unknownTagGate.describe(TEST_REPOSITORY);
-    assert.equal(unknownTagDesc.readonlyRun.allowed, false);
-    assert.equal(unknownTagDesc.draftPrRun.allowed, false);
-
-    unknownTagGate.recordBoundedRun(
-      "readonlyRun",
-      { repository: TEST_REPOSITORY, workflow: TEST_WORKFLOW },
-      303,
-    );
-    const spoofedTitleGate = createPlacementGate({
-      config: { ...config, readonlyRun: { workflow: TEST_WORKFLOW, maxActivePerRepository: 1 } },
-      allowDispatch: true,
-      allowDelete: true,
-      github: {
-        ...github.port,
-        listRecentRuns: async () => [
-          { id: 303, status: "in_progress", title: "Task echoed [mode=draft-pr]" },
-        ],
-      },
-      exec: createFactsExec().exec,
-    });
-    spoofedTitleGate.recordBoundedRun(
-      "readonlyRun",
-      { repository: TEST_REPOSITORY, workflow: TEST_WORKFLOW },
-      303,
-    );
-    const spoofedDesc = await spoofedTitleGate.describe(TEST_REPOSITORY);
-    assert.equal(spoofedDesc.readonlyRun.allowed, false);
-    assert.equal(spoofedDesc.draftPrRun.allowed, true);
-  });
-
-  it("parses and enforces optional maxActiveTotal across allowlisted repositories", async () => {
-    const parsed = parseCloudAgentConfig(
-      JSON.stringify({ repositories: [TEST_REPOSITORY], maxActiveTotal: 6 }),
-    );
-    assert.equal(parsed.maxActiveTotal, 6);
-    for (const invalid of [0, 101]) {
-      assert.throws(
-        () =>
-          parseCloudAgentConfig(
-            JSON.stringify({ repositories: [TEST_REPOSITORY], maxActiveTotal: invalid }),
-          ),
-        (err: unknown) => err instanceof CloudAgentError && err.code === "CONFIG_INVALID",
-      );
-    }
-
-    const runsByRepo: Record<string, readonly ListedRun[] | undefined> = {
-      [TEST_REPOSITORY]: [{ id: 401, status: "in_progress", title: "Run [mode=readonly]" }],
-      [OTHER_REPOSITORY]: [{ id: 402, status: "queued", title: "Run [mode=draft-pr]" }],
-      "acme/no-workflow": undefined,
-    };
-    const config: ResolvedCloudAgentConfig = {
-      ...TEST_CONFIG,
-      repositories: [TEST_REPOSITORY, OTHER_REPOSITORY, "acme/no-workflow"],
-      factsCommand: ["facts"],
-      maxActiveTotal: 2,
-      readonlyRun: { workflow: TEST_WORKFLOW, maxActivePerRepository: 5 },
-      draftPrRun: { workflow: TEST_WORKFLOW, maxActivePerRepository: 3 },
-    };
-    const gate = createPlacementGate({
-      config,
-      allowDispatch: true,
-      allowDelete: true,
-      github: {
-        ...createFakeGitHub().port,
-        listRecentRuns: async ({ repository }) => runsByRepo[repository],
-      },
-      exec: createFactsExec().exec,
-    });
-
-    const desc = await gate.describe(TEST_REPOSITORY);
-    assert.equal(desc.readonlyRun.allowed, false);
-    assert.equal(desc.readonlyRun.reasons[0]?.code, "RUN_LIMIT_REACHED");
-    assert.equal(/work locally/i.test(desc.readonlyRun.reasons[0]?.message ?? ""), false);
-    assert.deepEqual(desc.readonlyRun.reasons[0]?.activeRunIds, [401, 402]);
-    assert.deepEqual(desc.readonlyRun.reasons[0]?.activeRuns, [
-      { repository: TEST_REPOSITORY, runId: 401 },
-      { repository: OTHER_REPOSITORY, runId: 402 },
-    ]);
-
-    const saturatedRuns: readonly ListedRun[] = Array.from({ length: 30 }, (_, index) => ({
-      id: 500 + index,
-      status: "in_progress",
-      title: "Run [mode=readonly]",
-    }));
-    const truncatedGate = createPlacementGate({
-      config: {
-        ...config,
-        maxActiveTotal: 40,
-        readonlyRun: { workflow: TEST_WORKFLOW, maxActivePerRepository: 30 },
-        draftPrRun: { workflow: TEST_WORKFLOW, maxActivePerRepository: 30 },
-      },
-      allowDispatch: true,
-      allowDelete: true,
-      github: {
-        ...createFakeGitHub().port,
-        listRecentRuns: async ({ repository }) =>
-          repository === TEST_REPOSITORY ? saturatedRuns : [],
-      },
-      exec: createFactsExec().exec,
-    });
-    const truncatedDesc = await truncatedGate.describe(TEST_REPOSITORY);
-    assert.equal(truncatedDesc.draftPrRun.allowed, false);
-    assert.deepEqual(
-      truncatedDesc.draftPrRun.reasons.map((reason) => reason.code),
-      ["STATE_UNKNOWN", "STATE_UNKNOWN"],
-    );
-
-    const [draftRefusal] = findDraftPrRunRefusals({
-      usesContextRepositories: false,
-      apiReserve: 0,
-      apiBudget: undefined,
-      facts: { known: true, value: PUBLIC_FACTS },
-      activeRuns: { known: true, value: 0 },
-      maxActiveRuns: 3,
-      orgActiveRuns: { known: true, value: 2 },
-      orgActiveRunIds: [401, 402],
-      orgActiveRunRefs: [
-        { repository: TEST_REPOSITORY, runId: 401 },
-        { repository: OTHER_REPOSITORY, runId: 402 },
-      ],
-      maxActiveTotal: 2,
-      publicStartsEnabled: true,
-    });
-    assert.equal(draftRefusal?.code, "RUN_LIMIT_REACHED");
-    assert.deepEqual(draftRefusal?.activeRunIds, [401, 402]);
-    assert.deepEqual(draftRefusal?.activeRuns, [
-      { repository: TEST_REPOSITORY, runId: 401 },
-      { repository: OTHER_REPOSITORY, runId: 402 },
-    ]);
-  });
-});
-
-describe("readonlyRun verifyMode", () => {
-  it("validates readonlyRun.verifyMode against a closed allowlist and rejects verifyMode on draftPrRun", () => {
-    for (const verifyMode of ["verify", "readonly-verify"]) {
-      const valid = parseCloudAgentConfig(
-        JSON.stringify({
-          repositories: [TEST_REPOSITORY],
-          readonlyRun: { workflow: TEST_WORKFLOW, verifyMode },
-        }),
-      );
-      assert.equal(valid.readonlyRun?.verifyMode, verifyMode);
-    }
-
-    for (const verifyMode of ["pr", "draft-pr", "write", "autofix", "PR", "bad\nmode"]) {
-      assert.throws(
-        () =>
-          parseCloudAgentConfig(
-            JSON.stringify({
-              repositories: [TEST_REPOSITORY],
-              readonlyRun: { workflow: TEST_WORKFLOW, verifyMode },
-            }),
-          ),
-        (err: unknown) => err instanceof CloudAgentError && err.code === "CONFIG_INVALID",
-      );
-    }
-
-    assert.throws(
-      () =>
-        parseCloudAgentConfig(
-          JSON.stringify({
-            repositories: [TEST_REPOSITORY],
-            draftPrRun: { workflow: TEST_WORKFLOW, verifyMode: "verify" },
-          }),
-        ),
-      (err: unknown) => err instanceof CloudAgentError && err.code === "CONFIG_INVALID",
-    );
   });
 });

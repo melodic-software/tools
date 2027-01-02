@@ -1,5 +1,7 @@
-import type { CooldownLatchPort } from "./cooldown-latch.ts";
 import type { EtagCachePort } from "./etag-cache.ts";
+import type { RateLimitGatePort } from "./rate-limit-gate.ts";
+import type { HeadroomSnapshotStore } from "./rate-limit-headroom.ts";
+import type { WritePacerPort } from "./write-pacer.ts";
 
 interface ExecResult {
   readonly stdout: string;
@@ -29,7 +31,9 @@ export interface GhRunner {
   readonly gh: string;
   readonly timeoutMs: number;
   readonly etagCache?: EtagCachePort | undefined;
-  readonly cooldownLatch?: CooldownLatchPort | undefined;
+  readonly rateLimitGate?: RateLimitGatePort | undefined;
+  readonly writePacer?: WritePacerPort | undefined;
+  readonly headroomStore?: HeadroomSnapshotStore | undefined;
   runGh(
     args: readonly string[],
     opts?: { readonly timeoutMs?: number | undefined; readonly signal?: AbortSignal | undefined },

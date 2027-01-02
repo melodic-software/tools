@@ -1,4 +1,9 @@
-import type { PrStatusSummary, RunStatusSummary } from "@melodic-software/github-cli";
+import type {
+  BackoffWindow,
+  PrStatusSummary,
+  RateLimitScope,
+  RunStatusSummary,
+} from "@melodic-software/github-cli";
 
 export type CloudAgentTransport = "console" | "github" | "gh-fallback";
 
@@ -47,52 +52,27 @@ export interface IssueStatusSummary {
   readonly subIssuesTruncated: boolean;
 }
 
-export interface ListedRun {
-  readonly id: number | undefined;
-  readonly status: string;
-  readonly title?: string | undefined;
-}
-
 interface RepositoryMetadata {
   readonly id: number;
   readonly visibility: string;
   readonly isPrivate: boolean;
 }
 
-export interface ApiBudget {
+export interface RateLimitStatus {
   readonly remaining: number;
   readonly resetsAt: string;
 }
 
 export interface RateLimits {
-  readonly rest: ApiBudget;
-  readonly graphql: ApiBudget;
-}
-
-export interface OpenPullRequest {
-  readonly number: number;
-  readonly title: string;
-  readonly isDraft: boolean;
-  readonly files: readonly string[];
-  readonly hasAllFiles: boolean;
-}
-
-export interface OpenPullRequestList {
-  readonly total: number;
-  readonly pullRequests: readonly OpenPullRequest[];
-  readonly graphqlPoints?: number | undefined;
+  readonly rest: RateLimitStatus;
+  readonly graphql: RateLimitStatus | null;
 }
 
 export interface GitHubPort {
   getRepositoryMetadata(request: { readonly repository: string }): Promise<RepositoryMetadata>;
-  getApiBudget(): Promise<ApiBudget>;
+  getRestHeadroom(): Promise<RateLimitStatus>;
   getRateLimits(): Promise<RateLimits>;
-  /** Resolves to undefined when the repository has no such workflow. */
-  listRecentRuns(request: {
-    readonly repository: string;
-    readonly workflow: string;
-  }): Promise<readonly ListedRun[] | undefined>;
-  listOpenPullRequests(request: { readonly repository: string }): Promise<OpenPullRequestList>;
+  readActiveBackoff?(scope?: RateLimitScope): Promise<BackoffWindow | undefined>;
   dispatchWorkflow(request: DispatchWorkflowRequest): Promise<DispatchWorkflowResult>;
   createIssue(request: CreateIssueRequest): Promise<CreatedIssue>;
   linkSubIssue(request: {

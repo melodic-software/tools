@@ -4,7 +4,6 @@ import { describe, it } from "node:test";
 import { HELP_TEXT, runCli } from "./cli.ts";
 import type { ResolvedCloudAgentConfig } from "./config.ts";
 import {
-  STARTED_DRAFT_PR_RUN,
   STARTED_RUN,
   TEST_CONFIG,
   TEST_CONTEXT_REPOSITORY,
@@ -12,17 +11,18 @@ import {
   TEST_REPOSITORY,
   TEST_WORKFLOW,
 } from "./test-support/config.ts";
-import { createFactsExec, PUBLIC_FACTS } from "./test-support/facts-command.ts";
-import { createFakeGitHub } from "./test-support/github-port.ts";
+import { API_RESET, createFakeGitHub } from "./test-support/github-port.ts";
 import { connectCloudAgent, parseToolJson } from "./test-support/mcp-client.ts";
+import { createPolicyExec, PUBLIC_POLICY } from "./test-support/policy-command.ts";
 
-const FIXED_MODE = { workflow: TEST_WORKFLOW, maxActivePerRepository: 1 };
+const FIXED_MODE = { workflow: TEST_WORKFLOW };
 const CONFIG: ResolvedCloudAgentConfig = {
   ...TEST_CONFIG,
   repositories: [TEST_REPOSITORY, TEST_CONTEXT_REPOSITORY],
-  apiReserve: 500,
-  factsCommand: ["facts"],
+  rateLimitHeadroomFloor: 500,
+  repoPolicyCommand: ["policy"],
   readonlyRun: FIXED_MODE,
+  verifyRun: FIXED_MODE,
   draftPrRun: FIXED_MODE,
 };
 
@@ -30,15 +30,17 @@ interface Scenario {
   readonly name: string;
   readonly config?: ResolvedCloudAgentConfig;
   readonly state?: Parameters<typeof createFakeGitHub>[0];
-  readonly facts?: object;
+  readonly policy?: object;
   readonly tool: string;
   readonly input: Record<string, unknown>;
   readonly argv: readonly string[];
-  readonly expected: readonly string[];
+  readonly expectedCode: "PolicyDenied" | "CapacityRefused";
+  readonly expectedReasons: readonly string[];
 }
 
 interface Answer {
   readonly code?: string;
+  readonly retryAt?: string;
   readonly reasons?: readonly { readonly code: string }[];
   readonly contextRepositoriesAllowed?: boolean | null;
 }
@@ -55,20 +57,39 @@ const START_ARGV = [
 
 const SCENARIOS: readonly Scenario[] = [
   {
-    name: "a read-only start at the run limit",
-    state: { activeRuns: 1 },
+    name: "a read-only start when REST headroom is low (CapacityRefused)",
+    state: { remainingApiCalls: 10 },
     tool: "start_readonly_cloud_run",
     input: START_INPUT,
     argv: ["start-readonly", ...START_ARGV],
-    expected: ["RUN_LIMIT_REACHED"],
+    expectedCode: "CapacityRefused",
+    expectedReasons: ["RATE_LIMIT_HEADROOM_LOW"],
+  },
+  {
+    name: "a verify start when backoff window is active (CapacityRefused)",
+    state: {
+      activeBackoff: {
+        schemaVersion: 1,
+        scope: "rest",
+        untilMs: Date.parse(API_RESET),
+        reason: "HTTP 429 Retry-After",
+        recordedAtMs: Date.parse(API_RESET) - 60_000,
+      },
+    },
+    tool: "start_verify_cloud_run",
+    input: START_INPUT,
+    argv: ["start-verify", ...START_ARGV],
+    expectedCode: "CapacityRefused",
+    expectedReasons: ["RATE_LIMIT_BACKOFF_ACTIVE"],
   },
   {
     name: "a read-only start that names a context repository where they are off",
-    facts: { crossRepositoryRead: false },
+    policy: { crossRepositoryRead: false },
     tool: "start_readonly_cloud_run",
     input: { ...START_INPUT, contextRepos: [TEST_CONTEXT_REPOSITORY] },
     argv: ["start-readonly", ...START_ARGV, "--context-repo", TEST_CONTEXT_REPOSITORY],
-    expected: ["CONTEXT_REPOSITORIES_OFF"],
+    expectedCode: "PolicyDenied",
+    expectedReasons: ["CONTEXT_REPOSITORIES_OFF"],
   },
   {
     name: "a read-only start on a public repository where they are off",
@@ -76,36 +97,40 @@ const SCENARIOS: readonly Scenario[] = [
     tool: "start_readonly_cloud_run",
     input: START_INPUT,
     argv: ["start-readonly", ...START_ARGV],
-    expected: ["PUBLIC_STARTS_OFF"],
+    expectedCode: "PolicyDenied",
+    expectedReasons: ["PUBLIC_STARTS_OFF"],
   },
   {
-    name: "a draft pull request start for several reasons at once",
+    name: "a draft pull request start for several reasons at once (PolicyDenied takes precedence)",
     state: { remainingApiCalls: 1 },
-    facts: { visibility: "private", usageAllowance: "exhausted" },
+    policy: { visibility: "private", includedComputeAvailable: false },
     tool: "start_draft_pr_cloud_run",
     input: START_INPUT,
     argv: ["start-draft-pr", ...START_ARGV],
-    expected: ["API_RESERVE_REACHED", "USAGE_ALLOWANCE_EXHAUSTED"],
+    expectedCode: "PolicyDenied",
+    expectedReasons: ["RATE_LIMIT_HEADROOM_LOW", "INCLUDED_COMPUTE_EXHAUSTED"],
   },
   {
     name: "a draft pull request start where changes are not allowed",
-    facts: { changesAllowed: false },
+    policy: { changesAllowed: false },
     tool: "start_draft_pr_cloud_run",
     input: START_INPUT,
     argv: ["start-draft-pr", ...START_ARGV],
-    expected: ["CHANGES_NOT_ALLOWED"],
+    expectedCode: "PolicyDenied",
+    expectedReasons: ["CHANGES_NOT_ALLOWED"],
   },
   {
-    name: "a dispatch without cloud budget",
-    facts: { visibility: "private", usageAllowance: "exhausted" },
+    name: "a dispatch with workflows disabled",
+    policy: { visibility: "public", workflowsEnabled: false },
     tool: "dispatch_cloud_workflow",
     input: { repository: TEST_REPOSITORY, workflow: TEST_WORKFLOW },
     argv: ["dispatch", "--allow-dispatch", "--repo", TEST_REPOSITORY, "--workflow", TEST_WORKFLOW],
-    expected: ["USAGE_ALLOWANCE_EXHAUSTED"],
+    expectedCode: "PolicyDenied",
+    expectedReasons: ["WORKFLOWS_DISABLED"],
   },
   {
-    name: "a delegation that adds a trigger label without cloud budget",
-    facts: { visibility: "private", usageAllowance: "exhausted" },
+    name: "a delegation that adds a trigger label with included compute exhausted",
+    policy: { visibility: "private", includedComputeAvailable: false },
     tool: "delegate_cloud_issue",
     input: { repository: TEST_REPOSITORY, title: "Task", body: "", triggerLabels: ["run-agent"] },
     argv: [
@@ -118,17 +143,24 @@ const SCENARIOS: readonly Scenario[] = [
       "--trigger-label",
       "run-agent",
     ],
-    expected: ["USAGE_ALLOWANCE_EXHAUSTED"],
+    expectedCode: "PolicyDenied",
+    expectedReasons: ["INCLUDED_COMPUTE_EXHAUSTED"],
   },
 ];
 
-function openScenario({ config = CONFIG, state, facts }: Scenario) {
+function openScenario({
+  config = CONFIG,
+  state,
+  policy,
+}: Pick<Scenario, "config" | "state" | "policy">) {
   const github = createFakeGitHub(state);
-  const { exec } = createFactsExec({ stdout: JSON.stringify({ ...PUBLIC_FACTS, ...facts }) });
+  const { exec } = createPolicyExec({ stdout: JSON.stringify({ ...PUBLIC_POLICY, ...policy }) });
   return { options: { config, github: github.port, exec }, calls: github.calls };
 }
 
-async function callOverMcp(scenario: Scenario) {
+async function callOverMcp(
+  scenario: Pick<Scenario, "config" | "state" | "policy" | "tool" | "input">,
+) {
   const { options, calls } = openScenario(scenario);
   const { client, close } = await connectCloudAgent({ ...options, allowDispatch: true });
   try {
@@ -139,7 +171,7 @@ async function callOverMcp(scenario: Scenario) {
   }
 }
 
-async function callOverCli(scenario: Scenario) {
+async function callOverCli(scenario: Pick<Scenario, "config" | "state" | "policy" | "argv">) {
   const { options, calls } = openScenario(scenario);
   const written = { stdout: "", stderr: "" };
   const io = {
@@ -161,10 +193,13 @@ describe("refusals over MCP and the CLI", () => {
       const overCli = await callOverCli(scenario);
       assert.deepEqual(overCli, overMcp);
       assert.equal(overCli.failed, true);
-      assert.equal(overCli.answer.code, "POLICY_DENIED");
+      assert.equal(overCli.answer.code, scenario.expectedCode);
+      if (scenario.expectedCode === "CapacityRefused") {
+        assert.equal(overCli.answer.retryAt, API_RESET);
+      }
       assert.deepEqual(
-        overCli.answer.reasons?.map((reason) => reason.code),
-        scenario.expected,
+        overCli.answer.reasons?.map((reason: { readonly code: string }) => reason.code),
+        scenario.expectedReasons,
       );
       const changing = /dispatch|createIssue|linkSubIssue|addLabels|cancel|delete/;
       assert.deepEqual(
@@ -175,12 +210,12 @@ describe("refusals over MCP and the CLI", () => {
   }
 
   it("keeps the raw cause of a failed read in the server log and out of both answers", async () => {
-    const localDetail = "Command failed: /srv/tools/facts --key local-only";
+    const localDetail = "Command failed: /srv/tools/policy --key local-only";
     const argv = ["start-draft-pr", ...START_ARGV];
     const options = {
       config: CONFIG,
       github: createFakeGitHub().port,
-      exec: createFactsExec({ exitCode: 3, stderr: localDetail }).exec,
+      exec: createPolicyExec({ exitCode: 3, stderr: localDetail }).exec,
     };
     const logs: string[] = [];
     const { client, close } = await connectCloudAgent({
@@ -211,14 +246,11 @@ describe("refusals over MCP and the CLI", () => {
   });
 
   it("describes a target with the same answer", async () => {
-    const scenario: Scenario = {
-      name: "describe",
-      state: { activeRuns: 1 },
-      facts: { changesAllowed: false, crossRepositoryRead: false },
+    const scenario = {
+      policy: { changesAllowed: false, crossRepositoryRead: false },
       tool: "describe_cloud_target",
       input: { repository: TEST_REPOSITORY },
       argv: ["describe", "--repo", TEST_REPOSITORY],
-      expected: [],
     };
     const overMcp = await callOverMcp(scenario);
     const overCli = await callOverCli(scenario);
@@ -229,30 +261,22 @@ describe("refusals over MCP and the CLI", () => {
 });
 
 describe("accepted starts over MCP and the CLI", () => {
-  const verifyConfig: ResolvedCloudAgentConfig = {
-    ...CONFIG,
-    readonlyRun: { ...FIXED_MODE, verifyMode: "verify" },
-  };
   const starts = [
     { tool: "start_readonly_cloud_run", argv: ["start-readonly"], mode: "readonly" },
-    {
-      tool: "start_readonly_cloud_run",
-      argv: ["start-readonly"],
-      config: verifyConfig,
-      mode: "verify",
-    },
     {
       tool: "start_readonly_cloud_run",
       argv: ["start-readonly", "--branch", "feature/review-me"],
       mode: "readonly",
       branch: "feature/review-me",
     },
+    { tool: "start_verify_cloud_run", argv: ["start-verify"], mode: "verify" },
     {
-      tool: "start_draft_pr_cloud_run",
-      argv: ["start-draft-pr"],
-      config: verifyConfig,
-      mode: "draft-pr",
+      tool: "start_verify_cloud_run",
+      argv: ["start-verify", "--branch", "feature/check-me"],
+      mode: "verify",
+      branch: "feature/check-me",
     },
+    { tool: "start_draft_pr_cloud_run", argv: ["start-draft-pr"], mode: "draft-pr" },
     {
       tool: "start_draft_pr_cloud_run",
       argv: ["start-draft-pr", "--branch", "feature/build-on-me"],
@@ -260,22 +284,19 @@ describe("accepted starts over MCP and the CLI", () => {
       branch: "feature/build-on-me",
     },
   ];
-  for (const { tool, argv, config, mode, branch } of starts) {
+  for (const { tool, argv, mode, branch } of starts) {
     const name = `${argv.join(" ")} in ${mode} mode`;
     it(`sends the same inputs and returns the run for ${name}`, async () => {
-      const scenario: Scenario = {
-        name,
-        ...(config === undefined ? {} : { config }),
+      const scenario = {
         tool,
         input: { ...START_INPUT, contextRepos: [TEST_CONTEXT_REPOSITORY], branch },
         argv: [...argv, ...START_ARGV, "--context-repo", TEST_CONTEXT_REPOSITORY],
-        expected: [],
       };
       const overMcp = await callOverMcp(scenario);
       const overCli = await callOverCli(scenario);
       assert.deepEqual(overCli, overMcp);
       assert.equal(overCli.failed, false);
-      assert.deepEqual(overCli.answer, mode === "draft-pr" ? STARTED_DRAFT_PR_RUN : STARTED_RUN);
+      assert.deepEqual(overCli.answer, STARTED_RUN);
       const branchInput = branch === undefined ? "" : `"base_branch":"${branch}",`;
       assert.equal(
         overCli.calls.at(-1),
@@ -284,20 +305,21 @@ describe("accepted starts over MCP and the CLI", () => {
     });
   }
 
-  it("lists --branch for both start commands in the help text, and no --run-tests", () => {
+  it("lists --branch for all three start commands in the help text, and no --run-tests", () => {
     assert.match(HELP_TEXT, /start-readonly .*\n.*\[--branch <name>\]/);
+    assert.match(HELP_TEXT, /start-verify .*\n.*\[--branch <name>\]/);
     assert.match(HELP_TEXT, /start-draft-pr .*\n.*\[--branch <name>\]/);
     assert.doesNotMatch(HELP_TEXT, /run-tests/);
   });
 
-  it("refuses --run-tests and says that it is no longer needed", async () => {
+  it("refuses --run-tests and directs callers to start-verify", async () => {
     const github = createFakeGitHub();
-    const facts = createFactsExec();
+    const policy = createPolicyExec();
     let stderr = "";
     const exitCode = await runCli(["start-readonly", ...START_ARGV, "--run-tests"], {
-      config: verifyConfig,
+      config: CONFIG,
       github: github.port,
-      exec: facts.exec,
+      exec: policy.exec,
       io: {
         stdout: () => {},
         stderr: (text) => {
@@ -306,10 +328,7 @@ describe("accepted starts over MCP and the CLI", () => {
       },
     });
     assert.equal(exitCode, 2);
-    assert.match(
-      JSON.parse(stderr).error,
-      /--run-tests is no longer needed.*every read-only run.*readonlyRun\.verifyMode/,
-    );
-    assert.deepEqual([github.calls, facts.calls], [[], []]);
+    assert.match(JSON.parse(stderr).error, /--run-tests has been retired.*start-verify/);
+    assert.deepEqual([github.calls, policy.calls], [[], []]);
   });
 });
