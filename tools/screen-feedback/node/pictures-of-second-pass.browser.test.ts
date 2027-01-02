@@ -74,7 +74,9 @@ for (const kind of kinds) {
     await person.click(".editor textarea");
     await person.write("Two beds wide");
     await page.keyboard.press("Control+Enter");
-    await person.isEmpty("Reply");
+    await person.seesNoLonger("Send now");
+    await person.press("1");
+    await person.seesKey("In the panel");
     await page.mouse.move(2, 2);
     await person.goToKey("Reply");
     await shoot("zoom-conversation");
