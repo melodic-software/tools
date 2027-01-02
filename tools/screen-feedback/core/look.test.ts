@@ -145,7 +145,7 @@ test("the palettes of the design system come as they are, and only what cannot b
       .filter(([name]) => !name.includes("ink") && colorIn(lines, name) !== set[name as "best"])
       .map(([name]) => name);
     assert.deepEqual(others.toSorted(), repairs);
-    assert.equal(lines["color-scheme"], `${colorScheme} !important`);
+    assert.equal(lines["color-scheme"], colorScheme);
     assert.deepEqual(
       ["count", "on-count", "go-line"].map((name) => colorIn(lines, name)),
       [set.usable, set["on-mark"], "#0000"],
@@ -179,7 +179,7 @@ test("with a panel by hand the tool is as light or dark as that panel", () => {
   const schemes = ["#ffffff", "#000000"].map(
     (surface) => linesOn(onRed, { palette: "own", surface })["color-scheme"],
   );
-  assert.deepEqual(schemes, ["light !important", "dark !important"]);
+  assert.deepEqual(schemes, ["light", "dark"]);
 });
 
 test("each value of the form arrives in its line", () => {
