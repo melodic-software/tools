@@ -12,6 +12,10 @@ export function storedContents() {
       unanswered.set(item.id, [...before, contentOf(item)]);
     },
     noteAnswer: (id: string): void => void unanswered.delete(id),
+    noteStored({ item }: Edit): void {
+      storedAs.set(item.id, contentOf(item));
+      unanswered.delete(item.id);
+    },
     isChanged: (item: Item): boolean => contentOf(item) !== storedAs.get(item.id),
     basedOnStored(item: Item): Edit {
       const basedOn = storedAs.get(item.id);

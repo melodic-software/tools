@@ -177,8 +177,7 @@ export function openDrafts(given: Given): OwnDrafts {
       }
       return false;
     }
-    contents.set(item.id, contentOf(edit.item));
-    contents.noteAnswer(item.id);
+    contents.noteStored(edit);
     const named = filesOf(edit.item);
     for (const id of named) {
       unnamed.delete(id);
