@@ -44,6 +44,8 @@ export function withSaid(answers: Answers, question: string, change: Change): An
   const others = answers.filter((one) => !("question" in one && one.question === question));
   return Object.keys(said).length > 0 ? [...others, { question, ...said }] : others;
 }
+export const commentsIn = (answers: Answers): string[] =>
+  answers.flatMap((one) => ("comments" in one ? (one.comments ?? []) : []));
 export const withoutComments = (
   answers: Answers,
   isGone: (comment: string) => boolean,
@@ -94,11 +96,17 @@ export function progressIn(step: Step, answers: Answers, textIn: TextIn): Progre
 
 export type Missing =
   | { readonly is: "text" | "mark"; readonly question: string; readonly option: string }
+  | { readonly is: "answer"; readonly question: string }
   | { readonly is: "options"; readonly question: string; readonly minItems: number }
+  | { readonly is: "fewer-options"; readonly question: string; readonly maxItems: number }
   | { readonly is: "everything" };
 
 function halfAnswered(question: Question, given: Given): Missing | undefined {
-  if (!("options" in question) || given.answer === undefined) {
+  if (!("options" in question)) {
+    const isBegun = given.answer !== undefined || given.text !== undefined;
+    return isBegun ? { is: "answer", question: question.id } : undefined;
+  }
+  if (given.answer === undefined) {
     return undefined;
   }
   const chosen = [given.answer].flat().map(String);
@@ -106,7 +114,11 @@ function halfAnswered(question: Question, given: Given): Missing | undefined {
   if (option?.needs) {
     return { is: option.needs, question: question.id, option: option.label };
   }
-  const { minItems = 1 } = "minItems" in question ? question : {};
+  const { minItems = 1, maxItems = chosen.length } =
+    question.kind === "multi-select" ? question : {};
+  if (chosen.length > maxItems) {
+    return { is: "fewer-options", question: question.id, maxItems };
+  }
   return { is: "options", question: question.id, minItems };
 }
 export function missingIn(step: Step, answers: Answers, textIn: TextIn): Missing | undefined {
@@ -120,6 +132,24 @@ export function missingIn(step: Step, answers: Answers, textIn: TextIn): Missing
   }
   const { answered, all } = progressIn(step, answers, textIn);
   return all > 0 && answered === 0 ? { is: "everything" } : undefined;
+}
+
+export interface Gap {
+  readonly step: number;
+  readonly missing: Missing;
+}
+export function firstGap(
+  steps: readonly Step[],
+  answers: Answers,
+  textIn: TextIn,
+): Gap | undefined {
+  for (const [step, one] of steps.entries()) {
+    const missing = missingIn(one, answers, textIn);
+    if (missing && missing.is !== "everything") {
+      return { step, missing };
+    }
+  }
+  return undefined;
 }
 
 const skippedQuestion = (answers: Answers, { id }: Question): AnswerToRequest => {
@@ -188,6 +218,15 @@ export function questionForComment(step: Step, isOnPage: boolean): string | unde
   return isOnPage && more.length === 0 ? forMark?.id : undefined;
 }
 
+export const questionsByComment = (answers: Answers): (readonly [string, string])[] =>
+  answers.flatMap((one) =>
+    "comments" in one ? (one.comments ?? []).map((id) => [id, one.question] as const) : [],
+  );
+export function withComment(answers: Answers, question: string, id: string): AnswerToRequest[] {
+  const comments: readonly string[] = saidTo(answers, question).comments ?? [];
+  const [first = id, ...rest] = comments.includes(id) ? comments : [...comments, id];
+  return withSaid(answers, question, { comments: [first, ...rest] });
+}
 export const withComments = (
   step: Step,
   answers: Answers,
@@ -198,9 +237,7 @@ export const withComments = (
     if (question === undefined) {
       return now;
     }
-    const comments: readonly string[] = saidTo(now, question).comments ?? [];
-    const [first = id, ...rest] = comments.includes(id) ? comments : [...comments, id];
-    return withSaid(now, question, { comments: [first, ...rest] });
+    return withComment(now, question, id);
   }, answers);
 
 function chosenIn(step: Step, answers: Answers): (Settings | undefined)[] {

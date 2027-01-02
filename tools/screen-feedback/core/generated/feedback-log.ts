@@ -296,7 +296,7 @@ interface SvgSelector {
 interface FragmentSelector {
   type: "FragmentSelector";
   /**
-   * What the value is: http://www.w3.org/TR/media-frags/ for a time in a video, https://melodicsoftware.com/ns/screen-feedback#role for a role with a name, https://melodicsoftware.com/ns/screen-feedback#object for the name that the application gives to an object that it draws, in sf:covers.
+   * What the value is: http://www.w3.org/TR/media-frags/ for a time in a video, https://melodicsoftware.com/ns/screen-feedback#role for a role with a name, such as button "Save", https://melodicsoftware.com/ns/screen-feedback#object for the name that the application gives to an object that it draws, in sf:covers.
    */
   conformsTo: string;
   value: string;

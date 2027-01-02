@@ -240,6 +240,16 @@ export const sessionSuite = (place: string, newStorage: () => Promise<Storage>):
       assert.equal(namesOf(numberedComments).get(id(7))?.number, 5, "no number is used again");
     });
 
+    test("A draft stayed although a log with the same words had been read in.", async () => {
+      const { person, agent } = await openWithOneTab(await newStorage());
+      const first = comment(1, "Wider");
+      await agent.import([sent(10, first)]);
+      await person.keep(comment(1, "Slower", { modified: at(20) }));
+      const later = new Date(Date.now() + 1000).toISOString();
+      await agent.import([sent(30, comment(1, "Slower", { modified: later }))]);
+      assert.deepEqual(windowIn(person)().drafts, []);
+    });
+
     test("The address of a page could still be read after its comments were cleared.", async () => {
       const storage = await newStorage();
       const session = await openWithOneTab(storage);

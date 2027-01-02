@@ -3,10 +3,6 @@ import type { PageStyle, Scheme } from "./page-colors.ts";
 import { colorsOn, type PageSeen } from "./theme-colors.ts";
 
 export type Lines = Readonly<Record<string, string>>;
-export const declarationsOf = (lines: Lines): string =>
-  Object.entries(lines)
-    .map(([name, value]) => `${name}: ${value};`)
-    .join(" ");
 
 const percent = 100;
 const ownLetters = '"Screen Words", sans-serif';
@@ -76,6 +72,6 @@ export function lookOn(page: PageSeen, look: Look): Lines {
     "--lift": `calc(${(0.1875 * buttonDepth) / percent} * var(--u))`,
     "--afloat": `inset 0 1px 0 var(--paint-shine), 0 0 0 ${border}px var(--paint-edge), ${shadowFor(shadow, colorScheme)}`,
     "--solid": `${opacity}%`,
-    "color-scheme": `${colorScheme} !important`,
+    "color-scheme": colorScheme,
   };
 }

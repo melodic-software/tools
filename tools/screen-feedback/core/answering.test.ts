@@ -3,6 +3,8 @@ import test from "node:test";
 
 import {
   type Answers,
+  commentsIn,
+  firstGap,
   missingIn,
   onlyNew,
   progressIn,
@@ -47,6 +49,18 @@ test("an option that needs words asks for them, and a comment brings them too", 
   assert.equal(missingIn(step, said, words), undefined);
 });
 
+test("An option without the words that it needs was sent from the check.", () => {
+  const steps = [stepOf(guide, 0), stepOf(approve, 0)];
+  const half = withSaid(skipped(stepOf(guide, 0), []), "sign-off", { answer: "request-changes" });
+  assert.deepEqual(firstGap(steps, half, words), {
+    step: 1,
+    missing: { is: "text", question: "sign-off", option: "Request changes" },
+  });
+  const whole = withSaid(half, "sign-off", { comments: ["spoken"] });
+  assert.equal(firstGap(steps, whole, words), undefined);
+  assert.deepEqual(commentsIn(whole), ["spoken"]);
+});
+
 test("too few options are told with the least number", () => {
   const some = changedRequest("choose", {
     "steps[0].questions[0]": {
@@ -62,6 +76,33 @@ test("too few options are told with the least number", () => {
   });
   const missing = missingIn(stepOf(some, 0), [{ question: "layout", answer: ["a"] }], words);
   assert.deepEqual(missing, { is: "options", question: "layout", minItems: 2 });
+});
+
+test("An answer that did not count was dropped without a word when another one was given.", () => {
+  const several = changedRequest("choose", {
+    "steps[0].questions": [
+      { id: "again", question: "Again?", kind: "text" },
+      { id: "gap", question: "How wide?", kind: "number", min: 0, max: 10, step: 1 },
+      { id: "where", question: "Where?", kind: "mark" },
+      {
+        id: "which",
+        question: "Which one?",
+        kind: "multi-select",
+        maxItems: 1,
+        options: [
+          { id: "a", label: "A" },
+          { id: "b", label: "B" },
+        ],
+      },
+    ],
+  });
+  const said = withSaid([], "again", { text: "A reminder" });
+  const missingWith = (question: string, given: Parameters<typeof withSaid>[2]) =>
+    missingIn(stepOf(several, 0), withSaid(said, question, given), words);
+  assert.deepEqual(missingWith("gap", { answer: 40 }), { is: "answer", question: "gap" });
+  assert.deepEqual(missingWith("where", { text: "There" }), { is: "answer", question: "where" });
+  const tooMany = { is: "fewer-options", question: "which", maxItems: 1 };
+  assert.deepEqual(missingWith("which", { answer: ["a", "b"] }), tooMany);
 });
 
 test("an answer that is emptied is gone, and a skipped one becomes an answer again", () => {

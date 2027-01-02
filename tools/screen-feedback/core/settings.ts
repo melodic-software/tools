@@ -22,8 +22,11 @@ import {
 } from "./look-rules.ts";
 import {
   type Given,
+  isRecord,
   mistakeInPlacement,
+  mistakeInWindows,
   namedPlacements,
+  nameOfWindows,
   type Placements,
   placementsIn,
   readPlacement,
@@ -137,6 +140,9 @@ export function mistakeIn(
   }
   if (name === nameOfKinds) {
     return mistakeInKinds(value);
+  }
+  if (name === nameOfWindows && !isRecord(value)) {
+    return mistakeInWindows;
   }
   return isKnown(name)
     ? mistakeUnder(rules[name], { name, value, shelf })
