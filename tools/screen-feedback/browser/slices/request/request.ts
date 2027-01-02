@@ -417,7 +417,8 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
     if (!step) {
       return;
     }
-    shownStep = stepView({ screen, request: now.request, step, isFirst: at === 0, acts });
+    const { page } = now.now;
+    shownStep = stepView({ screen, request: now.request, page, step, isFirst: at === 0, acts });
     say(title, shownStep.title);
     say(about, shownStep.about);
     core.replaceChildren(...shownStep.small);
