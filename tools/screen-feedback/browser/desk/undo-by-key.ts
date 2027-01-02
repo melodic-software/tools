@@ -1,3 +1,4 @@
+import { isTextField } from "../is-text-field.ts";
 import type { Desk } from "../slice.ts";
 
 type Act = "undo" | "redo";
@@ -25,7 +26,7 @@ export function undoByKey(root: ShadowRoot, drafts: Desk["drafts"]) {
     return true;
   }
   root.addEventListener("keydown", (event) => {
-    if (!(event.target instanceof HTMLTextAreaElement)) {
+    if (!isTextField(event.target)) {
       takes(event as KeyboardEvent);
     }
   });

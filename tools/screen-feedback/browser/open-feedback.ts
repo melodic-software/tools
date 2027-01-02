@@ -161,6 +161,7 @@ function stand(ways: Ways, before: LeftBehind | undefined, over: AbortController
         : session.takePicture(wanted);
     },
     isAutomatic: () => takesPictures() && settingsNow().screenshots === "auto",
+    titleOfPage: () => desk?.titleOfPage() ?? document.title,
     host: host.host,
     details: detailsNow,
     signal,

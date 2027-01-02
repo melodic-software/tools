@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { request } from "./fixtures/asked.ts";
+import { firstQuestion, request } from "./fixtures/asked.ts";
 import { stageAt } from "./fixtures/callouts.ts";
-import { inBrowser } from "./fixtures/stage.ts";
+import { comment, inBrowser } from "./fixtures/stage.ts";
 
 test("the agent learns which steps point at nothing on the page", inBrowser, async () => {
   await using cleanUp = new AsyncDisposableStack();
@@ -32,6 +32,25 @@ test("the agent learns which steps point at nothing on the page", inBrowser, asy
   );
   const { request: shown } = await ask({ word: "comments", comment: "start-screen-3" });
   assert.deepEqual([shown.title, shown.messages], ["The new start screen", []]);
+});
+
+test("Older comments of the next page were sent as an answer.", inBrowser, async () => {
+  await using cleanUp = new AsyncDisposableStack();
+  const { ask, person, page } = await stageAt(cleanUp, "/bays");
+  const goTo = (path: string): Promise<void> =>
+    page.evaluate((next) => history.pushState(null, "", next), path);
+  await goTo("/next");
+  await comment(page, person, "#row-1");
+  await person.press("Send all");
+  await person.seesAllSent();
+  await goTo("/bays");
+  const wanted = request("choose", { "steps[1].page": "/next" });
+  await ask({ word: "request", request: wanted });
+  await person.sees(firstQuestion(wanted));
+  await goTo("/next");
+  await person.shows(["1"]);
+  await page.waitForTimeout(500);
+  assert.equal((await ask({ word: "comments" })).draftCount, 0);
 });
 
 test("what stands on a page to come is not looked for on this one", inBrowser, async () => {

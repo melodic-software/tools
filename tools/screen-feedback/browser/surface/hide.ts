@@ -77,12 +77,13 @@ export function openHiding(
   const changes = new MutationObserver(hideParts);
 
   const isAllHidden = (): boolean =>
+    shownOfTool !== "" &&
     !showsPageFromBefore() &&
     [...privateParts(wasPassword)].every((part) => getComputedStyle(part).opacity === "0") &&
     hostsHere().every((host) => getComputedStyle(host).getPropertyValue(inPicture) === shownOfTool);
 
   function show(): boolean {
-    const isProven = shownOfTool !== "" && isAllHidden();
+    const isProven = isAllHidden();
     clearTimeout(patience);
     changes.disconnect();
     shownOfTool = "";
