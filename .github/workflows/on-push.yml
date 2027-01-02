@@ -17,11 +17,12 @@ jobs:
       fail-fast: false
       max-parallel: 10
       matrix:
-        target: [8b870a445a7cf5881de12e018bb5a1816bc05d6b]
+        target: [86b9026924924a6fd4479099602d6faa241903bd]
         part:
           - seen
           - words
           - phone
+          - arrows
           - themes
           - journeys
           - states
@@ -42,6 +43,10 @@ jobs:
           - second-press
           - windows
           - redrawn
+          - first-press
+          - list-answers
+          - list-entries
+          - choices
     steps:
       - name: Check out the version that is tested
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
