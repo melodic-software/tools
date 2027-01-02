@@ -130,6 +130,9 @@ a {
   outline: var(--ring-width) solid var(--focus);
   outline-offset: calc(var(--ring-gap) + var(--edge-outside, 0px));
 }
+:is(.glass, .field):is(:focus-visible, .takes-ring:has(:focus-visible)) {
+  --groove-lit: transparent;
+}
 :where(:focus-visible) {
   border-radius: var(--round);
 }

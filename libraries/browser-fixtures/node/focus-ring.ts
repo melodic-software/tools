@@ -15,9 +15,11 @@ interface Band {
   readonly color: Color;
   readonly outside: number;
   readonly inside: number;
+  readonly gap: number | undefined;
 }
 const leastChange = 40;
 const mostWidthApart = 0.6;
+const mostGapApart = 0.5;
 const reach = 12;
 const depth = 6;
 function lineInto({ left, top, right, bottom }: Box, side: Side, along: number, scale: number) {
@@ -61,11 +63,15 @@ function bandOn(
     return undefined;
   }
   const beside = (at: number): number => contrast(own, colorOf(at) ?? own);
+  const inward = places.slice((run.at(-1) ?? 0) + 1).map(([x, y]) => colorAt(focus, x, y));
+  const [ground] = inward;
+  const gap = inward.findIndex((color) => ground && apart(color, ground) > leastChange);
   return {
     width: run.length / scale,
     color: own,
     outside: beside((run[0] ?? 0) - scale),
     inside: beside((run.at(-1) ?? 0) + scale),
+    gap: gap < 0 ? undefined : gap / scale,
   };
 }
 const named = (color: Color): string =>
@@ -93,7 +99,8 @@ const ringOf = (
       );
       const [, usual] = bands.toSorted((a, b) => b.width - a.width);
       const [clearest] = bands.toSorted((a, b) => bestOf(b) - bestOf(a));
-      return usual && clearest ? [[side, { ...clearest, width: usual.width }]] : [];
+      const [, gap] = bands.map((band) => band.gap).toSorted((a = depth, b = depth) => a - b);
+      return usual && clearest ? [[side, { ...clearest, width: usual.width, gap }]] : [];
     }),
   );
 interface RingFault {
@@ -102,9 +109,22 @@ interface RingFault {
   readonly colors?: readonly string[];
   readonly contrast?: number;
   readonly width?: number;
+  readonly gaps?: Partial<Record<Side, number>>;
+}
+function unevenGaps(
+  ring: Partial<Record<Side, Band>>,
+  seen: readonly Side[],
+): Partial<Record<Side, number>> | undefined {
+  const gaps = seen.flatMap((side) => {
+    const gap = ring[side]?.gap;
+    return gap === undefined ? [] : [[side, gap] as const];
+  });
+  const sizes = gaps.map(([, gap]) => gap);
+  const isUneven = Math.max(...sizes) - Math.min(...sizes) > mostGapApart;
+  return gaps.length === seen.length && isUneven ? Object.fromEntries(gaps) : undefined;
 }
 function faultsOfRing(
-  name: string,
+  { name, isPainted }: { readonly name: string; readonly isPainted: boolean },
   ring: Partial<Record<Side, Band>>,
   seen: readonly Side[],
 ): RingFault[] {
@@ -113,10 +133,12 @@ function faultsOfRing(
   const [first, ...others] = bands.map(({ color }) => color);
   const colors = others.filter((color) => first && apart(color, first) > leastChange);
   const weakest = Math.min(...bands.map(bestOf));
+  const gaps = isPainted ? unevenGaps(ring, seen) : undefined;
   return [
     ...(missing.length > 0 ? [{ name, missing }] : []),
     ...(first && colors.length > 0 ? [{ name, colors: [first, ...colors].map(named) }] : []),
     ...(weakest < 3 ? [{ name, contrast: weakest }] : []),
+    ...(gaps ? [{ name, gaps }] : []),
   ];
 }
 
@@ -140,17 +162,19 @@ export async function ringFaults(page: Page, controls: string): Promise<RingFaul
     await control.scrollIntoViewIfNeeded();
     const rest = await shoot(page);
     await control.focus();
-    const { name, box } = await control.evaluate((one) => {
+    const { name, isPainted, box } = await control.evaluate((one) => {
       const ringed = one.closest(".takes-ring") ?? one;
       const { left, top, right, bottom } = ringed.getBoundingClientRect();
       const words = one.ariaLabel ?? one.textContent?.trim() ?? "";
+      const { backgroundColor, boxShadow } = getComputedStyle(ringed);
       return {
         name: [one.getAttribute("class") || one.localName, words].join(),
+        isPainted: boxShadow !== "none" || backgroundColor !== "rgba(0, 0, 0, 0)",
         box: { left, top, right, bottom },
       };
     });
     const ring = ringOf(rest, await shoot(page), box, scale);
-    faults.push(...faultsOfRing(name, ring, hasRoomFor(rest, box, scale)));
+    faults.push(...faultsOfRing({ name, isPainted }, ring, hasRoomFor(rest, box, scale)));
     for (const { width } of Object.values(ring)) {
       widths.set(width, name);
     }
