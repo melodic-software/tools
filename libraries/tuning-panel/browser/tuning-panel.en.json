@@ -8,7 +8,7 @@
   "key.tab": "Tab",
 
   "color.written": "{$name} as a written color",
-  "color.unknown": "This is no color. Write it like {$example}.",
+  "color.unknown": "This is not a color. Write it like {$example}.",
   "color.mix": "{$name}: {$color}. Mix another",
   "color.hue": "Hue",
   "color.chroma": "Chroma",
@@ -71,7 +71,7 @@
   "presets.saved": "Saved",
   "presets.notRead": "The saved presets could not be read",
   "presets.cannotSave": "The server cannot save.",
-  "presets.unknown": "This is no preset.",
+  "presets.unknown": "This is not a preset.",
 
   "save.save": "Save",
   "save.cancel": "Cancel",
