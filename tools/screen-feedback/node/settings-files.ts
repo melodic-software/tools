@@ -34,14 +34,23 @@ export function settingsFiles(workingCopy: string): SettingsFiles {
   const lastGood = new Map<string, Given>();
 
   function read(path: string): { given: Given; mistakes: string[] } {
-    const found = objectIn(textIn(path) ?? "{}");
-    if (found) {
-      lastGood.set(path, found);
-      return { given: found, mistakes: [] };
-    }
     const before = lastGood.get(path);
     const holds = before ? "what it said before still holds" : "nothing in it holds";
-    return { given: before ?? {}, mistakes: [`${path} is not an object in JSON, so ${holds}.`] };
+    const without = (why: string) => ({
+      given: before ?? {},
+      mistakes: [`${path} ${why}, so ${holds}.`],
+    });
+    let found: Given | undefined;
+    try {
+      found = objectIn(textIn(path) ?? "{}");
+    } catch (error) {
+      return without(`cannot be read (${(error as Error).message})`);
+    }
+    if (!found) {
+      return without("is not an object in JSON");
+    }
+    lastGood.set(path, found);
+    return { given: found, mistakes: [] };
   }
 
   return {

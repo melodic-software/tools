@@ -10,6 +10,7 @@ import {
   type FilePiece,
   nameOfInside,
   nameOfLoaded,
+  type OverSocket,
   type ToDocument,
 } from "../core/wire.ts";
 
@@ -18,7 +19,7 @@ interface Given {
   readonly changed: () => void;
 }
 type AskedOverSocket =
-  Exclude<Asked, { readonly type: "keep-file" | "picture" | "zoom" }> | FilePiece;
+  Exclude<Asked, { readonly type: "keep-file" | "picture" | "zoom" }> | OverSocket;
 interface ComingFile {
   readonly id: string;
   readonly content: PassThrough;
@@ -45,27 +46,35 @@ export function ordinaryTabs({ openTab, changed }: Given) {
     const person = personIn(searchParams.get("tab") ?? "");
     const gone = new AbortController();
     const say = (told: ToDocument): void => socket.send(JSON.stringify(told));
-    socket.on("message", (text) => void answer(person, String(text), say).catch(tellProblem));
+    const show = (url: string): void => {
+      pages.set(socket, { url, isOutermost: !searchParams.has(nameOfInside) });
+      changed();
+    };
+    socket.on(
+      "message",
+      (text) => void answer({ person, show }, String(text), say).catch(tellProblem),
+    );
     socket.on("error", tellProblem);
     socket.once("close", () => {
       gone.abort();
       pages.delete(socket);
       changed();
     });
-    const url = searchParams.get("page") ?? "";
-    pages.set(socket, { url, isOutermost: !searchParams.has(nameOfInside) });
-    changed();
+    show(searchParams.get("page") ?? "");
     if (searchParams.has(nameOfLoaded)) {
       person.loaded();
     }
     person.open((push) => say({ type: "push", push }), gone.signal);
   }
   async function answer(
-    person: PersonSession,
+    { person, show }: { person: PersonSession; show: (url: string) => void },
     text: string,
     say: (told: ToDocument) => void,
   ): Promise<void> {
     const { request, ...asked } = JSON.parse(text) as AskedOverSocket & { request: string };
+    if (asked.type === "page-shown") {
+      show(asked.url);
+    }
     const outcome = await outcomeOf(find(person, asked as AskedOverSocket), tellProblem);
     say({ type: "outcome", request, outcome });
   }
@@ -102,6 +111,8 @@ export function ordinaryTabs({ openTab, changed }: Given) {
   }
   async function find(person: PersonSession, asked: AskedOverSocket): Promise<Found> {
     switch (asked.type) {
+      case "page-shown":
+        return {};
       case "file-piece":
         await takePiece(person, asked);
         return {};

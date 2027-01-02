@@ -1,8 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { filesOf, newAttachment, snapshotsOf, withAttachment, withoutFiles } from "./files.ts";
-import { comment, id, snapshot, target } from "./fixtures/conversation.ts";
+import {
+  filesOf,
+  newAttachment,
+  snapshotsOf,
+  withAttachment,
+  withFilesOf,
+  withoutFiles,
+} from "./files.ts";
+import { comment, id, reply, snapshot, target } from "./fixtures/conversation.ts";
 
 test("removing one file leaves the other pictures of a snapshot", () => {
   const state = { ...snapshot(40), "sf:unmarked": id(70), "sf:marked": id(71) };
@@ -46,4 +53,11 @@ test("a snapshot says why it has no screenshot only when none is left", () => {
     [whyWithout(id(70)), whyWithout(id(71)), whyWithout(id(70), id(71))],
     [undefined, undefined, "late-capturing"],
   );
+});
+
+test("A reply that became a comment lost its files.", () => {
+  const file = newAttachment(id(72), { name: "list.csv", type: "text/csv" });
+  const lost = withAttachment(reply(2, 1, { "sf:missingFiles": ["notes.txt"] }), file);
+  const kept = withFilesOf(comment(3, "Which one?"), lost);
+  assert.deepEqual([filesOf(kept), kept["sf:missingFiles"]], [[id(72)], ["notes.txt"]]);
 });

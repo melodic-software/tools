@@ -5,6 +5,7 @@ import type { ReadableStream } from "node:stream/web";
 import { inspect } from "node:util";
 
 import { LocalFile, pour, sendFile } from "./file-at.ts";
+import { rulesInFrame } from "./guarded-frame.ts";
 import { Refusal } from "./http-error.ts";
 import words from "./local-web-server.en.json" with { type: "json" };
 import { isForSocket, isReading, refuseStrangers } from "./same-origin.ts";
@@ -50,6 +51,14 @@ export interface Given {
    * that address.
    */
   readonly name?: string;
+  /**
+   * Addresses of whole pages that somebody else wrote, for a frame of ours with sandbox="allow-scripts".
+   * They run, and reach neither our pages nor, as far as the browser can shut it, the network. Let
+   * "frame-src" of pagesFrom() name these addresses and nothing wider, or Firefox lets a page move its
+   * frame elsewhere. Only our page under the other name of this computer can frame them, so one that
+   * hangs does not stop ours. serveLocally() then holds [::1] as well.
+   */
+  readonly onlyInFrames?: readonly string[];
   /** The most that a page can send at once. */
   readonly largestBytes?: number;
 }
@@ -77,7 +86,12 @@ export async function sendAnswer(
       response.setHeader("cross-origin-resource-policy", "cross-origin");
     }
     const method = isReading(request) ? "GET" : (request.method ?? "");
-    await send(await answerTo(given, request, method), request, response);
+    const answered = await answerTo(given, request, method);
+    if (isOnlyInFrames(given, request)) {
+      const { path } = placeIn(request.url ?? "");
+      response.setHeaders(rulesInFrame(new URL(path, `http://${request.headers.host}`)));
+    }
+    await send(answered, request, response);
   } catch (error) {
     tellProblem(error, request, response);
   }
@@ -174,10 +188,17 @@ export function findAnswer(
 const isOpenToAll = ({ openToAll = [] }: Given, { url = "" }: IncomingMessage): boolean =>
   openToAll.includes(placeIn(url).path);
 
+const isOnlyInFrames = ({ onlyInFrames = [] }: Given, { url = "" }: IncomingMessage): boolean =>
+  onlyInFrames.includes(placeIn(url).path);
+
 async function answerTo(given: Given, request: IncomingMessage, method: string): Promise<unknown> {
-  const { answers, largestBytes = 2_000_000 } = given;
+  const { answers, name, largestBytes = 2_000_000 } = given;
   const { path, query, isPlace } = placeIn(request.url ?? "");
-  refuseStrangers(request, isOpenToAll(given, request), given.name);
+  refuseStrangers(request, {
+    isOpenToAll: isOpenToAll(given, request),
+    isOnlyInFrames: isOnlyInFrames(given, request),
+    name,
+  });
   const found = isPlace ? findAnswer(answers, `${method} ${path}`) : undefined;
   return found?.answer({
     rest: found.rest,

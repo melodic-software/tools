@@ -1,6 +1,6 @@
 import { newIdAlsoOnPlainHttp } from "../../core/annotation.ts";
 import { errorOf } from "../../core/asked.ts";
-import type { Asked, Done, FilePiece, Outcome } from "../../core/wire.ts";
+import type { Asked, Done, Outcome, OverSocket } from "../../core/wire.ts";
 import { patienceFor } from "./patience.ts";
 
 interface Waiting extends PromiseWithResolvers<Done> {
@@ -21,7 +21,7 @@ export function openRequests(tooLate: () => void) {
     }
   }
   return {
-    ask(asked: Asked | FilePiece): Promise<Done> {
+    ask(asked: Asked | OverSocket): Promise<Done> {
       const request = newIdAlsoOnPlainHttp();
       const text = JSON.stringify({ ...asked, request });
       const one = { ...Promise.withResolvers<Done>(), text, milliseconds: patienceFor(asked) };

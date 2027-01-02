@@ -49,6 +49,22 @@ const unseenPrimaryButton = (lines: Lines): string[] =>
     .filter((name) => !seenBy(lines, ["go", "go-line"], colorIn(lines, name)))
     .map((name) => `the primary button on ${name}`);
 
+test("A button whose color was set by hand turned dark under the mouse.", async () => {
+  await fc.assert(
+    fc.property(page, lookWithoutColorsByHand, (seen, look) => {
+      const lines = lookOn(seen, { ...look, button: "#ffffff" });
+      for (const shade of ["cap-lit", "cap-down"]) {
+        assert.ok(contrast(colorIn(lines, shade), "#ffffff") < visible, shade);
+      }
+      const words = unseen(lines, {
+        ...texts,
+        groundsOf: { "on-cap": ["cap", "cap-lit", "cap-down"] },
+      });
+      assert.deepEqual(words, []);
+    }),
+  );
+});
+
 test("on any page and with any look without colors by hand the tool and its marks can be seen", async () => {
   await fc.assert(
     fc.property(page, lookWithoutColorsByHand, (seen, look) => {
