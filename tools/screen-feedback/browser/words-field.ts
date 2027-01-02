@@ -40,11 +40,11 @@ export function wordsField(desk: Desk<"useTool">, name: string): WordsField {
     changed: takeFiles,
     about: () => drafts.now()?.item.id,
     reading(areIn) {
-      picturesIn = areIn;
-      void areIn.finally(() => {
-        picturesIn = picturesIn === areIn ? undefined : picturesIn;
+      const all = drafts.awaitPictures(areIn);
+      picturesIn = all;
+      void all.finally(() => {
+        picturesIn = picturesIn === all ? undefined : picturesIn;
       });
-      drafts.awaitPictures(areIn);
     },
     draft: {
       read: () => "",

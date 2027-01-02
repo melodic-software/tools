@@ -277,12 +277,11 @@ export async function openSession(
     }
   }
 
-  async function clear(): Promise<void> {
+  async function clear(letGo: Iterable<string>): Promise<void> {
     refuseDrafts((item) => state.threads.has(threadIdOf(item)));
     const wanted = new Set([...drafts.values()].flatMap(filesOf));
-    const files = [...itemsIn(events).flatMap(filesOf), ...filesLetGo];
-    await storage.clearLog([...new Set(files)].filter((id) => !wanted.has(id)));
-    filesLetGo.clear();
+    const files = new Set([...itemsIn(events).flatMap(filesOf), ...letGo]);
+    await storage.clearLog([...files].filter((id) => !wanted.has(id)));
     state = emptyState;
     events = [];
     lastRead = {};
@@ -386,7 +385,7 @@ export async function openSession(
         send: (ids) => inOrder(() => send(ids)),
         loaded: tab.loaded,
         withdraw: (id) => inOrder(() => withdraw(id)),
-        clear: () => inOrder(clear),
+        clear: () => inOrder(() => clear(filesLetGo)),
       };
     },
     agent: {
@@ -483,7 +482,7 @@ export async function openSession(
           if (waiting) {
             throw new Refused("batch-not-acknowledged", waiting.id);
           }
-          await clear();
+          await clear([]);
         }),
     },
   };

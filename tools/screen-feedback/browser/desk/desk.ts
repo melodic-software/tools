@@ -392,7 +392,9 @@ export function openDesk({
         return;
       }
       if (choosing) {
-        stopChoosing(made.box);
+        if (!("isOfSelection" in made.gesture)) {
+          stopChoosing(made.box);
+        }
         return;
       }
       drafts.mark(made);

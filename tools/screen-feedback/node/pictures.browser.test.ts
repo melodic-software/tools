@@ -442,6 +442,31 @@ test(
   },
 );
 
+test("Words marked in a frame were taken for the area of a picture.", inBrowser, async () => {
+  await using cleanUp = new AsyncDisposableStack();
+  const { open } = await openLoop(cleanUp);
+  const page = await open("/nested");
+  const person = await personAt(page);
+  await person.press("Whole page");
+  await person.write("Look");
+  const words = await page
+    .frames()
+    .at(-1)
+    ?.evaluate(() => {
+      getSelection()?.selectAllChildren(document.querySelector("h1") ?? document.body);
+      return String(getSelection());
+    });
+  assert.ok(words);
+  await person.press("Take a screenshot");
+  await pressByKeys(person, page, { name: "Area", by: "ArrowDown" });
+  await person.mayMark();
+  await page.waitForTimeout(500);
+  await person.seesNoLonger("area.png");
+  await page.mouse.click(700, 400);
+  await person.sees("area.png");
+  assert.equal(await person.words("Comment"), "Look");
+});
+
 test("a person adds a picture of a mark, of an area and of the page", inBrowser, async () => {
   await using cleanUp = new AsyncDisposableStack();
   const { open, ask, browser } = await openLoop(cleanUp);

@@ -95,6 +95,19 @@ test("A comment went without the picture that was still being read.", async () =
   }
 });
 
+test("A comment was still open when its pictures were in and it was sent.", async () => {
+  const drafts = draftsOver({
+    keep: async () => undefined,
+    keepFile: async () => undefined,
+    send: async () => undefined,
+  });
+  drafts.begin({ item: comment(1, "One") });
+  await drafts.awaitPictures(Promise.resolve(true));
+  const sending = drafts.send();
+  assert.equal(drafts.now(), undefined);
+  await sending;
+});
+
 test("A comment that was deleted while its picture was being read came back.", async () => {
   for (const areIn of [true, false]) {
     const kept = new Map<string, Comment | Reply>();
