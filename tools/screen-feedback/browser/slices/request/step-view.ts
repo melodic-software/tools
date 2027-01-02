@@ -141,6 +141,10 @@ export function stepView({ screen, request, step, isFirst, acts }: Given): StepV
           return word("request.needsMark", { option: missing.option });
         case "options":
           return word("request.atLeast", { count: missing.minItems });
+        case "fewer-options":
+          return word("request.atMost", { count: missing.maxItems });
+        case "answer":
+          return views.find(({ question }) => question.id === missing.question)?.view.hint ?? "";
         default:
           return views[0]?.view.hint ?? tunes.hint;
       }

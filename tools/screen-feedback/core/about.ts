@@ -40,13 +40,14 @@ function markedOn(target: Place, isEndOfArrow = false): string {
   const shape = isEndOfArrow ? undefined : read.shape;
   const time = seconds === undefined ? "" : ` at ${seconds} s`;
   const drawn = shape ? `${articles[shape.kind]} ${shape.kind}` : "";
-  const things = thingsOf(target);
-  const { parts, namesOfObjects } = coveredBy(target);
+  const { parts, namesOfObjects, things } = coveredBy(target);
   const inside = [...parts.map(selectorInText), ...namesOfObjects.map(quoted)];
   const on = inside.length > 0 ? ` on ${inside.join(" and ")}` : "";
-  if (shape && (things.length > 1 || isAround(shape))) {
-    const container = things.length > 1 ? `, in ${selectorInText(path)}` : "";
-    const all = things.map((one) => thingOf(one)).join(" and ");
+  if (shape && (things.length > 0 || isAround(shape))) {
+    const container = things.length > 0 ? `, in ${selectorInText(path)}` : "";
+    const all = thingsOf(target)
+      .map((one) => thingOf(one))
+      .join(" and ");
     return `${drawn} around ${all}${container}${on}${time}`;
   }
   return `${drawn && `${drawn} in `}${thingOf(selector, inside.length === 0)}${on}${time}`;

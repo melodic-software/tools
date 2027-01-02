@@ -323,7 +323,7 @@ export async function openSession(
   }
   async function followLog(): Promise<void> {
     for (const item of [...drafts.values()].filter((one) => isSent(state, one))) {
-      await (isSame(newestSent(state, item), item) ? drop(item.id) : store(item));
+      await (contentOf(newestSent(state, item)) === contentOf(item) ? drop(item.id) : store(item));
     }
   }
   await inOrder(async () => {

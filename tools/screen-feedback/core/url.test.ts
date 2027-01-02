@@ -28,6 +28,13 @@ test("a URL keeps what names the page, and loses what opens it", () => {
       "http://localhost/a?next=https%3A%2F%2Fhost%2F&x=1",
     "http://localhost/a?oobCode=abc&postSid=1&barcode=2":
       "http://localhost/a?oobCode=hidden&postSid=hidden&barcode=2",
+    "http://localhost/a?next=%2Fcb%3Ftoken%3Dabc%26name%3DJos%E9":
+      "http://localhost/a?next=%2Fcb%3Ftoken%3Dhidden%26name%3DJos%25E9",
+    "http://localhost/app;jsessionid=1A2B3C/list": "http://localhost/app;jsessionid=hidden/list",
+    "http://localhost/go/https%3A%2F%2Fanna%3Apw%40h%2Fcb%3Ftoken%3Dabc":
+      "http://localhost/go/https:%2F%2Fh%2Fcb%3Ftoken=hidden",
+    "http://localhost/a?passphrase=x&compass=y&passcode=1&pass=z":
+      "http://localhost/a?passphrase=hidden&compass=y&passcode=hidden&pass=hidden",
     "http://localhost/a?q=%2525252525252561": "http://localhost/a?q=hidden",
     "http://<host>/cb?token=abc&tab=2": "http://<host>/cb?token=hidden&tab=2",
     "http://anna:pw@<host>/cb": "http://<host>/cb",
