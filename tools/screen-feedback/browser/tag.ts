@@ -11,7 +11,7 @@ export interface Tag {
 }
 const isNumberOfIssue = /^[1-9]\d*$/;
 
-export function readTag(written: Readonly<Record<string, string | undefined>>): Tag {
+export function readTag(written: Readonly<Record<string, string | undefined>>, page: string): Tag {
   const { repository, issueNumber, version, notice, request, callouts, ...rest } = written;
   const { endpoint = "/v1/intake", ...others } = rest;
   const given = Object.entries(others).map(([name, text = ""]) => readWritten(name, text));
@@ -27,7 +27,7 @@ export function readTag(written: Readonly<Record<string, string | undefined>>): 
   }
   return {
     intake: {
-      endpoint,
+      endpoint: URL.canParse(endpoint, page) ? new URL(endpoint, page).href : endpoint,
       repository,
       ...(issueNumber === undefined
         ? { kind: "new-issue" }

@@ -38,7 +38,7 @@ export function hearKeyboard(
   }
   for (const node of nodes) {
     node.addEventListener("keydown", (event) => {
-      if (!isAside() && act(event)) {
+      if (!event.defaultPrevented && !isAside() && act(event)) {
         event.preventDefault();
         event.stopPropagation();
       }

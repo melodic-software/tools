@@ -4,6 +4,7 @@ import { whyEmpty } from "./number-range.ts";
 import { type PageValue, type PageValues, type Setting, whyUnfit } from "./page-value.ts";
 import { repeatsIn } from "./repeats.ts";
 import { kindOf } from "./request-kinds.ts";
+import { isOnSameSite } from "./url.ts";
 
 type Placed<Thing> = Thing & { readonly place: string };
 type Settings = Readonly<Record<string, Setting>>;
@@ -12,9 +13,20 @@ export interface Offered {
   readonly values?: PageValues;
 }
 
-const mistakesInValue = (place: string, value: PageValue & { start: Setting }): Mistake[] => [
+const mayBeWritten = (css: string): boolean =>
+  /^(?:--[a-z][a-z0-9-]{0,47}|data-control-[a-z0-9-]{1,40})$/.test(css);
+type ValueOfRequest = NonNullable<FeedbackRequest["values"]>[string];
+const mistakesInValue = (place: string, value: ValueOfRequest): Mistake[] => [
   ...placed(`${place}.min`, whyEmpty(value)),
   ...placed(`${place}.start`, whyUnfit(value, value.start)),
+  ...placed(
+    `${place}.css`,
+    mayBeWritten(value.css)
+      ? undefined
+      : {
+          reason: `"${value.css}" is no custom property and no attribute such as data-control-gap.`,
+        },
+  ),
 ];
 
 const repeatedIds = (what: string, things: readonly Placed<{ readonly id: string }>[]) =>
@@ -60,8 +72,14 @@ const questionsOf = ({ questions, place }: Placed<Step>): Placed<Question>[] =>
   }));
 
 function mistakesInStep(step: Placed<Step>, offered: PageValues): Mistake[] {
-  const { place, sets, before, tunes } = step;
+  const { place, sets, before, tunes, page } = step;
   return [
+    ...placed(
+      `${place}.page`,
+      page === undefined || isOnSameSite(page)
+        ? undefined
+        : { reason: `"${page}" is no address on the same site, such as /orders.` },
+    ),
     ...mistakesInSettings(`${place}.sets`, offered, sets),
     ...mistakesInSettings(`${place}.before`, offered, before),
     ...(tunes ?? []).flatMap((name, index) =>

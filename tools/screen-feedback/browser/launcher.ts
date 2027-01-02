@@ -163,7 +163,7 @@ function launch(tag: Tag, url: string, wasPassword: WasPassword): void {
 const script = ownScript();
 if (script && window === top) {
   launch(
-    readTag({ ...script.tag }),
+    readTag({ ...script.tag }, location.href),
     new URL(TOOL, script.src).href,
     watchPasswords(new AbortController().signal),
   );
