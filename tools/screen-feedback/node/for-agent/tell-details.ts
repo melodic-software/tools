@@ -1,7 +1,9 @@
 import { aboutPlace } from "../../core/about.ts";
 import { type Details, namesOfRecorded, type PageState } from "../../core/details.ts";
-import { quoted, quotedName } from "../../core/quoted.ts";
+import { quoted } from "../../core/quoted.ts";
 import type { Breadcrumb } from "../../core/recent.ts";
+
+const plainKey = /^[\w+-]+$/;
 
 function breadcrumbInText(breadcrumb: Breadcrumb): string {
   switch (breadcrumb.action) {
@@ -18,7 +20,7 @@ function breadcrumbInText(breadcrumb: Breadcrumb): string {
     case "drag":
       return `dragged ${aboutPlace(breadcrumb.on)} to ${aboutPlace(breadcrumb.to)}`;
     case "key":
-      return `pressed ${quotedName(breadcrumb.key)}`;
+      return `pressed ${plainKey.test(breadcrumb.key) ? breadcrumb.key : quoted(breadcrumb.key)}`;
   }
 }
 
