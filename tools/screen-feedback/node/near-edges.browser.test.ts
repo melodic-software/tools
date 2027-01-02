@@ -129,8 +129,9 @@ for (const kind of kinds) {
       await person.press("1");
       await person.seesKey("In the panel");
       await person.click(".editor textarea");
+      const showsBothMessages = async (): Promise<boolean> => (await keysInTalk(person)).length > 2;
+      await valueAtLast(showsBothMessages, true);
       const keys = await keysInTalk(person);
-      assert.ok(keys.length > 2, `${keys.length} keys`);
       const touching = keys.flatMap((one, at) =>
         keys
           .slice(at + 1)
