@@ -567,24 +567,39 @@ for (const kind of kinds) {
     });
 
     test(
-      "the keyboard opens the menu of a comment in the list, and Escape leads back",
+      "the keyboard opens the menu of a comment in the list and of a mark, and Escape leads back",
       limits,
       async () => {
         await using cleanUp = new AsyncDisposableStack();
         const { page, person, rows } = await openWithComment(cleanUp);
-        const focusRow = () =>
-          person.look((root) => root.querySelector<HTMLElement>(".thread")?.focus());
-        for (const keys of ["ContextMenu", "Shift+F10"]) {
-          await focusRow();
-          await page.keyboard.press(keys);
-          assert.deepEqual(await valueAtLast(rows, inList), inList, keys);
-          await page.keyboard.press("ArrowDown");
-          assert.equal(await person.focused(), "Send now");
-          await page.keyboard.press("Escape");
-          assert.deepEqual(await rows(), []);
-          const isBack = await person.look((root) => root.activeElement?.matches(".thread"));
-          assert.equal(isBack, true, keys);
+        async function opensOn(selector: string, wanted: readonly string[]): Promise<void> {
+          for (const keys of ["ContextMenu", "Shift+F10"]) {
+            const what = `${keys} on ${selector}`;
+            await person.look(
+              (root, one) => root.querySelector<HTMLElement>(one)?.focus(),
+              selector,
+            );
+            await page.keyboard.press(keys);
+            assert.deepEqual(await valueAtLast(rows, [...wanted]), wanted, what);
+            await page.keyboard.press("ArrowDown");
+            assert.equal(await person.focused(), wanted[1]);
+            await page.keyboard.press("Escape");
+            assert.deepEqual(await rows(), []);
+            const isBack = await person.look(
+              (root, one) => root.activeElement?.matches(one),
+              selector,
+            );
+            assert.equal(isBack, true, what);
+          }
         }
+        await opensOn(".thread", inList);
+        await useTool(page, person, "Rectangle");
+        await page.mouse.move(300, 300);
+        await page.mouse.down();
+        await page.mouse.move(420, 380, { steps: 4 });
+        await page.mouse.up();
+        await person.sees("Add");
+        await opensOn(".handle.whole", ["Hide this mark", "Copy as text", "Delete"]);
       },
     );
 
@@ -654,6 +669,87 @@ for (const kind of kinds) {
   });
 }
 
+const sameInPanel: Readonly<Record<string, string>> = {
+  "Delete comment": "Delete",
+  "Delete draft": "Delete",
+  "Hide marks": "Show marks",
+  "Comment here": "Point",
+};
+const keysThatWork = (person: Person): Promise<string[]> =>
+  person.look((root) => [
+    ...(root.querySelector(".thread")?.checkVisibility() ? ["Open"] : []),
+    ...[...root.querySelectorAll("button")]
+      .filter((key) => key.checkVisibility() && !key.disabled && key.ariaDisabled !== "true")
+      .filter((key) => !key.closest("[role=menu]"))
+      .map((key) => key.ariaLabel ?? key.textContent.trim()),
+  ]);
+const notAmong = (keys: readonly string[], rows: readonly (string | null)[]) =>
+  rows.filter((row) => !keys.some((key) => key.startsWith(sameInPanel[row ?? ""] ?? row ?? "")));
+
+test("each action of a menu is also a key of the panel, except to delete one of several marks", {
+  skip: whyNot("chromium"),
+  timeout: 60_000,
+}, async () => {
+  await using cleanUp = new AsyncDisposableStack();
+  const { url } = await serveWithTool(cleanUp);
+  const page = await (await newProfile("chromium", cleanUp)).newPage();
+  await page.goto(`${url}page`);
+  const person = await personAt(page);
+  const rows = rowsOf(person);
+  const isOpen = isMenuOpen(person);
+  async function rowsAt(at: Point): Promise<(string | null)[]> {
+    await rightClick(page, at);
+    assert.equal(await valueAtLast(isOpen, true), true);
+    const found = await rows();
+    await page.keyboard.press("Escape");
+    return found;
+  }
+  async function keysOfPanel(): Promise<string[]> {
+    const ofList = await keysThatWork(person);
+    const row = await rowInList(person, 1);
+    await page.mouse.click(row.x, row.y);
+    await person.seesKey("Close");
+    const ofComment = await keysThatWork(person);
+    await person.press("Close");
+    await person.seesNoKey("Close");
+    return [...ofList, ...ofComment];
+  }
+  async function compare(what: string, wanted: readonly string[], except: readonly string[] = []) {
+    const keys = await keysOfPanel();
+    const pin = await rowsAt(await person.pinAt("1"));
+    const missing = notAmong(keys, [...pin, ...(await rowsAt(await rowInList(person, 1)))]);
+    const isShown = wanted.every((row) => pin.includes(row));
+    assert.ok(isShown, `${what}: ${pin.join(", ")}`);
+    assert.deepEqual(missing, except, `${what}: ${keys.join(", ")}`);
+  }
+  await comment(page, person, "#save");
+  await compare("a draft", ["Send now", "Hide this mark", "Copy as text", "Delete"]);
+
+  const row = await rowInList(person, 1);
+  await page.mouse.click(row.x, row.y);
+  await person.seesKey("Close");
+  await person.press("Mark");
+  const heading = await middle(page, "h1");
+  await person.mark(heading.x, heading.y);
+  await person.shows(["1", "1"]);
+  await person.isOff("Point");
+  await person.press("Close");
+  await person.seesNoKey("Close");
+  const several = ["Hide these marks", "Delete this mark", "Delete comment"];
+  await compare("a draft with two marks", several, ["Delete this mark"]);
+
+  const keys = await keysOfPanel();
+  await useTool(page, person, "Point");
+  const ofPage = await rowsAt({ x: 600, y: 500 });
+  await page.keyboard.press("Escape");
+  assert.ok(ofPage.includes("Hide marks") && ofPage.includes("Undo"), ofPage.join(", "));
+  assert.deepEqual(notAmong(keys, ofPage), [], keys.join(", "));
+
+  await person.press("Send all");
+  await person.seesAllSent();
+  await compare("a sent comment", ["Edit", "Copy as text", "Withdraw"]);
+});
+
 test("a callout has a menu with its own actions", {
   skip: whyNot("chromium"),
   timeout: 60_000,
@@ -669,6 +765,8 @@ test("a callout has a menu with its own actions", {
     }, selector);
   const rows = rowsOf(person);
   const ofCard = ["Collapse", "Comment on callout A"];
+  const keys = await keysThatWork(person);
+  assert.deepEqual(notAmong(keys, ofCard), [], keys.join(", "));
   await rightClick(page, await middleOf(".callout"));
   assert.deepEqual(await valueAtLast(rows, ofCard), ofCard);
   await restAfterChoosing(page, person, "Collapse");
