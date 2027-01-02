@@ -8,8 +8,8 @@ const portWord = "{port}";
 
 const kinds: Readonly<Record<string, PlannedShow["kind"]>> = {
   ".html": "page",
-  ".mp4": "film",
-  ".webm": "film",
+  ".mp4": "video",
+  ".webm": "video",
   ".flac": "sound",
   ".mp3": "sound",
   ".ogg": "sound",

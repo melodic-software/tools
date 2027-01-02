@@ -1,8 +1,8 @@
 import {
-  cap,
+  button,
   make,
   type PartsScreen,
-  quietKey,
+  quietButton,
   say,
   setLatched,
 } from "@melodic-software/design-system";
@@ -83,7 +83,7 @@ export function openWall({ screen, play, clicked, moved, enlarge }: Given) {
   });
   const cells = places.map(({ cell }) => cell);
 
-  const todayKey = quietKey(
+  const todayKey = quietButton(
     { words: word("option.holdToday"), shortcut: pageKey.today },
     () => undefined,
   );
@@ -94,7 +94,10 @@ export function openWall({ screen, play, clicked, moved, enlarge }: Given) {
   for (const end of ["pointerup", "pointercancel"]) {
     todayKey.addEventListener(end, () => showToday(false));
   }
-  const playKey = cap({ words: word("option.play"), shortcut: pageKey.play, icon: "play" }, play);
+  const playKey = button(
+    { words: word("option.play"), shortcut: pageKey.play, icon: "play" },
+    play,
+  );
   const pictureKeys = make("div", { class: "picture-keys" }, playKey, todayKey);
 
   function showToday(isHeld: boolean): void {

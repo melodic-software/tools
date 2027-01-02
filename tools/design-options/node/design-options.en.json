@@ -3,5 +3,5 @@
   "anotherRound": "This answer belongs to another round.",
   "otherOptions": "The options have changed since this page was opened.",
   "openedElsewhere": "This page is open in a newer window.",
-  "unreadable": "{file} cannot be read. Move it away, then load this page again."
+  "unreadable": "{file} cannot be read. Move it away, then reload this page."
 }

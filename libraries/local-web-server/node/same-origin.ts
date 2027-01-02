@@ -12,6 +12,9 @@ const thisComputer = /^(?:::ffff:)?127\.|^::1$/;
 export const isReading = ({ method }: Pick<Request, "method">): boolean =>
   method === "GET" || method === "HEAD";
 
+export const isForSocket = ({ headers }: Pick<Request, "headers">): boolean =>
+  headers.upgrade?.toLowerCase() === "websocket";
+
 interface Rules {
   readonly isOpenToAll?: boolean;
   readonly isOnlyInFrames?: boolean;
@@ -27,18 +30,26 @@ export function refuseStrangers(
   if (!isFromHere(request) || !isUnder(names, request) || hasNoOrigin(request)) {
     throw new Refusal(words.notOurPage, http.HTTP_STATUS_FORBIDDEN);
   }
-  if (isReading(request) && isOnlyInFrames) {
-    if (request.headers["sec-fetch-dest"] !== "iframe") {
-      throw new Refusal(words.onlyInFrames, http.HTTP_STATUS_FORBIDDEN);
-    }
-  } else if (isReading(request)) {
-    if (!isOpenToAll && !mayRead(request)) {
-      throw new Refusal(words.notOurPage, http.HTTP_STATUS_FORBIDDEN);
-    }
+  if (isReading(request)) {
+    refuseRead(request, isOpenToAll, isOnlyInFrames);
   } else if (!mayAct(request)) {
     throw new Refusal(words.notAllowed, http.HTTP_STATUS_FORBIDDEN);
   } else if (!isJson(request)) {
     throw new Refusal(words.notJson, http.HTTP_STATUS_UNSUPPORTED_MEDIA_TYPE);
+  }
+}
+
+function refuseRead(request: Request, isOpenToAll: boolean, isOnlyInFrames: boolean): void {
+  if (isForSocket(request)) {
+    if (!mayAct(request)) {
+      throw new Refusal(words.notAllowed, http.HTTP_STATUS_FORBIDDEN);
+    }
+  } else if (isOnlyInFrames) {
+    if (request.headers["sec-fetch-dest"] !== "iframe") {
+      throw new Refusal(words.onlyInFrames, http.HTTP_STATUS_FORBIDDEN);
+    }
+  } else if (!isOpenToAll && !mayRead(request)) {
+    throw new Refusal(words.notOurPage, http.HTTP_STATUS_FORBIDDEN);
   }
 }
 
