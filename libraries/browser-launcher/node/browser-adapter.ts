@@ -6,26 +6,15 @@ export interface Command {
   readonly cwd?: string;
 }
 
-/** One profile that stays, for all programs that ask for it. */
 export interface PersistentProfile {
-  /** The user data directory, as this program reaches it. The browser makes it when it is not there. */
   readonly folder: string;
-  /**
-   * The command starts the browser with these words, or hands them to the one that runs on this
-   * folder. It then passes on the messages of the Chrome DevTools Protocol, each in a line, until its
-   * input ends. It ends with 0 before that where another try is no use, and says why on stderr.
-   */
   readonly reachBrowser: (words: readonly string[], cleanUp: AsyncDisposableStack) => Command;
 }
 
-/** A window that a person sees and works in. Its pages can take the real mouse. */
 export interface HeadedBrowserAdapter {
-  /** What people call this browser. */
   readonly name: string;
-  /** With a temporary profile. */
   readonly open: (cleanUp: AsyncDisposableStack) => Promise<Browser>;
   readonly persistentProfile: () => PersistentProfile;
-  /** How it reaches an address of this computer. */
   readonly addressOf: (address: string) => string;
 }
 
@@ -41,6 +30,5 @@ export interface BrowserAdapter {
   readonly whyNotHere?: () => string | undefined;
   /** The memory that these processes of the browser have for themselves alone. Left out where nobody can say. */
   readonly readProcessMegabytes?: (processes: readonly number[]) => Promise<number>;
-  /** Only a browser of Windows has it, and only where a person sees the windows of Windows. */
   readonly headed?: HeadedBrowserAdapter | undefined;
 }

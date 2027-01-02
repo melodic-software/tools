@@ -210,7 +210,10 @@ test("in WSL a person gets Chrome of Windows or a reason, and Chromium only when
   assert.equal(exitCode, 3);
   assert.match(message, /Tried: Chrome on Windows\./);
   assert.match(message, /Chrome on Windows closed before it was ready\. It is broken/);
-  assert.match(message, /setting headedBrowsers .*local-chromium, windows-chrome\./);
+  assert.match(
+    message,
+    /headedBrowsers in .*settings\.json says .*local-chromium, windows-chrome\./,
+  );
 
   const asked = openInWslWithBrokenBrowsers({ headedBrowsers: ["local-chromium"] });
   assert.deepEqual(asked.started, ["linux"]);

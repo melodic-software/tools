@@ -73,6 +73,14 @@ async function listPages({ context, page }: Awaited<ReturnType<typeof open>>): P
   return targetInfos.filter(({ type }) => type === "page").map(({ url }) => url);
 }
 
+async function untilPages(window: Awaited<ReturnType<typeof open>>, count: number): Promise<void> {
+  const deadline = Date.now() + patienceMs;
+  while ((await listPages(window)).length !== count && Date.now() < deadline) {
+    await pause(50);
+  }
+  assert.equal((await listPages(window)).length, count);
+}
+
 const isRunning = ({ folder }: PersistentProfile): boolean =>
   ["SingletonLock", "lockfile"].some((lock) =>
     lstatSync(join(folder, lock), { throwIfNoEntry: false }),
@@ -236,19 +244,14 @@ describe(`the persistent profile of ${browser}`, { skip: noBrowser }, () => {
   test("after kill -9 the windows of a tool go away, and no other", async () => {
     const profile = await newProfile();
     const other = await open(profile);
-    const countPages = async (): Promise<number> => (await listPages(other)).length;
     const tool = join(import.meta.dirname, "fixtures", "persistent-tool.ts");
     const killed = spawn(process.execPath, [tool, browser, profile.parent], {
       stdio: ["ignore", "pipe", "inherit"],
     });
     await once(killed.stdout, "data");
-    assert.equal(await countPages(), 3);
+    assert.equal((await listPages(other)).length, 3);
     killed.kill("SIGKILL");
-    const deadline = Date.now() + patienceMs;
-    while ((await countPages()) > 1 && Date.now() < deadline) {
-      await pause(50);
-    }
-    assert.equal(await countPages(), 1);
+    await untilPages(other, 1);
     await other.end();
     await untilEnded(profile);
   });
@@ -261,6 +264,20 @@ describe(`the persistent profile of ${browser}`, { skip: noBrowser }, () => {
     await session.send("Target.createTarget", { url: addressOf("app.site.localhost") });
     await tab;
     await end();
+    await untilEnded(profile);
+  });
+
+  test("a window that the person opens stays after the tool, until they close it", async () => {
+    const profile = await newProfile();
+    const [tool, other] = [await open(profile), await open(profile)];
+    const asPerson = await tool.context.newCDPSession(tool.page);
+    const url = addressOf("app.site.localhost");
+    const { targetId } = await asPerson.send("Target.createTarget", { url, newWindow: true });
+    await tool.end();
+    await untilPages(other, 2);
+    const closing = await other.context.newCDPSession(other.page);
+    await closing.send("Target.closeTarget", { targetId });
+    await other.end();
     await untilEnded(profile);
   });
 

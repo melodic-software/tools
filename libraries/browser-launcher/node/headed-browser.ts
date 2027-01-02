@@ -1,3 +1,4 @@
+import { settingsFileOfPerson } from "@melodic-software/command-runtime/settings.ts";
 import { type Browser, type BrowserContext, chromium } from "playwright-core";
 
 import type { BrowserAdapter, HeadedBrowserAdapter } from "./browser-adapter.ts";
@@ -25,9 +26,9 @@ export interface HeadedBrowser {
 export interface WishesForWindow {
   /**
    * Opens the window in the persistent profile, where what a person signs in to stays. The program
-   * can then read every sign-in there. While a window is open, so can every program that reaches this
-   * computer by its loopback address, also one of another account. Only a command that a person
-   * starts should ask for it, and not on a computer that several people use.
+   * can then read and use every sign-in there. While that browser runs, so can every program that
+   * reaches this computer by its loopback address, also one of another account. Only a command that a
+   * person starts should ask for it, and not on a computer that several people use.
    */
   readonly persistentProfile?: boolean;
 }
@@ -101,7 +102,7 @@ async function openFirst(
     [
       `No window opened for the person. Tried: ${tried}.`,
       ...reasons,
-      `The setting headedBrowsers says which are tried. Choose from: ${names}.`,
+      `The setting headedBrowsers in ${settingsFileOfPerson()} says which are tried. Choose from: ${names}.`,
     ].join("\n"),
   );
 }
