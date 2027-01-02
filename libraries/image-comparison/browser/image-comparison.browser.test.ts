@@ -49,6 +49,9 @@ async function openPicture(t: TestContext, { picture, ...asked }: Asked): Promis
   await page.evaluate((one) => Reflect.get(globalThis, "showPicture")(one), addressOf(picture));
   return page;
 }
+const isDark = (canvas: Node | null): boolean =>
+  canvas instanceof HTMLCanvasElement &&
+  (canvas.getContext("2d")?.getImageData(0, 0, 1, 1).data[0] ?? 255) < 60;
 const sizes = (page: Page): Promise<number[]> =>
   page
     .locator(".pane img")
@@ -395,9 +398,6 @@ test(
         const at = (x: number, y: number): number => pen?.getImageData(x, y, 1, 1).data[0] ?? 0;
         return { backdrop: at(0, 0), figure: at(canvas.width / 2, canvas.height / 2) };
       });
-    const isDark = (canvas: Node | null): boolean =>
-      canvas instanceof HTMLCanvasElement &&
-      (canvas.getContext("2d")?.getImageData(0, 0, 1, 1).data[0] ?? 255) < 60;
     const far = 180;
     await page.emulateMedia({ colorScheme: "light" });
     const inLight = await brightness();
@@ -406,6 +406,54 @@ test(
     await page.waitForFunction(isDark, await page.locator(".pane canvas").elementHandle());
     const inDark = await brightness();
     assert.ok(inDark.figure - inDark.backdrop > far, JSON.stringify(inDark));
+  },
+);
+
+test(
+  "A silhouette was all black when its picture was not on the table as the colors came.",
+  inBrowser,
+  async (t) => {
+    const page = await openPicture(t, { picture: "open.svg" });
+    await page.locator(".pane canvas").waitFor();
+    await page.evaluate((address) => {
+      const table: import("./image-comparison.ts").PictureTable = Reflect.get(globalThis, "table");
+      const { lens } = table;
+      const size = { address, width: 400, height: 600 };
+      table.hang("two", [
+        { name: "A", ...size },
+        { name: "B", ...size },
+      ]);
+      table.show({ names: ["A"], marks: new Map() });
+      table.wear(lens);
+    }, addressOf("open.svg"));
+    const show = (names: readonly string[]): Promise<void> =>
+      page.evaluate((shown) => {
+        const table: import("./image-comparison.ts").PictureTable = Reflect.get(
+          globalThis,
+          "table",
+        );
+        table.show({ names: shown, marks: new Map() });
+      }, names);
+    const contrasts = (): Promise<number[]> =>
+      page.locator(".pane canvas").evaluateAll((all) =>
+        all.map((canvas) => {
+          const { width, height } = canvas as HTMLCanvasElement;
+          const pen = (canvas as HTMLCanvasElement).getContext("2d");
+          const at = (x: number, y: number): number => pen?.getImageData(x, y, 1, 1).data[0] ?? 0;
+          return Math.sign(at(width / 2, height / 2) - at(0, 0));
+        }),
+      );
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.waitForTimeout(500);
+    await show(["A", "B"]);
+    await page.locator(".pane canvas").nth(1).waitFor();
+    assert.deepEqual(await contrasts(), [-1, -1], "dark figures on light");
+    await show(["A"]);
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.waitForFunction(isDark, await page.locator(".pane canvas").elementHandle());
+    await show(["A", "B"]);
+    await page.locator(".pane canvas").nth(1).waitFor();
+    assert.deepEqual(await contrasts(), [1, 1], "light figures on dark");
   },
 );
 
