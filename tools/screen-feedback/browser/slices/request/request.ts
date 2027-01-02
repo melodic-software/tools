@@ -650,7 +650,11 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
       session,
       responses: desk.responses,
       request: id,
-      failed: (error) => acts.tell(word(error ? "request.changedElsewhere" : "request.notSaved")),
+      failed(error) {
+        if (asked?.kept === kept) {
+          acts.tell(word(error ? "request.changedElsewhere" : "request.notSaved"));
+        }
+      },
     });
     kept.follow(now.answers, stored);
     asked = begin(now, kept);

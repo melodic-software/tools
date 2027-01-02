@@ -7,8 +7,10 @@ import { changedRequest, questions } from "#core/fixtures/changed-request.ts";
 import { at, comment, id, page } from "#core/fixtures/conversation.ts";
 import type { LogEvent, Response } from "#core/generated/feedback-log.ts";
 import { emptyState, merge } from "#core/log.ts";
+import { Refused } from "#core/refused.ts";
 
 import type { PanelPart, View } from "../../slice.ts";
+import { word } from "../../strings.ts";
 import { fakeNodes } from "../../surface/fixtures/fake-nodes.ts";
 
 const look = [{ id: "look", text: "Look at the page." }];
@@ -124,4 +126,25 @@ test("A comment that was brought back joined the answer to another question.", a
   assert.deepEqual(stored.at(-1)?.["sf:response"].answers, [
     { question: "why", comments: [made.id] },
   ]);
+});
+
+test("A failure to keep an answer stood over the request that came after.", async () => {
+  const { words } = fakeNodes(page);
+  const { request } = await import("./request.ts");
+  const keeping = Promise.withResolvers<void>();
+  const show = showing(request, {
+    session: { keep: () => keeping.promise, drop: async () => undefined },
+  });
+  const first = requestedAs(1, "first", [{ id: "why", questions: [questions.text] }]);
+  const made = comment(5, "Too dark");
+  show(viewAfter(first));
+  show({
+    ...viewAfter(first),
+    comments: new Map([[made.id, { comment: made, page, number: 1 }]]),
+  } as unknown as View);
+  show(viewAfter(first, requestedAs(2, "second")));
+  keeping.reject(new Refused("changed-elsewhere", ""));
+  await setImmediate();
+  await setImmediate();
+  assert.ok(!words().includes(word("request.changedElsewhere")));
 });

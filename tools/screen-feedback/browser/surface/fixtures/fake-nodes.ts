@@ -63,6 +63,7 @@ export function fakeNodes(url: string) {
     createElementNS: (_: string, tag: string) => createElement(tag),
   });
   return {
+    words: (): string => made.map(({ textContent }) => textContent).join(" "),
     key(words: string): FakeNode {
       const found = made.findLast((one) => one.tag === "button" && one.words().trim() === words);
       if (!found) {
