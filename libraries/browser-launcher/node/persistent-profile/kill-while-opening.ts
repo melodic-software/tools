@@ -13,6 +13,8 @@ const say = (...words: readonly unknown[]): void =>
 
 const browser = process.argv[2] ?? "local-chromium";
 const rounds = Number(process.argv[3] ?? 24);
+const [from, to] = [Number(process.argv[4] ?? 0), Number(process.argv[5] ?? 1.1)];
+const patienceSeconds = Number(process.argv[6] ?? 130);
 const scratch = mkdtempSync(join(tmpdir(), "persistent-"));
 const tool = join(import.meta.dirname, "fixtures", "persistent-tool.ts");
 const isWindows = process.platform === "win32";
@@ -65,14 +67,14 @@ say(
   "a whole opening takes",
   Math.round(openingMs),
   "ms; free after",
-  await untilFree(await folderOf(first), 130),
+  await untilFree(await folderOf(first), patienceSeconds),
 );
 let left = 0;
 for (let round = 0; round < rounds; round += 1) {
   const parent = join(scratch, String(round));
   const folder = await folderOf(parent);
   const child = start(parent);
-  const afterMs = Math.round((openingMs * 1.1 * (round + 0.5)) / rounds);
+  const afterMs = Math.round(openingMs * (from + ((to - from) * (round + 0.5)) / rounds));
   await pause(afterMs);
   const wasLocked = isLocked(folder);
   child.kill("SIGKILL");
@@ -81,7 +83,7 @@ for (let round = 0; round < rounds; round += 1) {
     await pause(100);
     seen = isLocked(folder);
   }
-  const freeMs = await untilFree(folder, 130);
+  const freeMs = await untilFree(folder, patienceSeconds);
   if (freeMs === undefined) {
     left += 1;
   }

@@ -43,7 +43,7 @@ export function openAudit(folder: string, key: string) {
   const ours = new Set<number>();
   let last = 0;
   let from = new Date().toISOString();
-  runAudit(["-Mode", "start", "-Folder", folder, "-Key", key]);
+  process.stdout.write(`AUDIT ${runAudit(["-Mode", "start", "-Folder", folder, "-Key", key])}\n`);
 
   const startOf = (process: number, before: number): Started | undefined =>
     starts.findLast((one) => one.process === process && one.record < before);

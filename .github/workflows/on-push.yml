@@ -47,6 +47,19 @@ jobs:
         shell: bash
         run: |
           node node/persistent-profile/kill-while-opening.ts windows-chrome 24
+      - name: End the tool while its second page opens
+        if: ${{ !cancelled() }}
+        working-directory: libraries/browser-launcher
+        shell: bash
+        run: |
+          node node/persistent-profile/kill-while-opening.ts windows-chrome 60 0.8 1 30
+      - name: Do the same with the holder before the repair
+        if: ${{ !cancelled() }}
+        working-directory: libraries/browser-launcher
+        shell: bash
+        run: |
+          git show 0ec8291a:libraries/browser-launcher/node/persistent-profile/hold-window.ts > node/persistent-profile/hold-window.ts
+          node node/persistent-profile/kill-while-opening.ts windows-chrome 60 0.8 1 30
   check-from-wsl:
     name: Check From Linux In Windows
     if: ${{ vars.WORKFLOWS_DISABLED != 'true' }}
@@ -62,6 +75,9 @@ jobs:
       - name: Prepare an account
         shell: pwsh
         run: wsl -d Ubuntu-24.04 -u root -- bash -c "bash ~/tools/libraries/browser-launcher/node/measure/prepare-person.sh"
+      - name: Start the Linux again with this account
+        shell: pwsh
+        run: wsl --terminate Ubuntu-24.04
       - name: Install Chromium
         shell: pwsh
         run: |
@@ -116,6 +132,19 @@ jobs:
           VERSION=new node/measure/as-a-person.sh
           git show 0ec8291a:libraries/browser-launcher/node/persistent-profile/own-pages.ts > node/persistent-profile/own-pages.ts
           VERSION=before node/measure/as-a-person.sh
+      - name: End the tool while its second page opens
+        if: ${{ !cancelled() }}
+        working-directory: libraries/browser-launcher
+        shell: bash
+        run: |
+          node node/persistent-profile/kill-while-opening.ts local-chromium 60 0.8 1 30
+      - name: Do the same with the holder before the repair
+        if: ${{ !cancelled() }}
+        working-directory: libraries/browser-launcher
+        shell: bash
+        run: |
+          git show 0ec8291a:libraries/browser-launcher/node/persistent-profile/hold-window.ts > node/persistent-profile/hold-window.ts
+          node node/persistent-profile/kill-while-opening.ts local-chromium 60 0.8 1 30
       - name: Keep the pictures
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -241,7 +270,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

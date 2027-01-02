@@ -48,7 +48,11 @@ async function connect(): Promise<WebSocket> {
   });
 }
 
-function giveUp(exitCode: number | null): never {
+function giveUp({ exitCode, signalCode, pid }: ChildProcess): never {
+  const now = new Date().toISOString();
+  process.stderr.write(
+    `ENDED ${now} ${pid} code ${exitCode} signal ${signalCode} holder ${readLockHolder(folder)}\n`,
+  );
   process.stderr.write(readFileSync(log, "utf8"));
   process.exit(exitCode === PROFILE_IN_USE ? 1 : 0);
 }
@@ -65,7 +69,7 @@ async function reachBrowser(): Promise<WebSocket> {
     } else if (hasHandedOver) {
       started = startBrowser();
     } else if (started.exitCode !== null || started.signalCode !== null) {
-      giveUp(started.exitCode);
+      giveUp(started);
     }
   }
 }

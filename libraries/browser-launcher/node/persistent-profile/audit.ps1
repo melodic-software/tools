@@ -19,9 +19,11 @@ if ($Mode -eq 'start') {
     }
     $values = [Security.AccessControl.RegistryAuditRule]::new($everyone, 'SetValue, CreateSubKey, Delete', 'ContainerInherit', 'None', 'Success')
     foreach ($one in $Key.Split('|') | ForEach-Object { if (-not (Test-Path -LiteralPath $_)) { New-Item -Path $_ -Force | Out-Null }; Get-Item -LiteralPath $_; Get-ChildItem -LiteralPath $_ -Recurse }) {
-        $acl = Get-Acl -LiteralPath $one.PSPath -Audit
-        $acl.AddAuditRule($values)
-        Set-Acl -LiteralPath $one.PSPath -AclObject $acl
+        try {
+            $acl = Get-Acl -LiteralPath $one.PSPath -Audit
+            $acl.AddAuditRule($values)
+            Set-Acl -LiteralPath $one.PSPath -AclObject $acl
+        } catch { "NOT WATCHED $($one.Name): $($_.Exception.Message)" }
     }
     'started'
     return

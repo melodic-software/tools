@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as pause } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 import { findWindows } from "../browsers/windows-host/launcher.ts";
@@ -59,6 +60,17 @@ try {
   );
 } catch (error) {
   say("LISTENS", title, "did not open:", (error as Error).message);
+  await pause(4000);
+  const script =
+    'Get-CimInstance Win32_Process | Where-Object { $_.Name -eq "chrome.exe" -and $_.CommandLine -notlike "*--type=*" } | ForEach-Object { "$($_.ProcessId) parent $($_.ParentProcessId) $($_.CommandLine)" }';
+  say(
+    "LISTENS afterwards",
+    JSON.stringify(list().filter((line) => !before.has(line))),
+    execFileSync(windows.powershell, ["-NoProfile", "-Command", script], {
+      encoding: "utf8",
+      cwd: windows.home,
+    }),
+  );
 }
 await cleanUp.disposeAsync();
 process.exit(0);
