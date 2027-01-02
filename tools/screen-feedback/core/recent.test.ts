@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { at, id, savePath } from "./fixtures/conversation.ts";
+import { at, id, page, savePath } from "./fixtures/conversation.ts";
 import { openWithOneTab, windowIn } from "./fixtures/window.ts";
 import { memoryStorage } from "./memory-storage.ts";
+import { toolSource } from "./own-targets.ts";
 import { type Breadcrumb, type Happened, recordedBreadcrumb } from "./recent.ts";
 
 const pressed = (minute: number): Happened => ({
@@ -49,6 +50,8 @@ test("The page of a callout was recorded with its secrets and with typed words."
     ...clicked,
     on: { ...on, scope: "http://localhost/find/hidden" },
   });
+  const onTool: Breadcrumb = { ...clicked, on: { ...on, source: toolSource, scope: page } };
+  assert.deepEqual(recordedBreadcrumb(onTool, []), onTool);
   const source = "http://localhost/frame?token=abc";
   const frame = { type: "SpecificResource", source, selector: savePath } as const;
   const inFrame: Breadcrumb = { ...clicked, on: { ...on, scope: [frame] } };

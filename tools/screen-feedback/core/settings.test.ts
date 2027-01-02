@@ -170,6 +170,7 @@ test("a control is shown until the repository or the person says otherwise, and 
   assert.match(ofUnknown, /no setting "controls\.ruler"/);
   assert.deepEqual(others, []);
   assert.match(mistakesIn(said({ user: { controls: "off" } }))[0] ?? "", /no setting "controls"/);
+  assert.match(mistakesIn(said({ user: { windows: "left" } }))[0] ?? "", /"windows"/);
   assert.deepEqual(withChanges(user, { "controls.point": undefined }), {
     font: "page",
     controls: {},

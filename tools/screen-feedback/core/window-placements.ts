@@ -36,7 +36,12 @@ export function mistakeInPlacement(name: string, value: unknown): string | undef
 
 export const windowsNamedIn = (given: Given | undefined): string[] => Object.keys(windowsOf(given));
 export const namedPlacements = (given: Given): [string, unknown][] =>
-  Object.entries(windowsOf(given)).map(([window, placement]) => [`windows.${window}`, placement]);
+  given.windows !== undefined && !isRecord(given.windows)
+    ? [["windows", given.windows]]
+    : Object.entries(windowsOf(given)).map(([window, placement]) => [
+        `windows.${window}`,
+        placement,
+      ]);
 
 export function withPlacement(given: Given, window: string, value: unknown): Given {
   const { [window]: before, ...others } = windowsOf(given);

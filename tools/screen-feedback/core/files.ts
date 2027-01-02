@@ -35,7 +35,7 @@ export function withAttachment<One extends Item>(item: One, attachment: Attachme
 }
 export function withFilesOf<One extends Item>(item: One, other: Item): One {
   const all = attachmentsOf(other).reduce((one, file) => withAttachment(one, file), item);
-  const missing = [...(item["sf:missingFiles"] ?? []), ...(other["sf:missingFiles"] ?? [])];
+  const missing = [...(all["sf:missingFiles"] ?? []), ...(other["sf:missingFiles"] ?? [])];
   return isSome(missing) ? { ...all, "sf:missingFiles": missing } : all;
 }
 const isSome = <One>(all: readonly One[]): all is [One, ...One[]] => all.length > 0;
