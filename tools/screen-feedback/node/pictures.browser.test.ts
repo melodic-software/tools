@@ -613,7 +613,9 @@ suite("3D graphics in a page that takes the picture itself", () => {
     await person.write("Too dark");
     await page.keyboard.press("Control+Enter");
     await person.sees("Sent");
-    const { comment } = await ask({ word: "comments", comment: "c1" });
+    const { comment } = (await ask({ word: "comments", comment: "c1" })) as {
+      comment: { screenshots: unknown[] };
+    };
     assert.equal(comment.screenshots.length, 1);
   });
   test("what the browser has emptied is said in the picture", inBrowser, async () => {
