@@ -1,4 +1,5 @@
 import { type ChildProcess, spawn } from "node:child_process";
+import { once } from "node:events";
 import { chmodSync, closeSync, globSync, mkdirSync, openSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
@@ -15,6 +16,7 @@ const [program = "", folder = "", ...words] = process.argv.slice(2);
 const log = join(folder, "start.log");
 const portFile = join(folder, "DevToolsActivePort");
 let takenBy: number | undefined;
+let hasForgotten = false;
 
 function forgetLastRun(): void {
   rmSync(portFile, { force: true });
@@ -27,7 +29,8 @@ function forgetLastRun(): void {
 function startBrowser(): ChildProcess {
   mkdirSync(folder, { recursive: true, mode: ONLY_THIS_ACCOUNT });
   chmodSync(folder, ONLY_THIS_ACCOUNT);
-  if (!isBrowserRunning(folder)) {
+  hasForgotten = !isBrowserRunning(folder);
+  if (hasForgotten) {
     forgetLastRun();
   }
   const given = [`--user-data-dir=${folder}`, "--remote-debugging-port=0", ...words];
@@ -48,24 +51,44 @@ async function connect(): Promise<WebSocket> {
   });
 }
 
+async function startAgain(withLastPages: ChildProcess): Promise<ChildProcess> {
+  const ended = once(withLastPages, "exit");
+  withLastPages.kill("SIGKILL");
+  await ended;
+  return startBrowser();
+}
+
 function giveUp({ exitCode, signalCode }: ChildProcess): never {
   process.stderr.write(readFileSync(log, "utf8"));
   const hasLostToAnother = exitCode === PROFILE_IN_USE || signalCode === "SIGKILL";
   process.exit(hasLostToAnother ? 1 : 0);
 }
 
+function nextStep({ pid, exitCode, signalCode }: ChildProcess) {
+  const hasHandedOver = exitCode === 0;
+  const withOurWindow = hasHandedOver ? takenBy : pid;
+  if (withOurWindow !== undefined && withOurWindow === readLockHolder(folder)) {
+    return hasHandedOver || hasForgotten ? "connect" : "forget the last pages";
+  }
+  if (hasHandedOver) {
+    return "start";
+  }
+  return exitCode === null && signalCode === null ? "wait" : "give up";
+}
+
 async function reachBrowser(): Promise<WebSocket> {
   for (let started = startBrowser(); ; await pause(ASKED_EVERY_MS)) {
-    const hasHandedOver = started.exitCode === 0;
-    const withOurWindow = hasHandedOver ? takenBy : started.pid;
-    if (withOurWindow !== undefined && withOurWindow === readLockHolder(folder)) {
+    const step = nextStep(started);
+    if (step === "connect") {
       const socket = await connect().catch(() => undefined);
       if (socket) {
         return socket;
       }
-    } else if (hasHandedOver) {
+    } else if (step === "start") {
       started = startBrowser();
-    } else if (started.exitCode !== null || started.signalCode !== null) {
+    } else if (step === "forget the last pages") {
+      started = await startAgain(started);
+    } else if (step === "give up") {
       giveUp(started);
     }
   }

@@ -9,9 +9,9 @@ import { Failure, missingHere } from "../command-error.ts";
 import { openPersistentWindow } from "./open-window.ts";
 import { isBrowserRunning } from "./running-browser.ts";
 
-const ANSWER_LIMIT_MS = 5000;
+const ANSWER_LIMIT_MS = 30_000;
 const CLOSING_LIMIT_MS = 10_000;
-const CLEARING_LIMIT_MS = 10_000;
+const CLEARING_LIMIT_MS = 30_000;
 const ASKED_EVERY_MS = 50;
 
 async function closeBrowser(profile: PersistentProfile): Promise<void> {

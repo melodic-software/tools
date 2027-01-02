@@ -24,6 +24,8 @@ import { persistentProfile } from "./local-chromium.ts";
 
 const reachScript = fileURLToPath(import.meta.resolve("./reach-browser.ts"));
 const askedOftenMs = 500;
+const takesTheLock =
+  'ln -sfn "some-computer-$$" "$(echo "$1" | cut -d= -f2)/SingletonLock"; exec sleep 2';
 const options = {
   timeout: 10_000,
   skip: process.platform === "win32" && "The stand-in for the browser is a shell script.",
@@ -90,6 +92,19 @@ test("The last pages came back, or a running browser lost its own.", options, as
   assert.ok(!existsSync(lastPages));
 });
 
+test(
+  "The last pages came back when the last browser ended during the start.",
+  options,
+  async (t) => {
+    const { begin, countStarts, lastPages, lockBy, runOnFolder } = reachWith(t, takesTheLock);
+    lockBy(runOnFolder());
+    begin();
+    const withOneMoreAtOnce = 2;
+    assert.equal(await countStarts(1), withOneMoreAtOnce);
+    assert.ok(!existsSync(lastPages));
+  },
+);
+
 test("Each start held the log open until the tool ended.", {
   ...options,
   skip: process.platform !== "linux" && "Only Linux lists the open files of a process",
@@ -141,7 +156,7 @@ for (const { title, isStillThere, program } of [
   {
     title: "A tool connected to whatever listened on the port of the last browser.",
     isStillThere: false,
-    program: 'ln -sfn "some-computer-$$" "$(echo "$1" | cut -d= -f2)/SingletonLock"; exec sleep 2',
+    program: takesTheLock,
   },
 ]) {
   test(title, options, async (t) => {

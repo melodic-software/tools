@@ -22,15 +22,17 @@ $lockFile = Join-Path $Folder 'lockfile'
 if ($Desktop) { Add-Type -Path (Join-Path $PSScriptRoot 'hidden-desktop.cs') }
 
 function Clear-LastRun {
-    Remove-Item -LiteralPath $lockFile -Force -ErrorAction Ignore
-    if (Test-Path -LiteralPath $lockFile) { return }
     Remove-Item -LiteralPath $portFile -Force -ErrorAction Ignore
     Get-ChildItem -LiteralPath $Folder -Directory -Depth 1 -Filter 'Sessions*' -ErrorAction Ignore |
         Remove-Item -Recurse -Force -ErrorAction Ignore
 }
 
+function Test-BrowserRunning {
+    Remove-Item -LiteralPath $lockFile -Force -ErrorAction Ignore
+    Test-Path -LiteralPath $lockFile
+}
+
 function Open-Browser {
-    Clear-LastRun
     if ($Desktop) { [HiddenDesktop]::Start($Desktop, $program, $allWords) }
     else { Start-Process -FilePath $program -ArgumentList $allWords -PassThru }
 }
@@ -61,12 +63,20 @@ try {
     $started = $null
     while ($true) {
         if (-not $started) {
+            $hasLastPages = Test-BrowserRunning
+            if (-not $hasLastPages) { Clear-LastRun }
             $started = Open-Browser
             $startedAt = $started.StartTime
             $takenBy = $null
         }
         $hasHandedOver = $started.HasExited
         $isOwnPort = (Get-Item $portFile -ErrorAction Ignore).LastWriteTime -gt $startedAt
+        if ($hasLastPages -and $isOwnPort -and -not $hasHandedOver) {
+            $started.Kill($true)
+            $started.WaitForExit()
+            $started = $null
+            continue
+        }
         if (($hasHandedOver -or $isOwnPort) -and ($socket = Connect-Browser)) { break }
         if ($hasHandedOver) {
             if ($started.ExitCode) {

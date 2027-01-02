@@ -25,11 +25,22 @@ test("A browser that could not be asked for left its files behind.", async () =>
   assert.ok(isRemoved);
 });
 
-test("A browser that refused to keep sessions was taken for one that keeps them.", async (t) => {
-  const folder = mkdtempSync(join(tmpdir(), "sessions-"));
-  t.after(() => rmSync(folder, { recursive: true, force: true }));
-  const warn = t.mock.method(process, "emitWarning", () => undefined);
-  const page = { goto: async () => null, evaluate: async () => false } as unknown as Page;
-  await keepSessionCookies(page, folder);
-  assert.match(String(warn.mock.calls[0]?.arguments[0]), /ends with the browser/);
-});
+const isBlocked = () => Promise.reject(new Error("blocked"));
+for (const [title, answers] of [
+  [
+    "A browser that refused to keep sessions was taken for one that keeps them.",
+    { goto: async () => null, evaluate: async () => false },
+  ],
+  [
+    "No window opened where the settings of the browser are blocked.",
+    { goto: isBlocked, evaluate: isBlocked },
+  ],
+] as const) {
+  test(title, async (t) => {
+    const folder = mkdtempSync(join(tmpdir(), "sessions-"));
+    t.after(() => rmSync(folder, { recursive: true, force: true }));
+    const warn = t.mock.method(process, "emitWarning", () => undefined);
+    await keepSessionCookies(answers as unknown as Page, folder);
+    assert.match(String(warn.mock.calls[0]?.arguments[0]), /ends with the browser/);
+  });
+}
