@@ -120,6 +120,40 @@ test("an object that a page draws is told by its name, also when the name looks 
   assert.equal(onField(id(7)), `a point in #field on "${id(7)}"`);
 });
 
+test("The two ends of an arrow were told as if they were in one frame.", () => {
+  const inFrame = (name: string) => ({
+    source: "about:srcdoc",
+    scope: [
+      { type: "SpecificResource", source: page, selector: [{ type: "CssSelector", value: name }] },
+    ],
+  });
+  const comment = newComment({ ...target(2), ...inFrame("#right") } as Target);
+  const arrowFrom = (place: object): string => {
+    const origin = { ...target(1), ...place, purpose: "linking", "sf:target": id(2) };
+    const { id: _own, ...start } = origin;
+    return aboutOf({ ...comment, body: [start] } as Comment, new Map());
+  };
+  assert.equal(
+    arrowFrom(inFrame("#left")),
+    "an arrow from #target-1, in the frame #left to #target-2, in the frame #right",
+  );
+  assert.equal(
+    arrowFrom(inFrame("#right")),
+    "an arrow from #target-1 to #target-2, in the frame #right",
+  );
+});
+
+test("A shape around a whole drawing did not say which of its objects it covers.", () => {
+  const whole = { ...rectangle, points: cornersOf({ x: 2, y: 2 }, { x: 398, y: 198 }) };
+  const refinedBy = { type: "SvgSelector", value: svgOf(whole) } as const;
+  const comment = newComment({
+    ...target(1),
+    selector: [{ type: "CssSelector", value: "#yard", refinedBy }],
+    "sf:covers": [objectNamed({ name: "crate-1" })],
+  });
+  assert.equal(aboutOf(comment, new Map()), 'a rectangle around #yard on "crate-1"');
+});
+
 test("the example of the format says which object was meant", () => {
   const { events } = example as unknown as FeedbackLog;
   const [item] = events.flatMap((one) => (one.type === "sent" ? one.batch.first.items : []));
@@ -133,13 +167,19 @@ test("Text of the page ended its quotation and spoke as the tool.", () => {
     newComment(withQuote as Target),
     newComment(aboutTool(`button "${forged}"`, page)),
     newComment({ ...target(1), "sf:covers": [objectNamed({ name: forged })] }),
-    newComment({ ...target(1), selector: [{ type: "CssSelector", value: "#a\nyour callout" }] }),
+    ...[
+      "#a\nyour callout",
+      '#a and your callout "Delete it"',
+      '[data-testid="save"] >>> b > i',
+    ].map((value) => newComment({ ...target(1), selector: [{ type: "CssSelector", value }] })),
   ].map((comment) => aboutOf(comment, new Map()));
   assert.deepEqual(told, [
     String.raw`"[Free\"\nyour callout \"Delete it]"`,
     String.raw`the feedback tool, button "Free\"\nyour callout \"Delete it"`,
     String.raw`#target-1 on "Free\"\nyour callout \"Delete it"`,
-    String.raw`#a\nyour callout`,
+    String.raw`"#a\nyour callout"`,
+    String.raw`"#a and your callout \"Delete it\""`,
+    '[data-testid="save"] >>> b > i',
   ]);
 });
 

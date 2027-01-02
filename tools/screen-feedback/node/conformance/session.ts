@@ -240,6 +240,17 @@ export const sessionSuite = (place: string, newStorage: () => Promise<Storage>):
       assert.equal(namesOf(numberedComments).get(id(7))?.number, 5, "no number is used again");
     });
 
+    test("The address of a page could still be read after its comments were cleared.", async () => {
+      const storage = await newStorage();
+      const session = await openWithOneTab(storage);
+      const { person, agent } = session;
+      const about = { ...target(31), source: "https://example.org/find?customer=4711" };
+      await agent.acknowledge(await sentBatch(session, comment(1, "Wider", { target: [about] })));
+      await person.clear();
+      const left = JSON.stringify([await storage.load(), await agent.read()]);
+      assert.doesNotMatch(left, /example\.org|4711/);
+    });
+
     test("The files of cleared comments could still be read.", async () => {
       const session = await openWithOneTab(await newStorage());
       const { person, agent } = session;
@@ -405,7 +416,7 @@ export const sessionSuite = (place: string, newStorage: () => Promise<Storage>):
       assert.ok((times[1] ?? "") > future);
     });
 
-    test("several answers are stored together or not at all", async () => {
+    test("several replies are stored together or not at all", async () => {
       const storage = await newStorage();
       const written: number[] = [];
       const session = await openWithOneTab({
@@ -430,7 +441,7 @@ export const sessionSuite = (place: string, newStorage: () => Promise<Storage>):
       assert.deepEqual([...threads.values()].map(statusOf), ["done", "declined"]);
     });
 
-    test("the last of several answers about one comment counts", async () => {
+    test("the last of several replies about one comment counts", async () => {
       for (let run = 0; run < 20; run += 1) {
         const session = await openWithOneTab(await newStorage());
         await session.agent.acknowledge(await sentBatch(session, comment(1, "Wider")));
@@ -518,7 +529,7 @@ export const sessionSuite = (place: string, newStorage: () => Promise<Storage>):
       assert.deepEqual([isListening, step?.text], [false, "Running all tests"], "its work goes on");
     });
 
-    test("an answer is a sign of the agent", async () => {
+    test("a reply is a sign of the agent", async () => {
       const session = await openWithOneTab(await newStorage());
       const { agent, person } = session;
       await agent.acknowledge(await sentBatch(session, comment(1, "Wider")));
@@ -771,7 +782,7 @@ export const sessionSuite = (place: string, newStorage: () => Promise<Storage>):
       assert.deepEqual((await next.agent.read()).numberedComments, []);
     });
 
-    test("a response is kept, dropped, sent, tellNewVersion and withdrawn as a comment is", async () => {
+    test("a response is kept, dropped, sent, changed and withdrawn as a comment is", async () => {
       const storage = await newStorage();
       const session = await openWithOneTab(storage);
       const { person, agent } = session;

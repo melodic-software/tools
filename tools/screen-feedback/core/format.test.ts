@@ -273,6 +273,16 @@ test("a reader of Web Annotations who does not know this tool understands every 
       "a link, not a text",
     );
   }
+  const callouts = valuesOf(documents, "sf:covers")
+    .flat()
+    .filter((one) => typeof one === "string");
+  assert.ok(callouts.length > 0);
+  assert.deepEqual(
+    valuesOf(expanded, `${namespace}covers`)
+      .flat()
+      .filter((one) => Object.hasOwn(Object(one), "@id")),
+    callouts.map((id) => ({ "@id": id })),
+  );
   for (const term of ["request", "response"]) {
     const whole = valuesOf(documents, `sf:${term}`);
     assert.ok(whole.length > 0);

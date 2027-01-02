@@ -2,18 +2,19 @@ import { isAround } from "./around.ts";
 import { originOf } from "./compose.ts";
 import type { Comment, Target } from "./generated/feedback-log.ts";
 import { ownKindOf } from "./own-targets.ts";
-import { inOneLine, quoted, quotedName } from "./quoted.ts";
+import { quoted, quotedName, selectorInText } from "./quoted.ts";
 import { coveredBy, readSelectors, type Selectors, thingsOf } from "./selectors.ts";
 import { pageAt } from "./url.ts";
 
 type Place = Pick<Target, "source" | "selector" | "scope" | "sf:covers">;
 
 function thingOf(selectors: Selectors | undefined, isAllOfIt = true): string {
-  const { path = "", quote, name } = readSelectors(selectors);
+  const { path, quote, name } = readSelectors(selectors);
   const exact = isAllOfIt ? `[${quote?.exact}]` : quote?.exact;
   const said = quote && quoted(`${quote.prefix ?? ""}${exact}${quote.suffix ?? ""}`);
   return (
-    [inOneLine(path), said, name && quotedName(name)].filter(Boolean).join(", ") || "the whole page"
+    [path && selectorInText(path), said, name && quotedName(name)].filter(Boolean).join(", ") ||
+    "the whole page"
   );
 }
 
@@ -41,20 +42,22 @@ function markedOn(target: Place, isEndOfArrow = false): string {
   const drawn = shape ? `${articles[shape.kind]} ${shape.kind}` : "";
   const things = thingsOf(target);
   const { parts, namesOfObjects } = coveredBy(target);
-  const inside = [...parts.map(inOneLine), ...namesOfObjects.map(quoted)];
-  if (shape && inside.length === 0 && (things.length > 1 || isAround(shape))) {
-    const container = things.length > 1 ? `, in ${inOneLine(path)}` : "";
-    return `${drawn} around ${things.map((one) => thingOf(one)).join(" and ")}${container}${time}`;
-  }
+  const inside = [...parts.map(selectorInText), ...namesOfObjects.map(quoted)];
   const on = inside.length > 0 ? ` on ${inside.join(" and ")}` : "";
+  if (shape && (things.length > 1 || isAround(shape))) {
+    const container = things.length > 1 ? `, in ${selectorInText(path)}` : "";
+    const all = things.map((one) => thingOf(one)).join(" and ");
+    return `${drawn} around ${all}${container}${on}${time}`;
+  }
   return `${drawn && `${drawn} in `}${thingOf(selector, inside.length === 0)}${on}${time}`;
 }
 
 function aboutTarget(comment: Comment, target: Target, claims: ClaimsById): string {
   const from = originOf(comment, target);
-  const what = from
-    ? `an arrow from ${markedOn(from, true)} to ${markedOn(target, true)}`
-    : markedOn(target);
+  const isInOneFrame = JSON.stringify(from?.scope) === JSON.stringify(target.scope);
+  const start =
+    from && (isInOneFrame ? markedOn(from, true) : withFrames(markedOn(from, true), from));
+  const what = start ? `an arrow from ${start} to ${markedOn(target, true)}` : markedOn(target);
   const isDrawn = from !== undefined || readSelectors(target.selector).shape !== undefined;
   return withFrames(what + claimedBy(target, isDrawn, claims), target);
 }

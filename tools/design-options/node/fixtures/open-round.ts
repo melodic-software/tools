@@ -8,7 +8,8 @@ import { spotsAddress } from "../../core/plan.ts";
 import { openPracticeRound, type PracticeRound } from "./temporary-round.ts";
 
 const folder = `${import.meta.dirname}/../..`;
-const screen = await onScreen(folder);
+const withoutSlowWebGl = "--disable-gpu";
+const screen = await onScreen(folder, { args: [withoutSlowWebGl] });
 export const { inBrowser } = screen;
 /**
  * Engines that do in a test what they do for a person. Playwright cannot press anything in a frame
@@ -16,7 +17,7 @@ export const { inBrowser } = screen;
  */
 export const engines = {
   chromium: await onScreen(folder, {
-    args: ["--site-per-process", "--allow-loopback-in-peer-connection"],
+    args: [withoutSlowWebGl, "--site-per-process", "--allow-loopback-in-peer-connection"],
   }),
   firefox: await onScreen(folder, {
     engine: "firefox",
@@ -61,14 +62,22 @@ export async function openRoundPage(
   const round = openPracticeRound(content);
   prepare?.(round);
   page = await openPage(t, await round.start(), screen, scale);
-  await waitForComments(page);
+  if (!content?.isBlind) {
+    await waitForComments(page);
+  }
   return { round, page };
 }
 
-/** One key after another, as they are written here with a space between them. */
+/** Until then, no choice is taken. */
+export const untilLoaded = (page: Page): Promise<void> =>
+  page.locator("[aria-busy=true]").filter({ visible: true }).waitFor({ state: "hidden" });
+
+/** One key after another, as they are written here with a space between them. Each waits for what is still loading. */
 export async function press(page: Page, keys: string): Promise<void> {
+  await untilLoaded(page);
   for (const key of keys.split(" ")) {
     await page.keyboard.press(key);
+    await untilLoaded(page);
   }
 }
 

@@ -58,7 +58,9 @@ export function requestsNow(state: Pick<State, "threads">): RequestNow[] {
 const pagesOf = ({ request, page }: RequestNow): string[] => [
   page,
   ...request["sf:request"].steps.flatMap((step) =>
-    step.page === undefined ? [] : pageAt(new URL(step.page, page).href),
+    step.page !== undefined && URL.canParse(step.page, page)
+      ? pageAt(new URL(step.page, page).href)
+      : [],
   ),
 ];
 const requestsOn = (state: Pick<State, "threads">, page: string): RequestNow[] =>

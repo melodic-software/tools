@@ -99,7 +99,7 @@ export function readCallout({ body }: Callout): Read {
   };
 }
 export const sourcesIn = (links: readonly NewLink[]): number =>
-  new Set(links.map(({ url }) => new URL(url).host)).size;
+  new Set(links.flatMap(({ url }) => (URL.canParse(url) ? new URL(url).host : []))).size;
 export function claimOf(callout: Callout): string {
   const { text, finding } = readCallout(callout);
   return [text, finding].filter(Boolean).join("\n");

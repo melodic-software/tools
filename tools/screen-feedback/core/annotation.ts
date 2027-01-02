@@ -25,6 +25,7 @@ export const context: Context = [
     "sf:snapshot": { "@id": `${namespace}snapshot`, "@type": "@json" },
     "sf:unmarked": { "@id": `${namespace}unmarked`, "@type": "@id" },
     "sf:marked": { "@id": `${namespace}marked`, "@type": "@id" },
+    "sf:covers": { "@id": `${namespace}covers`, "@type": "@id" },
     "sf:target": { "@id": `${namespace}target`, "@type": "@id" },
   },
 ];

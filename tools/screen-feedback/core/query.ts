@@ -1,3 +1,4 @@
+import { pageOf } from "./about.ts";
 import { hasBody, type Item, type Some } from "./annotation.ts";
 import { agentsAskedBy } from "./for-agents.ts";
 import type { Comment, Reply } from "./generated/feedback-log.ts";
@@ -43,6 +44,7 @@ export function waitingBatches(state: State): WaitingBatch[] {
 }
 
 export interface KnownComment extends Name {
+  readonly page: string;
   readonly comment: Comment;
   readonly status: Status | "draft";
   readonly thread?: Thread;
@@ -62,7 +64,7 @@ export function knownComments(known: Known): ReadonlyMap<string, KnownComment> {
       const comment = own.find((item) => item.motivation === "commenting") ?? thread?.comment;
       const status = own.length > 0 || !thread ? "draft" : statusOf(thread);
       const said = { ...(thread && { thread }), drafts: own };
-      return comment ? [[id, { ...name, comment, status, ...said }]] : [];
+      return comment ? [[id, { ...name, page: pageOf(comment), comment, status, ...said }]] : [];
     }),
   );
 }

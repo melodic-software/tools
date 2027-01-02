@@ -110,7 +110,7 @@ export function folderStorage(path: string): FolderStorage {
       numberedComments: database
         .prepare("SELECT comment, page FROM comments ORDER BY rowid")
         .all()
-        .map(({ comment, page }) => ({ comment: String(comment), page: String(page) })),
+        .map(({ comment, page }) => ({ comment: String(comment), pageKey: String(page) })),
       lastRead: Object.fromEntries(
         database
           .prepare("SELECT comment, time FROM last_read")
@@ -135,8 +135,8 @@ export function folderStorage(path: string): FolderStorage {
     async drop(id) {
       dropItem.run(id);
     },
-    async giveNumber({ comment, page }) {
-      number.run(comment, page);
+    async giveNumber({ comment, pageKey }) {
+      number.run(comment, pageKey);
     },
     async keepLastRead(comment, time) {
       keepTime.run(comment, time);
