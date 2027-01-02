@@ -12,7 +12,7 @@ import { keepSessionCookies, profileDirectory } from "./session-cookies.ts";
 
 const holderScript = fileURLToPath(import.meta.resolve("./hold-window.ts"));
 const attempts = 3;
-const usualOpeningLimitMs = 20_000;
+const usualOpeningLimitMs = 60_000;
 const words = [
   `--profile-directory=${profileDirectory}`,
   "--no-first-run",
