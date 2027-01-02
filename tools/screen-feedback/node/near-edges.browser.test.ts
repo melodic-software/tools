@@ -125,7 +125,7 @@ for (const kind of kinds) {
       await person.click(".editor textarea");
       await person.write("Two beds wide");
       await page.keyboard.press("Control+Enter");
-      await person.seesNoLonger("Send now");
+      await person.seesAllSent();
       await person.press("1");
       await person.seesKey("In the panel");
       await person.click(".editor textarea");
