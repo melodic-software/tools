@@ -73,10 +73,21 @@ function hideSecrets(copy: Document): void {
     style.setProperty("animation", "none", "important");
     style.setProperty("opacity", "0", "important");
   }
-  const isSeen = (one: Element): boolean => copy.defaultView?.getComputedStyle(one).opacity !== "0";
+  const isSeen = (one: Element): boolean =>
+    copy.defaultView?.getComputedStyle(one).opacity !== "0" && !isOutsideEverySlot(one);
   if (hidden.some(isSeen)) {
     throw new StillSeen();
   }
+}
+
+function isOutsideEverySlot(one: Element): boolean {
+  const { parentElement: parent } = one;
+  if (parent?.shadowRoot && one.assignedSlot === null) {
+    return true;
+  }
+  const root = one.getRootNode();
+  const around = parent ?? (root instanceof ShadowRoot ? root.host : undefined);
+  return around !== undefined && isOutsideEverySlot(around);
 }
 
 function whileCopied<Result>(wasPassword: WasPassword, copyPage: () => Result): Result {
@@ -85,9 +96,13 @@ function whileCopied<Result>(wasPassword: WasPassword, copyPage: () => Result): 
     ...[...root.querySelectorAll("input")]
       .filter(wasPassword)
       .map((one) => [one, callPrivate] as const),
+    ...[...root.querySelectorAll("*")]
+      .filter(isOrdinaryHost)
+      .map((one) => [one, openRoot] as const),
   ]);
   for (const [one, change] of changed) {
-    one.cloneNode = () => change(Element.prototype.cloneNode.call(one) as Element);
+    const { cloneNode } = one;
+    one.cloneNode = () => change(cloneNode.call(one) as Element);
   }
   try {
     return copyPage();
@@ -106,6 +121,13 @@ function takeLife(copy: Element): Element {
 function callPrivate(copy: Element): Element {
   copy.setAttribute("data-private", "");
   return takeLife(copy);
+}
+const isOrdinaryHost = (one: Element): boolean =>
+  one.shadowRoot !== null && !one.localName.includes("-");
+function openRoot(copy: Element): Element {
+  const root = copy.shadowRoot ?? copy.attachShadow({ mode: "open" });
+  root.replaceChildren();
+  return copy;
 }
 
 function nonceHere(): { readonly cspNonce?: string } {

@@ -25,12 +25,12 @@ function findRepository(): string {
 }
 
 /**
- * A copy of this repository with one tool in it, whose files a test can change or delete while the
+ * A copy of this repository with these tools in it, whose files a test can change or delete while a
  * tool runs. Its links lead into the copy, also where those of the original are absolute, so that
  * nothing is read from the original unseen. Starting a command gives the address of the page that it
  * opens.
  */
-export function copyWithTool(cleanUp: AsyncDisposableStack, tool: string) {
+export function copyWithTools(cleanUp: AsyncDisposableStack, ...tools: readonly string[]) {
   const repository = findRepository();
   const copy = mkdtempSync(join(tmpdir(), "working-copy-"));
   cleanUp.defer(() => rmSync(copy, { recursive: true, force: true }));
@@ -40,7 +40,7 @@ export function copyWithTool(cleanUp: AsyncDisposableStack, tool: string) {
     "libraries",
     "tools/command-runner",
     "tools/page-audit",
-    tool,
+    ...tools,
   ]) {
     cpSync(join(repository, name), join(copy, name), { recursive: true, verbatimSymlinks: true });
   }
@@ -57,6 +57,7 @@ export function copyWithTool(cleanUp: AsyncDisposableStack, tool: string) {
   }
 
   return {
+    root: copy,
     remove(...names: readonly string[]): void {
       for (const name of names) {
         rmSync(join(copy, name), { recursive: true });

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { onScreen } from "@melodic-software/browser-fixtures";
-import { copyWithTool } from "@melodic-software/local-web-server/working-copy.ts";
+import { copyWithTools } from "@melodic-software/local-web-server/working-copy.ts";
 
 import { coloredRound } from "./fixtures/colored-rounds.ts";
 import { scratch } from "./fixtures/only-programs.ts";
@@ -33,7 +33,7 @@ for (const [command, kept, picture] of [
       round,
       JSON.stringify(coloredRound(`${command}-1`, { ink: "teal", chalk: "peru" })),
     );
-    const copy = copyWithTool(cleanUp, "tools/image-generation");
+    const copy = copyWithTools(cleanUp, "tools/image-generation");
     const words = ["--rounds", round, kept, join(scratch, command), "--by", "test"];
     const page = await copy.start(command, ...words, "--port", await freePort());
     copy.remove("libraries", "tools");

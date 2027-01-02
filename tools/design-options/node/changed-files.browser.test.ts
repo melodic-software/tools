@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
-import { copyWithTool } from "@melodic-software/local-web-server/working-copy.ts";
+import { copyWithTools } from "@melodic-software/local-web-server/working-copy.ts";
 
 import { inBrowser, openPage } from "./fixtures/open-round.ts";
 import { smallRound } from "./fixtures/small-round.ts";
@@ -12,7 +12,7 @@ after(() => cleanUp.disposeAsync());
 
 test("An open round broke when the files of its program changed.", inBrowser, async (t) => {
   const { roundFile } = openPracticeRound();
-  const copy = copyWithTool(cleanUp, "tools/design-options");
+  const copy = copyWithTools(cleanUp, "tools/design-options");
   const port = String(await freePort());
   const address = await copy.start("open-design-round", "--round", roundFile, "--port", port);
   copy.remove("libraries", "tools");
