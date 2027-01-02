@@ -120,7 +120,8 @@ export const commandOf = ({ powershell, home, folder }: Run, { file, given }: Sc
 
 function startScript(run: Run, script: Script): ChildProcessWithoutNullStreams {
   const { program, given, cwd } = commandOf(run, script);
-  return spawn(program, given, { cwd, detached: true, windowsHide: true });
+  const canStartDetached = process.platform !== "win32";
+  return spawn(program, given, { cwd, detached: canStartDetached, windowsHide: true });
 }
 
 /** The script on the Windows side that a browser lives and ends with. */
