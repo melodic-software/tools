@@ -185,6 +185,14 @@ test("a file that is a link stays one, and what it leads to is written", (t) => 
   assert.deepEqual(JSON.parse(readFileSync(real, "utf8")), { font: "page", textSize: 120 });
 });
 
+test("a settings file that cannot be read is refused with the reason", (t) => {
+  const { settings } = openIn(t, (path) => void mkdirSync(path));
+  assert.throws(
+    () => settings.set("repository", "textSize", 120),
+    /cannot be read \(EISDIR.*Correct it first/,
+  );
+});
+
 test("a file that only the person can read stays so when it is written", (t) => {
   const { settings, path } = openIn(t, (file) => writeFileSync(file, "{}", { mode: 0o600 }));
   settings.set("repository", "textSize", 120);
