@@ -373,6 +373,9 @@ export function openDock({
     }
   });
   function resizeBy(across: number, down: number): void {
+    if (isCollapsed()) {
+      return;
+    }
     const edge: Edge = across === 0 ? { across: 0, down: 1 } : { across: 1, down: 0 };
     passing = sizeOf(edge, pulled(boxOf(node), edge, { x: across, y: down }));
     dress();

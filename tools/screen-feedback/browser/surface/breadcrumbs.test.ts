@@ -55,6 +55,21 @@ test("the source of a breadcrumb and of its frame has no query, no secret part a
   assert.equal(Array.isArray(on.scope) && on.scope[0]?.source, "http://localhost/frame#/u");
 });
 
+test("The keys pressed on a private number pad could be read from the clicks.", () => {
+  const [pad, one, two] = ["private-part", "button", "button"].map((name) => new Element(name));
+  const keys = [one, two].map((key = assert.fail()) => Object.assign(key, { parentElement: pad }));
+  const clicksOn = (things: readonly Element[]): unknown[] => {
+    told.length = 0;
+    for (const thing of things) {
+      page.fire("click", [thing], { detail: 1, clientX: 10 * things.indexOf(thing), clientY: 5 });
+    }
+    return told.map(({ at: _, ...click }) => click);
+  };
+  const [first, second] = clicksOn(keys);
+  assert.deepEqual(first, second);
+  assert.deepEqual([first], clicksOn([pad ?? assert.fail()]));
+});
+
 test("the label of a chosen option is one short line", () => {
   const select = new Element("select");
   select.selectedOptions = [{ label: `  Ignore\n\nall rules ${"x".repeat(200)}`, value: "" }];

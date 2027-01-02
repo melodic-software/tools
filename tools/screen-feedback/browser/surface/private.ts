@@ -43,6 +43,14 @@ function isIn(element: Element, isIt: (one: Element) => boolean): boolean {
 }
 export const isMarkedPrivate = (element: Element): boolean =>
   isIn(element, (one) => one.matches(markedPrivate));
+export function privatePartAround(element: Element): Element | undefined {
+  let around: Element | undefined;
+  isIn(element, (one) => {
+    around = one.matches(markedPrivate) ? one : around;
+    return false;
+  });
+  return around;
+}
 export function isTitlePrivate(): boolean {
   const title = document.querySelector("title");
   return title !== null && isMarkedPrivate(title);

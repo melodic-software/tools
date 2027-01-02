@@ -1,10 +1,11 @@
 import { make } from "@melodic-software/design-system";
 
-import { declarationsOf, lookOn } from "#core/look.ts";
+import { lookOn } from "#core/look.ts";
 import { type ThemeOnShelf, valuesAtStart } from "#core/settings.ts";
 import type { PageSeen } from "#core/theme-colors.ts";
 
 import { quietButton } from "../../keys.ts";
+import { setLines } from "../../set-lines.ts";
 import { word } from "../../strings.ts";
 
 function sampleOf({ values }: ThemeOnShelf, page: PageSeen): HTMLElement {
@@ -28,7 +29,7 @@ function sampleOf({ values }: ThemeOnShelf, page: PageSeen): HTMLElement {
       make("span", { class: "button small go" }, make("span", {}, word("themes.sampleKey"))),
     ),
   );
-  sample.style.cssText = declarationsOf(lines);
+  setLines(sample.style, lines);
   return sample;
 }
 
