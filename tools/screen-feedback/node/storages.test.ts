@@ -1,7 +1,15 @@
 import "fake-indexeddb/auto";
 
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -104,6 +112,17 @@ test("only the person can read a file, and its name is good on every computer", 
   assert.match(path, /\/files\/[^/]+\/_a_ plan_\.txt$/);
   assert.equal(readFileSync(path, "utf8"), "One");
   assert.equal(statSync(path).mode & 0o077, 0);
+});
+
+test("A file whose id was two dots took the place of the whole store.", async () => {
+  const path = newPath();
+  using storage = folderStorage(path);
+  for (const file of ["..", "urn:uuid:..", "a/..", "", "."]) {
+    await storage.keepFile({ id: file, name: "a.txt", content: piecesOf("One") });
+    await storage.clearLog([file]);
+    assert.equal(existsSync(path), true, file);
+    assert.equal(existsSync(join(dirname(path), "files")), true, file);
+  }
 });
 
 test("only the person can read the store", () => {
