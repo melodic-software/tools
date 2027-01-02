@@ -2,12 +2,13 @@ import { make } from "@melodic-software/design-system";
 import { type ValueEditor, valueEditor } from "@melodic-software/tuning-panel";
 import type { Values } from "@melodic-software/tuning-values/value.ts";
 
+import { pageOf } from "#core/about.ts";
 import { changesIn, withValueChanges } from "#core/value-changes.ts";
 
 import { quietButton } from "../../keys.ts";
 import type { PanelSlice } from "../../slice.ts";
 import { word } from "../../strings.ts";
-import { commentOnPage } from "../../surface/describe.ts";
+import { commentOnPage, isHere } from "../../surface/describe.ts";
 
 const withoutNow = ({ values, ...list }: Values): string =>
   JSON.stringify([list, Object.entries(values).map(([id, { now: _, ...value }]) => [id, value])]);
@@ -33,7 +34,8 @@ export const pageValues: PanelSlice = ({ screen, page, drafts, openWindow }) => 
     () => {
       const values = page.values();
       const { item } = drafts.now() ?? {};
-      const comment = item?.motivation === "commenting" ? item : undefined;
+      const isOfThisPage = item?.motivation === "commenting" && isHere(pageOf(item));
+      const comment = isOfThisPage ? item : undefined;
       if (values) {
         const suggesting = withValueChanges(comment ?? commentOnPage(), changesIn(values));
         openWindow();

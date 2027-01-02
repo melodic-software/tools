@@ -1,6 +1,7 @@
 import { attachmentsOf } from "#core/files.ts";
 import type { AgentReply, Reply } from "#core/generated/feedback-log.ts";
 import type { KnownComment } from "#core/query.ts";
+import { inOneLine } from "#core/quoted.ts";
 import { textOf } from "#core/text.ts";
 
 import { nameOfMark } from "../../name-of-mark.ts";
@@ -10,6 +11,9 @@ import { word } from "../../strings.ts";
 const isReply = (item: { readonly motivation: string }): item is AgentReply | Reply =>
   item.motivation === "replying";
 
+const further = "\n      ";
+const indented = (text: string): string => text.split(/\r?\n/).map(inOneLine).join(further);
+
 function linesOf({ number, comment, status, thread, drafts }: KnownComment): string[] {
   const said = [...(thread?.messages ?? []), ...drafts.map((item) => ({ by: "user", item }))];
   const replies = new Map(
@@ -17,10 +21,11 @@ function linesOf({ number, comment, status, thread, drafts }: KnownComment): str
   );
   const files = attachmentsOf(comment).map(({ label }) => label);
   return [
-    `${number}. ${nameOfMark(comment)}: ${saidIn(comment)} (${word(`status.${status}`)})`,
-    ...(files.length > 0 ? [`   ${word("files.title")}: ${files.join(", ")}`] : []),
+    `${number}. ${indented(`${nameOfMark(comment)}: ${saidIn(comment)}`)} (${word(`status.${status}`)})`,
+    ...(files.length > 0 ? [`   ${word("files.title")}: ${indented(files.join(", "))}`] : []),
     ...[...replies.values()].map(
-      ({ by, item }) => `   ${word(by === "agent" ? "thread.agent" : "said.you")}: ${textOf(item)}`,
+      ({ by, item }) =>
+        `   ${word(by === "agent" ? "thread.agent" : "said.you")}: ${indented(textOf(item))}`,
     ),
   ];
 }

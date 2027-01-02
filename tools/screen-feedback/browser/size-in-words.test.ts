@@ -15,3 +15,8 @@ test("a size is said in the largest unit that it fills", () => {
     "3 GB",
   ]);
 });
+
+test("a size just below the next unit is said in that unit", () => {
+  const all = [999_499, 999_999, 999_949_999, 999_960_000];
+  assert.deepEqual(all.map(sizeInWords), ["999 kB", "1 MB", "999.9 MB", "1 GB"]);
+});

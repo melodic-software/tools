@@ -131,12 +131,18 @@ function tabNow(): string {
   if (known !== undefined) {
     return known;
   }
-  const { sessionStorage: kept } = outermost;
-  const tab = kept.getItem(nameOfTab) ?? newIdAlsoOnPlainHttp();
-  const forget = (): void => kept.removeItem(nameOfTab);
+  const inStorage = <Result>(act: (kept: Storage) => Result): Result | undefined => {
+    try {
+      return act(outermost.sessionStorage);
+    } catch {
+      return undefined;
+    }
+  };
+  const tab = inStorage((kept) => kept.getItem(nameOfTab)) ?? newIdAlsoOnPlainHttp();
+  const forget = (): void => inStorage((kept) => kept.removeItem(nameOfTab));
   forget();
   outermost.addEventListener("pageshow", forget);
-  outermost.addEventListener("pagehide", () => kept.setItem(nameOfTab, tab));
+  outermost.addEventListener("pagehide", () => inStorage((kept) => kept.setItem(nameOfTab, tab)));
   Reflect.set(outermost, nameOfTab, tab);
   return tab;
 }

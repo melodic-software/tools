@@ -1,4 +1,6 @@
 import {
+  faultOfAddress,
+  isWebAddress,
   letterOf,
   type NewCallout,
   type NewEvidence,
@@ -58,9 +60,8 @@ function linkOf(given: unknown): NewLink {
   const what = "A link";
   const fields = fieldsOf(given, what, ["name", "url"]);
   const url = neededIn(fields, "url", what);
-  const canRunNoScript = URL.canParse(url) && /^https?:$/.test(new URL(url).protocol);
-  if (!canRunNoScript) {
-    throw new WrongRequest(`"${url}" is no URL that begins with https:// or http://.`);
+  if (!isWebAddress(url)) {
+    throw new WrongRequest(faultOfAddress(url));
   }
   return { url, name: textIn(fields, "name", what) || new URL(url).host };
 }

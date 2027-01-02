@@ -3,6 +3,7 @@ import { readSetting } from "@melodic-software/tuning-values/value.ts";
 import { type AnsweredQuestion, type Answers, saidTo } from "#core/answering.ts";
 import type { FeedbackRequest, Question, Step } from "#core/generated/feedback-request.ts";
 import type { Setting } from "#core/page-value.ts";
+import { eachAlone } from "#core/response.ts";
 
 import { word } from "../../strings.ts";
 
@@ -94,7 +95,7 @@ export const linesOf = (request: FeedbackRequest, answers: Answers, numberOf: Nu
 const mostLettersOfAnswer = 24;
 
 function answersInWords(request: FeedbackRequest, answers: Answers): string {
-  const said = answers.filter((one) => !("isSkipped" in one));
+  const said = answers.flatMap(eachAlone).flatMap(([, one]) => ("isSkipped" in one ? [] : [one]));
   const [first, ...others] = said;
   if (!first || others.length > 0) {
     return said.length === 0 ? "" : word("request.answers", { count: said.length });

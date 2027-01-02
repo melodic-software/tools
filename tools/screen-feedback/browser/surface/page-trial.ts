@@ -1,19 +1,17 @@
 import type { Settings } from "#core/answering.ts";
 import type { FeedbackRequest } from "#core/generated/feedback-request.ts";
 
-/** The values of a request on the page, and the page as it is without them. */
 export interface PageTrial {
   readonly isOn: boolean;
   show(request: FeedbackRequest, settings: Settings): void;
   putBack(): void;
-  /** Changes when the page itself changes its theme, and not with a value of the trial. */
   themeOfPage(): string;
-  /** Reads the page as it is without the trial. Nobody sees it, and no transition starts. */
   without<Seen>(read: () => Seen): Seen;
 }
 
 export function openPageTrial(): PageTrial {
   const before = new Map<string, string | null>();
+  const shown = new Map<string, string | null>();
   const isProperty = (css: string): boolean => css.startsWith("--");
   const now = (css: string): string | null =>
     isProperty(css)
@@ -31,6 +29,13 @@ export function openPageTrial(): PageTrial {
       page.removeAttribute(css);
     } else {
       page.setAttribute(css, value);
+    }
+  }
+
+  function keepOfPage(css: string): void {
+    const value = now(css);
+    if (!before.has(css) || value !== shown.get(css)) {
+      before.set(css, value);
     }
   }
 
@@ -73,17 +78,18 @@ export function openPageTrial(): PageTrial {
       for (const [id, value] of Object.entries(values)) {
         const setting = String(settings[id] ?? value.start);
         const hasUnit = value.kind === "number" && isProperty(value.css);
-        if (!before.has(value.css)) {
-          before.set(value.css, now(value.css));
-        }
+        keepOfPage(value.css);
         set(value.css, hasUnit ? setting + value.unit : setting);
+        shown.set(value.css, now(value.css));
       }
     },
     putBack(): void {
-      for (const [css, value] of before) {
-        set(css, value);
+      for (const css of before.keys()) {
+        keepOfPage(css);
+        set(css, before.get(css) ?? null);
       }
       before.clear();
+      shown.clear();
     },
   };
 }

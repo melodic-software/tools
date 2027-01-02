@@ -25,6 +25,7 @@ const sendAllKey: PanelSlice = ({ screen, drafts, explain, focusPanel, openThrea
     [];
   let threads: View["state"]["threads"] = new Map();
   let lost: Item | undefined;
+  let isTurning = false;
   let toSend: readonly string[] = [];
   const count = countBadge();
   const told = make("p", { class: "told", role: "status" });
@@ -85,9 +86,17 @@ const sendAllKey: PanelSlice = ({ screen, drafts, explain, focusPanel, openThrea
   }
   async function keepAsComment(): Promise<void> {
     const [open, reply] = [drafts.now()?.item, lost];
-    if (!reply) {
+    if (!reply || isTurning) {
       return;
     }
+    isTurning = true;
+    try {
+      await turnIntoComment(reply, open);
+    } finally {
+      isTurning = false;
+    }
+  }
+  async function turnIntoComment(reply: Item, open: Item | undefined): Promise<void> {
     const thread = threads.get(threadIdOf(reply));
     const start = commentOnPage(
       thread && !isAboutRequest(thread) ? pageOf(thread.comment) : undefined,
