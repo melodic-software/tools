@@ -123,7 +123,7 @@ export const withdrawCommand: SliceCommand<WithdrawRequest> = {
     const { tell } = await now();
     const shown = tell.shownRequests(key);
     if (shown.length === 0) {
-      return refusal(`There is no request ${key} that is shown. Nothing was changed.`, [
+      return refusal(`There is no request ${key} of yours that is shown. Nothing was changed.`, [
         "comments",
       ]);
     }

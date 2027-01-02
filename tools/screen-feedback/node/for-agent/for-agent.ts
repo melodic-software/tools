@@ -78,6 +78,14 @@ export function forAgent(
     ),
   );
   const idOf = (key: string): string | undefined => ids.get(key);
+  const isOfAnotherAgent = (id: string): boolean => {
+    const thread = state.threads.get(id);
+    return thread !== undefined && isAboutRequest(thread) && !isOwn(thread);
+  };
+  function idOpenToAgent(key: string): string | undefined {
+    const id = idOf(key);
+    return id === undefined || isOfAnotherAgent(id) ? undefined : id;
+  }
   const keyOf = (comment: string): string => keys.get(comment) ?? comment;
 
   function tellName(comment: string) {
@@ -254,6 +262,7 @@ export function forAgent(
     },
     shownRequests: (key: string): string[] =>
       requestsNow(state)
+        .filter(isOwn)
         .filter(({ isReplaced, isWithdrawn }) => !(isReplaced || isWithdrawn))
         .filter(({ request }) => request["sf:request"].id === key)
         .map(({ request }) => request.id),
@@ -270,7 +279,7 @@ export function forAgent(
           isOwn(thread) &&
           thread.request["sf:request"].id === key &&
           openQuestionIn(thread).length > 0,
-      )?.request.id ?? idOf(key),
+      )?.request.id ?? idOpenToAgent(key),
     keyOf,
   };
 }

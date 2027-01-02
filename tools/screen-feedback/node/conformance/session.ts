@@ -624,6 +624,31 @@ export const sessionSuite = (place: string, newStorage: () => Promise<Storage>):
       assert.equal(later("Painter").waiting().length, 1, "it waits in the next session too");
     });
 
+    test("An agent was told to read what only another agent can acknowledge.", async () => {
+      const session = await openWithOneTab(await newStorage());
+      const { person, agentNamed } = session;
+      const [planner, painter] = [agentNamed("Planner"), agentNamed("Painter")];
+      const { id: paint } = await painter.request(page, cards);
+      const marked: AnswerToRequest = { question: "layout", answer: "table", comments: [id(3)] };
+      const items = [response(2, 0, [marked], about(paint)), comment(3, "This row")];
+      for (const item of items) {
+        await person.keep(item);
+      }
+      await person.send(items.map((item) => item.id));
+      const [ofPainter = assert.fail("The painter heard nothing")] = painter.waiting();
+      const ofAnother = {
+        reason: "batch-of-another-agent",
+        about: ofPainter.id,
+        others: ["Painter"],
+      };
+      const answer = { comment: id(3), status: "done" } as const;
+      await assert.rejects(planner.reply([answer]), ofAnother);
+      await assert.rejects(planner.clear(), ofAnother);
+      await assert.rejects(painter.clear(), { reason: "batch-not-acknowledged" });
+      const own = await sentBatch(session, comment(4, "Wider"));
+      await assert.rejects(planner.clear(), { reason: "batch-not-acknowledged", about: own });
+    });
+
     test("of two agents that acknowledge at the same moment, one learns that it was first", async () => {
       const session = await openWithOneTab(await newStorage());
       const batch = await sentBatch(session, comment(1, "Wider"));

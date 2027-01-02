@@ -33,7 +33,8 @@ export function apartByAgent(state: Known, items: Some<Item>): Some<Item>[] {
   const byAgent = Map.groupBy(items, (item) => {
     const owner = ownerOf(item);
     const thread = threadIdOf(item);
-    return owner === anyAgent && inAnswers.has(thread) ? inAnswers.get(thread) : owner;
+    const isNewInAnswer = inAnswers.has(thread) && !state.threads.has(thread);
+    return owner === anyAgent && isNewInAnswer ? inAnswers.get(thread) : owner;
   });
   return [...byAgent.values()] as Some<Item>[];
 }
