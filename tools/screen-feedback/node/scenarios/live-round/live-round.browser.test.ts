@@ -87,7 +87,7 @@ test(
     const { comment } = await ask({ word: "comments", comment: "c1" });
     assert.match(comment.about, /Ship/);
 
-    const { tick } = JSON.parse(comment.details.pageState.now);
+    const { tick } = JSON.parse(comment.details.pageState.data);
     await guest.evaluate(
       (now) => {
         Reflect.get(globalThis, "screenFeedback").state.restore(now);

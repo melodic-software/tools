@@ -42,7 +42,7 @@ const withoutSecretParts = (path: string, typed: readonly string[]): string =>
     .split("/")
     .map((part) => {
       const read = decoded(part);
-      const shown = masked(read, veil);
+      const shown = masked(withoutTyped(read, typed, veil), veil);
       return shown === read ? part : encodeURI(shown);
     })
     .join("/");

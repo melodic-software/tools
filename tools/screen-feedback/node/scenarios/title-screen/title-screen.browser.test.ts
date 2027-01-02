@@ -30,7 +30,7 @@ test(
     await page.evaluate((now) => {
       const { state } = Reflect.get(globalThis, "screenFeedback");
       state.restore(JSON.parse(now));
-    }, comment.details.pageState.now);
+    }, comment.details.pageState.data);
     await valueAtLast(() => roomNow(page), before);
   },
 );

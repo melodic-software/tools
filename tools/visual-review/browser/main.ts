@@ -131,7 +131,7 @@ function showReview({ title, isCompared, changes }: Review): void {
         scheme: wordsOf(now.scheme),
         percent: viewer.percent,
       }),
-      now: {
+      data: {
         picture: now.picture,
         scheme: now.scheme,
         showing: viewer.showing,

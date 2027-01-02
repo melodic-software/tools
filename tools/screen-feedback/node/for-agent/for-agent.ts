@@ -259,6 +259,10 @@ export function forAgent(
     commentsOf: (batch: string) =>
       [...(state.batches.get(batch)?.threads ?? [])].filter((id) => !requests.has(id)).map(keyOf),
     idOf,
+    idToReplyTo: (key: string): string | undefined =>
+      requestsOldestFirst(state).findLast(
+        (thread) => thread.request["sf:request"].id === key && openQuestionIn(thread).length > 0,
+      )?.request.id ?? idOf(key),
     keyOf,
   };
 }

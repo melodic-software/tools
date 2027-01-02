@@ -1,5 +1,6 @@
 import { countBadge, make, say } from "@melodic-software/design-system";
 
+import { withFilesOf } from "#core/files.ts";
 import type { Comment, Reply } from "#core/generated/feedback-log.ts";
 import { threadIdOf } from "#core/log.ts";
 import { Refused } from "#core/refused.ts";
@@ -89,7 +90,8 @@ const sendAllKey: PanelSlice = ({ screen, drafts, explain, focusPanel, openThrea
     }
     const thread = threadIdOf(reply);
     const start = commentOnPage(pages.find(({ comment }) => comment === thread)?.page);
-    const item = withText(start, textOf(open?.id === reply.id ? open : reply));
+    const from = open?.id === reply.id ? open : reply;
+    const item = withFilesOf(withText(start, textOf(from)), from);
     drafts.begin({ item });
     if (await drafts.areKept(item.id)) {
       await discard(reply);

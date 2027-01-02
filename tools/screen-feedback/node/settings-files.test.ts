@@ -61,6 +61,16 @@ test("a file in the middle of an edit changes nothing, and is not written over",
   assert.equal(readFileSync(path, "utf8"), half);
 });
 
+test("A settings file that could not be read ended the session.", (t) => {
+  const { settings, path } = openIn(t);
+  settings.set("repository", "font", "page");
+  rmSync(path);
+  mkdirSync(path);
+  settings.readAgain();
+  assert.equal(settings.now().now.font, "page");
+  assert.match(settings.mistakes().join(), /settings\.json cannot be read .* still holds/);
+});
+
 test("what another program is just setting is waited for, and both are kept", (t) => {
   const { settings, path } = openIn(t);
   writeFileSync(`${path}.new`, '{ "font": "page" }');
@@ -135,7 +145,7 @@ test("names that this version does not know are told, and everything else holds 
   const { settings, path } = openIn(t, (file) => writeFileSync(file, JSON.stringify(given)));
   const { now, windows } = settings.now();
   assert.equal(now.marks, false);
-  assert.deepEqual(windows["panel"], { sideWidth: 30 });
+  assert.deepEqual(windows.panel, { sideWidth: 30 });
   const mistakes = settings.mistakes().join("\n");
   for (const name of ["sound", "tilt"]) {
     assert.match(mistakes, new RegExp(name));

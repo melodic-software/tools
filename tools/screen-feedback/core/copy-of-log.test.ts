@@ -27,3 +27,16 @@ test("without a draft a copy is the history itself", () => {
   const all = withDrafts(events, { items: [], state: merge(emptyState, events), at: at(9) });
   assert.deepEqual(all.events, events);
 });
+
+test("A reply went into the copy without its comment, and the copy could not be read.", () => {
+  const items = [comment(1, "x".repeat(limits.letters + 1)), reply(2, 1), comment(3, "Wider")];
+  const { events, whyNot } = withDrafts([], { items, state: emptyState, at: at(9) });
+  assert.deepEqual([...merge(emptyState, events).threads.keys()], [id(3)]);
+  assert.deepEqual(
+    [...whyNot],
+    [
+      [id(1), "too-long"],
+      [id(2), "comment-unknown"],
+    ],
+  );
+});

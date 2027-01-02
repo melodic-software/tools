@@ -240,15 +240,15 @@ function handlerOf(parts: Parts): Handle {
   }
 
   async function reply(said: Some<Said>): Promise<Response> {
-    const { idOf } = (await now()).tell;
-    const unknown = said.find(({ comment }) => idOf(comment) === undefined);
+    const { idToReplyTo } = (await now()).tell;
+    const unknown = said.find(({ comment }) => idToReplyTo(comment) === undefined);
     if (unknown) {
       return refusal(`There is no comment or request ${unknown.comment}. Nothing was stored.`, [
         "comments",
       ]);
     }
     const replies = said.map(
-      (given): NewAgentReply => ({ ...given, comment: idOf(given.comment) ?? "" }),
+      (given): NewAgentReply => ({ ...given, comment: idToReplyTo(given.comment) ?? "" }),
     );
     await agent.reply(replies as Some<NewAgentReply>);
     const { tell } = await now();

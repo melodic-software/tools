@@ -35,6 +35,7 @@ const json = (status: number, said: object, more = {}): Answer => ({
   body: JSON.stringify(said),
 });
 
+const longestMessage = 4000;
 const longestPath = 240;
 const cut = (path: string): string => path.slice(0, longestPath).replace(/%[0-9A-Fa-f]?$/, "");
 const safePath = /^\/(?:[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=-]|%[0-9A-Fa-f]{2})*$/u;
@@ -90,9 +91,10 @@ export function smallService() {
     if (entry.pageState !== undefined && takes.state === "refused") {
       return json(400, { ok: false, errors: ["pageState is not known here"] });
     }
-    const { pageState, ...others } = entry;
+    const cutEntry = { ...entry, message: entry.message.slice(0, longestMessage) };
+    const { pageState, ...others } = cutEntry;
     const known = entries.find((one) => nameOf(one) === nameOf(entry));
-    const stored: Entry = known ?? (takes.state === "kept" ? entry : others);
+    const stored: Entry = known ?? (takes.state === "kept" ? cutEntry : others);
     if (!known) {
       entries.push(stored);
     }

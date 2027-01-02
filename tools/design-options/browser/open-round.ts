@@ -150,6 +150,7 @@ export async function openRound({ screen, saver, trouble }: Given): Promise<void
       changeMoment,
       holdToday: wall.showToday,
       toggleCloser: wall.toggleCloser,
+      enlarge: wall.enlarge,
       showBeside: () => views.show("beside"),
       showStart: () => views.show("start"),
       showResult: () => views.show("result"),
@@ -169,6 +170,7 @@ export async function openRound({ screen, saver, trouble }: Given): Promise<void
         hasMoments: question.moments.length > 0 && (view === "beside" || hasMoments(option)),
         hasToday: wall.hasToday,
         hasPictures: wall.hasPictures,
+        hasPages: wall.hasPages,
       };
     },
   );

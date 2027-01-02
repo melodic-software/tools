@@ -59,7 +59,7 @@ test(
     const { comment } = await ask({ word: "comments", comment: "c1" });
     assert.match(comment.about, /Place 7/);
     assert.match(JSON.stringify(comment.target), /place-7/);
-    assert.equal(JSON.parse(comment.details.pageState.now).width, 100);
+    assert.equal(JSON.parse(comment.details.pageState.data).width, 100);
     const { count } = await seePicture(browser, comment.screenshots[0].unmarked);
     assert.ok(count("#0000ff") > 100_000, "the world is in the picture");
   },

@@ -57,5 +57,6 @@ export function masked(text: string, veil = "…"): string {
 export const withoutTyped = (text: string, typed: readonly string[], veil = "…"): string =>
   typed
     .toSorted((one, other) => other.length - one.length)
+    .filter((words) => words !== "")
     .flatMap((words) => [words, encodeURIComponent(words.toWellFormed())])
     .reduce((now, words) => now.replaceAll(words, veil), text);
