@@ -298,7 +298,12 @@ export function openDock({
           hasBegun: false,
           isGivenUp: false,
         };
-        holdWindow(giveUp);
+        holdWindow(() => {
+          giveUp();
+          if (!grip.hasPointerCapture(event.pointerId)) {
+            grip.setPointerCapture(event.pointerId);
+          }
+        });
       },
       move(_, event) {
         last = pointOf(event);

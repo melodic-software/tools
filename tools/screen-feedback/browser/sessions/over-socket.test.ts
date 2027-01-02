@@ -31,7 +31,7 @@ test("without a connection the tries become rarer, and a look at the page tries 
     top: globalThis,
     document,
     sessionStorage,
-    location: { href: "http://localhost/?token=abc#access_token=def" },
+    location: { href: "http://localhost/?token=quince#access_token=medlar" },
     addEventListener: () => undefined,
     WebSocket: ClosedSocket,
   });
@@ -52,7 +52,7 @@ test("without a connection the tries become rarer, and a look at the page tries 
   t.mock.timers.tick(0);
   assert.equal(tries.length, before + 1);
   assert.match(addresses[0] ?? "", /page=http:\/\/localhost\/\?token=hidden#access_token=hidden/);
-  assert.doesNotMatch(addresses.join(), /abc|def/);
+  assert.doesNotMatch(addresses.join(), /quince|medlar/);
   over.abort();
   pass(60);
   assert.equal(tries.length, before + 1);

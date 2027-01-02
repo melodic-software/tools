@@ -3,6 +3,8 @@ import { countBadge, make, say } from "@melodic-software/design-system";
 import { newReply } from "#core/annotation.ts";
 import {
   type Answers,
+  commentsIn,
+  firstGap,
   type Missing,
   missingIn,
   progressIn,
@@ -224,7 +226,20 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
 
   function missingNow(): Missing | undefined {
     const now = here();
-    return phaseNow() === "step" && now ? missingIn(now.step, now.answers, textIn) : undefined;
+    const phase = phaseNow();
+    if (phase === "check" && asked && now) {
+      return firstGap(asked.request.steps, now.answers, textIn)?.missing;
+    }
+    return phase === "step" && now ? missingIn(now.step, now.answers, textIn) : undefined;
+  }
+  function goToGap(): boolean {
+    const answers = here()?.answers ?? [];
+    const gap = firstGap(asked?.request.steps ?? [], answers, textIn);
+    if (gap) {
+      changeStep(gap.step);
+      demand(gap.missing);
+    }
+    return gap !== undefined;
   }
   function demand(missing: Missing): void {
     trouble = shownStep?.hintFor(missing) ?? "";
@@ -298,7 +313,15 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
       return false;
     }
     try {
-      await drafts.sendAll(() => [response, ...sendable().map(({ id }) => id)]);
+      const answers = asked.kept.now();
+      const isGoingOut = ({ id }: View["drafts"][number]): boolean =>
+        isFinished || commentsIn(answers).includes(id);
+      await drafts.sendAll(() => [
+        response,
+        ...sendable()
+          .filter(isGoingOut)
+          .map(({ id }) => id),
+      ]);
       return true;
     } catch (error) {
       acts.tell(explain(error));
@@ -307,6 +330,9 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
   }
   async function send(): Promise<void> {
     await keepOpenComment();
+    if (phaseNow() === "check" && goToGap()) {
+      return;
+    }
     const missing = missingNow();
     const now = here();
     if (missing || !now) {

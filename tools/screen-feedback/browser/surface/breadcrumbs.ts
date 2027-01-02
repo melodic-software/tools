@@ -31,6 +31,10 @@ const thingOf = (element: Element): Element =>
 const isWritten = (element: Element): boolean =>
   (element.matches("input, textarea") && !element.matches(`${chosen}, ${ticked}`)) ||
   (element instanceof HTMLElement && element.isContentEditable);
+const mayHoldClosedField = (element: Element): boolean =>
+  element.shadowRoot === null &&
+  !element.matches("html, body") &&
+  (element.localName.includes("-") || (element as Partial<HTMLElement>).tabIndex === -1);
 const pointOf = ({ clientX: x, clientY: y }: MouseEvent): Point => ({ x, y });
 
 function keyIn(event: KeyboardEvent): string | undefined {
@@ -41,7 +45,8 @@ function keyIn(event: KeyboardEvent): string | undefined {
   const isLetter = [...key].length === 1;
   const isChord = (ctrlKey || metaKey) && !event.getModifierState("AltGraph");
   const element = elementOf(event);
-  if (!isChord && element && isWritten(element) && !keysToldInField.test(key)) {
+  const isInField = element && (isWritten(element) || mayHoldClosedField(element));
+  if (!isChord && isInField && !keysToldInField.test(key)) {
     return undefined;
   }
   if (isLetter && !isChord) {

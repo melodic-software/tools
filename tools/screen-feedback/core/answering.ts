@@ -44,6 +44,8 @@ export function withSaid(answers: Answers, question: string, change: Change): An
   const others = answers.filter((one) => !("question" in one && one.question === question));
   return Object.keys(said).length > 0 ? [...others, { question, ...said }] : others;
 }
+export const commentsIn = (answers: Answers): string[] =>
+  answers.flatMap((one) => ("comments" in one ? (one.comments ?? []) : []));
 export const withoutComments = (
   answers: Answers,
   isGone: (comment: string) => boolean,
@@ -130,6 +132,24 @@ export function missingIn(step: Step, answers: Answers, textIn: TextIn): Missing
   }
   const { answered, all } = progressIn(step, answers, textIn);
   return all > 0 && answered === 0 ? { is: "everything" } : undefined;
+}
+
+export interface Gap {
+  readonly step: number;
+  readonly missing: Missing;
+}
+export function firstGap(
+  steps: readonly Step[],
+  answers: Answers,
+  textIn: TextIn,
+): Gap | undefined {
+  for (const [step, one] of steps.entries()) {
+    const missing = missingIn(one, answers, textIn);
+    if (missing && missing.is !== "everything") {
+      return { step, missing };
+    }
+  }
+  return undefined;
 }
 
 const skippedQuestion = (answers: Answers, { id }: Question): AnswerToRequest => {

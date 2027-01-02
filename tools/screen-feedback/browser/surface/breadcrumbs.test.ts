@@ -34,6 +34,18 @@ test("a password in a shadow root leaves no trace of its length", () => {
   assert.deepEqual(told, []);
 });
 
+test("The spaces and corrections of a password in a closed shadow root were told.", () => {
+  const plain = new Element("div");
+  Object.assign(plain, { tabIndex: -1 });
+  told.length = 0;
+  for (const host of [new Element("sign-in"), plain]) {
+    for (const key of ["a", " ", "Backspace"]) {
+      press([host], key);
+    }
+  }
+  assert.deepEqual(told, []);
+});
+
 test("the source of a breadcrumb and of its frame has no query, no secret part and no typed words", () => {
   const button = new Element("button");
   told.length = 0;

@@ -11,7 +11,7 @@ import {
   responsesTo,
 } from "./fixtures/asked.ts";
 import { inBrowser, stageAt } from "./fixtures/callouts.ts";
-import type { Person } from "./fixtures/person.ts";
+import { type Person, personAt } from "./fixtures/person.ts";
 import { valueAtLast } from "./fixtures/value-at-last.ts";
 
 const receipt = (person: Person): Promise<(string | null | undefined)[]> =>
@@ -95,6 +95,45 @@ suite("answers to a request", { concurrency: 4 }, () => {
       await person.sees("Set the space until it feels right.");
     },
   );
+
+  test("A half-given answer was sent from the check.", inBrowser, async () => {
+    await using cleanUp = new AsyncDisposableStack();
+    const stage = await asked(cleanUp, "choose", {
+      "steps[0].questions[0].options[1].needs": "text",
+    });
+    const { person, page } = stage;
+    await person.press("Board");
+    await person.press("Next");
+    await person.press("Keep 12 px");
+    await person.press("Next");
+    await person.press("Change: Which layout should this page use?");
+    await person.press("Cards");
+    await page.reload();
+    const again = await personAt(page);
+    await again.sees("Check before you send");
+    await again.click(".request-foot > .button");
+    await again.seesNoLonger("Check before you send");
+    await again.seesKey("In your own words");
+    assert.deepEqual(await responsesTo(stage), []);
+  });
+
+  test("A comment that no answer names went out with a step.", inBrowser, async () => {
+    await using cleanUp = new AsyncDisposableStack();
+    const stage = await stageAt(cleanUp, "/bays");
+    const { person, ask } = stage;
+    await commentOnRow(stage, "Not for now");
+    await person.press("Add");
+    await person.seesNoLonger("Send now");
+    const wanted = request("choose", { send: "at-once" });
+    await ask({ word: "request", request: wanted });
+    await person.sees(firstQuestion(wanted));
+    await person.press("Cards");
+    await person.press("Next");
+    await person.sees("Set the space until it feels right.");
+    const { batches } = await ask({ word: "listen" });
+    assert.match(JSON.stringify(batches), /cards/);
+    assert.doesNotMatch(JSON.stringify(batches), /Not for now/);
+  });
 
   test(
     "a choice and a tuned value show on the page, and are read before they go out",
