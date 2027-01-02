@@ -100,8 +100,11 @@ const isSameMark = (one: Target, other: Target): boolean =>
   isSamePlace(one, other) &&
   JSON.stringify(one["sf:covers"]) === JSON.stringify(other["sf:covers"]);
 
+export const pageAround = ({ source, scope }: Pick<Target, "source" | "scope">): string =>
+  (typeof scope === "object" ? scope.at(-1)?.source : scope) ?? source;
+
 export function withoutMarks(comment: Comment): Comment {
-  const [{ source }] = comment.target;
+  const source = pageAround(comment.target[0]);
   return {
     ...comment,
     target: [{ type: "SpecificResource", id: newIdAlsoOnPlainHttp(), source }],

@@ -125,6 +125,34 @@ for (const kind of kinds) {
     });
 
     test(
+      "A comment that had been sent with Enter put away the tool taken up since.",
+      here,
+      async () => {
+        await using cleanUp = new AsyncDisposableStack();
+        const page = await (await newProfile(kind, cleanUp)).newPage();
+        const { url, ask } = await serveWithTool(cleanUp);
+        const mayGo = Promise.withResolvers<void>();
+        await watchMessages(page, (asked, pass) => {
+          void (asked.type === "send" ? mayGo.promise.then(pass) : pass());
+        });
+        await page.goto(`${url}page`);
+        const person = await personAt(page);
+        await person.sees("Offline");
+        await ask({ word: "set", scope: "user", name: "enter", value: "send" });
+        await pointAt(page, person, "#save");
+        await person.write("Too small");
+        await page.keyboard.press("Enter");
+        await person.seesNoLonger("Send now");
+        await person.press("Point");
+        await person.mayMark();
+        mayGo.resolve();
+        await person.sees("Sent");
+        await page.waitForTimeout(500);
+        assert.equal(await cursorOn(page), "crosshair");
+      },
+    );
+
+    test(
       "A conversation that was opened while a reply went out closed once it had arrived.",
       here,
       async () => {

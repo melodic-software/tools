@@ -68,6 +68,7 @@ export async function openSession(
   let state = merge(emptyState, events);
   let { numberedComments, lastRead } = stored;
   const drafts = new Map(stored.drafts.map((item) => [item.id, item]));
+  const filesLetGo = new Set<string>();
   const presences = new Map<string | undefined, Presence>();
   const presencesNow = (): readonly Presence[] => [...presences.values()];
   let isBehindLog = false;
@@ -146,7 +147,7 @@ export async function openSession(
   function takeInDrafts(items: readonly Item[]): void {
     for (const item of items) {
       if (!isSame(item, drafts.get(item.id))) {
-        drafts.set(item.id, item);
+        setDraft(item.id, item);
         tell({ type: "kept", item });
       }
     }
@@ -175,7 +176,7 @@ export async function openSession(
     }
     const kept = new Set(news.drafts.map(({ id }) => id));
     for (const id of [...drafts.keys()].filter((one) => !kept.has(one))) {
-      drafts.delete(id);
+      setDraft(id);
       tell({ type: "dropped", id });
     }
     for (const [comment, time] of isCleared ? [] : readElsewhere) {
@@ -187,8 +188,19 @@ export async function openSession(
   async function drop(id: string): Promise<void> {
     if (drafts.has(id)) {
       await storage.drop(id);
-      drafts.delete(id);
+      setDraft(id);
       tell({ type: "dropped", id });
+    }
+  }
+  function setDraft(id: string, item?: Item): void {
+    const last = drafts.get(id);
+    for (const file of last ? filesOf(last) : []) {
+      filesLetGo.add(file);
+    }
+    if (item) {
+      drafts.set(id, item);
+    } else {
+      drafts.delete(id);
     }
   }
 
@@ -221,7 +233,7 @@ export async function openSession(
       tell({ type: "numbered", numbered });
     }
     await storage.keep(item);
-    drafts.set(item.id, item);
+    setDraft(item.id, item);
     tell({ type: "kept", item });
   }
 
@@ -291,14 +303,11 @@ export async function openSession(
     }
   }
 
-  async function clear(): Promise<void> {
+  async function clear(letGo: Iterable<string>): Promise<void> {
     refuseDrafts((item) => state.threads.has(threadIdOf(item)));
     const wanted = new Set([...drafts.values()].flatMap(filesOf));
-    await storage.clearLog(
-      itemsIn(events)
-        .flatMap(filesOf)
-        .filter((id) => !wanted.has(id)),
-    );
+    const files = new Set([...itemsIn(events).flatMap(filesOf), ...letGo]);
+    await storage.clearLog([...files].filter((id) => !wanted.has(id)));
     state = emptyState;
     events = [];
     lastRead = {};
@@ -460,7 +469,7 @@ export async function openSession(
           if (waiting) {
             throw new Refused("batch-not-acknowledged", waiting.id);
           }
-          await clear();
+          await clear([]);
         }),
     };
   }
@@ -517,7 +526,7 @@ export async function openSession(
         send: (ids) => inOrder(() => send(ids)),
         loaded: tab.loaded,
         withdraw: (id) => inOrder(() => withdraw(id)),
-        clear: () => inOrder(clear),
+        clear: () => inOrder(() => clear(filesLetGo)),
       };
     },
     agent: agentNamed(undefined),

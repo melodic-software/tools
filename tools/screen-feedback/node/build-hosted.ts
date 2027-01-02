@@ -2,10 +2,10 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
+import { calloutsIn } from "../browser/files-of-page.ts";
 import { slicesWithAgent } from "../browser/slices.ts";
 import { toolNamesIn } from "../browser/tools-in.ts";
 import { WrongRequest } from "../core/mistake.ts";
-import { readCallouts } from "../core/read-callouts.ts";
 import { readRequest } from "../core/read-request.ts";
 import { callerFolder } from "./caller-folder.ts";
 import { hostedFiles } from "./hosted-files.ts";
@@ -25,7 +25,7 @@ if (given === undefined) {
 }
 const readers = {
   request: (json: string) => readRequest(json, { tools: toolNamesIn(slicesWithAgent) }),
-  callouts: readCallouts,
+  callouts: calloutsIn,
 };
 for (const name of ["request", "callouts"] as const) {
   const { [name]: path } = values;

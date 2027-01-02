@@ -1,5 +1,5 @@
 import { isAround } from "./around.ts";
-import { originOf } from "./compose.ts";
+import { originOf, pageAround } from "./compose.ts";
 import type { Comment, Target } from "./generated/feedback-log.ts";
 import { ownKindOf } from "./own-targets.ts";
 import { quoted, quotedName, selectorInText } from "./quoted.ts";
@@ -72,7 +72,4 @@ export const aboutPlace = (place: Place): string => withFrames(markedOn(place), 
 export const aboutOf = (comment: Comment, claims: ClaimsById): string =>
   comment.target.map((target) => aboutTarget(comment, target, claims)).join("; ");
 
-export function pageOf({ target: [{ source, scope }] }: Comment): string {
-  const around = typeof scope === "object" ? scope.at(-1)?.source : scope;
-  return pageAt(around ?? source);
-}
+export const pageOf = ({ target: [first] }: Comment): string => pageAt(pageAround(first));
