@@ -50,6 +50,6 @@ test(
     await person.sees("Copied");
     const text = await page.evaluate(() => navigator.clipboard.readText());
     assert.match(text, /Harbor at noon.*: The crane is too small/);
-    assert.match(text, /a point in #harbor.*25 % from the left, 50 % from the top/);
+    assert.match(text, /a point in #harbor.*25% from the left, 50% from the top/);
   },
 );
