@@ -59,16 +59,14 @@ export function intake(given: Intake, { attach, parted }: Pictures): Delivery {
   const fits = (body: string): boolean => bytesOnTheWay + sizeOf(body) <= mostBytesToOutlive;
 
   async function post(entry: Entry): Promise<Arrival> {
-    const parts = partsOf(entry);
-    const alone = entry.attachments ? parts.splice(0, 1) : [];
-    for (const waitingParts of [alone, parts]) {
-      const arrivals = await Promise.all(waitingParts.map(postPart));
-      const trouble = arrivals.find(({ status }) => status !== "accepted");
-      if (trouble) {
-        return trouble;
-      }
+    const [first, ...others] = partsOf(entry);
+    const withPictures = entry.attachments && (await postPart(first));
+    if (withPictures && withPictures.status !== "accepted") {
+      return withPictures;
     }
-    return { status: "accepted" };
+    const left = withPictures ? others : [first, ...others];
+    const arrivals = await Promise.all(left.map(postPart));
+    return arrivals.find(({ status }) => status !== "accepted") ?? { status: "accepted" };
   }
   async function postPart(entry: Entry): Promise<Arrival> {
     const body = bodyOf(entry);
@@ -154,7 +152,7 @@ const textIn = (one: Waiting, notes: readonly string[] = []): Entry => ({
   ...tell(one, notes),
 });
 
-function partsOf(entry: Entry): Entry[] {
+function partsOf(entry: Entry): readonly [Entry, ...Entry[]] {
   const { id, message } = entry;
   if (message.length <= mostLettersOfMessage) {
     return [entry];
@@ -164,10 +162,13 @@ function partsOf(entry: Entry): Entry[] {
     const piece = message.slice(from, from + mostLettersOfMessage - lettersForName);
     pieces.push(endsInHalfOfALetter.test(piece) ? piece.slice(0, -1) : piece);
   }
-  return pieces.map((piece, at) => ({
-    ...(at === 0 ? entry : { id: `${id}-part-${at + 1}` }),
-    message: `Part ${at + 1} of ${pieces.length}\n${piece}`,
-  }));
+  const [first = "", ...others] = pieces.map(
+    (piece, at) => `Part ${at + 1} of ${pieces.length}\n${piece}`,
+  );
+  return [
+    { ...entry, message: first },
+    ...others.map((said, at) => ({ id: `${id}-part-${at + 2}`, message: said })),
+  ];
 }
 
 async function arrivalOf(response: Response): Promise<Arrival> {
