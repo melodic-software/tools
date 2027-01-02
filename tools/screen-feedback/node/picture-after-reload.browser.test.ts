@@ -82,6 +82,45 @@ for (const kind of kinds) {
   });
 }
 
+for (const kind of kinds) {
+  test(`A comment went without the picture that was still being read, in ${kind}.`, {
+    skip: whyNot(kind),
+    timeout: 60_000,
+  }, async () => {
+    await using cleanUp = new AsyncDisposableStack();
+    const { url, service } = await serveHosted(cleanUp, goodTag);
+    const page = await (await newProfile(kind, cleanUp)).newPage();
+    await page.goto(`${url}/page`);
+    const person = await personAt(page);
+    await person.press("Feedback");
+    await toolStands(page);
+    await person.press("Expand");
+    await pointAt(page, person, "#save");
+    await person.write("Without one");
+    await page.keyboard.press("Enter");
+    await pointAt(page, person, "h1");
+    await person.write("Like this");
+    await page.evaluate(() => {
+      const { prototype } = HTMLCanvasElement;
+      const { toBlob } = prototype;
+      prototype.toBlob = function late(made, type, quality) {
+        const wait = type === "image/webp" ? 1000 : 0;
+        setTimeout(() => toBlob.call(this, made, type, quality), wait);
+      };
+    });
+    await dropRedPicture(person);
+    await person.press("1");
+    await person.sees("It was not ready in time.");
+    assert.equal(await isRedShown(person), false, "it was meant for another comment");
+
+    await dropRedPicture(person);
+    await page.keyboard.press("Control+Enter");
+    const pictures = (): number =>
+      service.entries.flatMap(({ attachments = [] }) => attachments).length;
+    assert.equal(await valueAtLast(async () => pictures(), 1), 1);
+  });
+}
+
 test("a small picture is drawn again after a reload in the window of an agent", {
   skip: whyNoChromium(),
   timeout: 30_000,
