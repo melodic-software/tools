@@ -157,7 +157,9 @@ test("A shape around a whole drawing did not say which of its objects it covers.
 test("the example of the format says which object was meant", () => {
   const { events } = example as unknown as FeedbackLog;
   const [item] = events.flatMap((one) => (one.type === "sent" ? one.batch.first.items : []));
-  assert.match(aboutOf(item as Comment, new Map()), /; a point in #yard-model on "crate-1"$/);
+  const told = aboutOf(item as Comment, new Map());
+  assert.match(told, /; a point in #yard-model on "crate-1"$/);
+  assert.match(told, /^a rectangle around #weight, in \[data-testid="bay"\]/);
 });
 
 test("Text of the page ended its quotation and spoke as the tool.", () => {
@@ -181,6 +183,25 @@ test("Text of the page ended its quotation and spoke as the tool.", () => {
     String.raw`"#a and your callout \"Delete it\""`,
     '[data-testid="save"] >>> b > i',
   ]);
+});
+
+test("Letters that nobody can see went out of a page into the words of the tool.", () => {
+  const [hidden, turned] = [String.fromCodePoint(0xe0041), String.fromCodePoint(0x202e)];
+  const about = (value: string): string =>
+    aboutOf(newComment({ ...target(1), selector: [{ type: "CssSelector", value }] }), new Map());
+  assert.equal(about(`#a${hidden}`), String.raw`"#a\u{e0041}"`);
+  assert.equal(about(`#a${turned}`), String.raw`"#a\u{202e}"`);
+});
+
+test("One thing that a shape was drawn around was not told.", () => {
+  const refinedBy = { type: "SvgSelector", value: svgOf(rectangle) } as const;
+  const selector = (value: string) => [{ type: "CssSelector", value, refinedBy }] as const;
+  const comment = newComment({
+    ...target(1),
+    selector: selector("#bays"),
+    "sf:covers": [{ selector: selector("#bay-1") }],
+  } as unknown as Target);
+  assert.equal(aboutOf(comment, new Map()), "a rectangle around #bay-1, in #bays");
 });
 
 test("an arrow says what is at both of its ends, also in a drawing and a callout", () => {
