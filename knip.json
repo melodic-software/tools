@@ -11,7 +11,7 @@
     "libraries/browser-launcher": {
       "entry": [
         "node/{,browsers/}*.ts",
-        "node/persistent-profile/{beside-chrome,drag-out,kill-while-opening,first-start,what-lies-open,who-listens}.ts"
+        "node/persistent-profile/{beside-chrome,drag-out,kill-while-opening,what-lies-open,who-listens}.ts"
       ],
       "ignoreBinaries": ["ss"]
     },
