@@ -23,10 +23,15 @@ import { fakeNodes } from "../../surface/fixtures/fake-nodes.ts";
 import { listToPickIn } from "./keyboard.ts";
 
 const look = [{ id: "look", text: "Look at the page." }];
-const requestedAs = (minute: number, name: string, steps: unknown = look): LogEvent => ({
+const requestedAs = (
+  minute: number,
+  name: string,
+  steps: unknown = look,
+  send = "together",
+): LogEvent => ({
   type: "requested",
   request: {
-    ...newRequest(page, changedRequest("choose", { id: name, steps }), at(minute)),
+    ...newRequest(page, changedRequest("choose", { id: name, steps, send }), at(minute)),
     id: id(minute),
   },
 });
@@ -321,6 +326,60 @@ test("A comment that was open when a step was left joined the answer of another 
   await setImmediate();
   const named = stored.at(-1)?.["sf:response"].answers.filter((one) => "comments" in one);
   assert.deepEqual(named, [{ question: "where", comments: [made.id] }]);
+});
+
+test("A comment stayed behind when a request came while its answer was being kept.", async () => {
+  const { key } = fakeNodes(page);
+  const { request } = await import("./request.ts");
+  const keeping = Promise.withResolvers<void>();
+  const sent: string[][] = [];
+  const show = showing(request, {
+    session: { keep: () => keeping.promise, drop: async () => undefined },
+    drafts: {
+      now: () => undefined,
+      sendAll: async (ids: () => string[]) => sent[sent.push(ids()) - 1],
+    },
+  });
+  const steps = ["why", "where"].map((id) => ({ id, questions: [{ ...questions.text, id }] }));
+  const first = requestedAs(1, "first", steps, "at-once");
+  const made = comment(5, "Too dark");
+  const own = {
+    drafts: [made],
+    comments: new Map([[made.id, { comment: made, page, number: 1 }]]),
+  };
+  const withComment = (...events: LogEvent[]): View =>
+    ({ ...viewAfter(...events), ...own }) as unknown as View;
+  show(viewAfter(first));
+  show(withComment(first));
+  key("Next").dispatchEvent(new Event("click"));
+  await setImmediate();
+  show(withComment(first, requestedAs(2, "second")));
+  keeping.resolve();
+  await setImmediate();
+  await setImmediate();
+  assert.deepEqual(
+    sent.map((ids) => ids.slice(1)),
+    [[made.id]],
+  );
+});
+
+test("A failure to send an answer stood over the request that came after.", async () => {
+  const { key, words } = fakeNodes(page);
+  const { request } = await import("./request.ts");
+  const sending = Promise.withResolvers<void>();
+  const show = showing(request, {
+    explain: () => "It was not sent.",
+    drafts: { now: () => undefined, sendAll: () => sending.promise },
+  });
+  const first = requestedAs(1, "first");
+  show(viewAfter(first));
+  key("Send").dispatchEvent(new Event("click"));
+  await setImmediate();
+  show(viewAfter(first, requestedAs(2, "second")));
+  sending.reject(new Refused("too-long", ""));
+  await setImmediate();
+  await setImmediate();
+  assert.doesNotMatch(words(), /It was not sent/);
 });
 
 test("A number that was pressed in the second list changed the answer of the first.", () => {

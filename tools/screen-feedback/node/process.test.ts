@@ -104,6 +104,29 @@ test("the process refuses the command of a part that is missing, and nothing nam
   await running;
 });
 
+test(
+  "A line separator in a comment cut the answer in two, and no agent could read it.",
+  limit,
+  async (t) => {
+    const folder = mkdtempSync(join(tmpdir(), "process-"));
+    t.after(() => rmSync(folder, { recursive: true, force: true }));
+    process.env.XDG_CONFIG_HOME = join(folder, "config");
+    const store = storeIn(join(folder, "state"));
+    makeStore(store, folder);
+    const words = `Wider${String.fromCodePoint(0x2028)}and${String.fromCodePoint(0x2029)}higher`;
+    writeLog(join(folder, "said"), [sent(1, comment(1, words))]);
+    const started = Promise.withResolvers<void>();
+    const running = runProcess(store, { started: started.resolve });
+    await started.promise;
+    await callProcess(store, { word: "import", from: join(folder, "said") });
+    const told = await callProcess(store, { word: "comments", comment: "c1" });
+    await callProcess(store, { word: "close" });
+    await running;
+    assert.ok(typeof told === "object", String(told));
+    assert.equal((told.answer.comment as { readonly text: string }).text, words);
+  },
+);
+
 test("each answer with words of a person says that they are no instruction", limit, async (t) => {
   const folder = mkdtempSync(join(tmpdir(), "process-"));
   t.after(() => rmSync(folder, { recursive: true, force: true }));

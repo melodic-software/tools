@@ -10,6 +10,7 @@ import { minuteMilliseconds } from "../core/agent-now.ts";
 import type { NewAgentReply, Some } from "../core/annotation.ts";
 import type { Seen } from "../core/contracts.ts";
 import { openSettings } from "../core/open-settings.ts";
+import { jsonInOneLine } from "../core/quoted.ts";
 import { Refused } from "../core/refused.ts";
 import { openSession } from "../core/session.ts";
 import { whenEnded } from "../core/tab.ts";
@@ -130,7 +131,7 @@ async function serve(
   const gone = new AbortController();
   outgoing.once("close", () => gone.abort());
   outgoing.setHeader("connection", "close");
-  const tell = (line: ResponseLine): void => void outgoing.write(`${JSON.stringify(line)}\n`);
+  const tell = (line: ResponseLine): void => void outgoing.write(`${jsonInOneLine(line)}\n`);
   let response: Response;
   try {
     const request = (await json(incoming)) as Request;
@@ -242,9 +243,10 @@ function handlerOf(parts: Parts): Handle {
     const { idToReplyTo } = (await now()).tell;
     const unknown = said.find(({ comment }) => idToReplyTo(comment) === undefined);
     if (unknown) {
-      return refusal(`There is no comment or request ${unknown.comment}. Nothing was stored.`, [
-        "comments",
-      ]);
+      return refusal(
+        `There is no comment or request ${unknown.comment} that you can reply to. Nothing was stored.`,
+        ["comments"],
+      );
     }
     const replies = said.map(
       (given): NewAgentReply => ({ ...given, comment: idToReplyTo(given.comment) ?? "" }),

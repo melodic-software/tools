@@ -361,6 +361,16 @@ export async function openSession(
         ...(step && { step }),
       });
     }
+    function whyUnread(batch: string): Refused {
+      const agents = waitingBatches(state).find(({ id }) => id === batch)?.agents;
+      return !agents || isFor(agents, name)
+        ? new Refused("batch-not-acknowledged", batch)
+        : new Refused(
+            "batch-of-another-agent",
+            batch,
+            [...agents].filter((agent) => agent !== undefined),
+          );
+    }
     return {
       opens: () => wasHere(presences.get(name)?.step),
       read: () =>
@@ -396,7 +406,7 @@ export async function openSession(
         inOrder(async () => {
           const waiting = waitingBatches(state).find(({ id }) => id === batch);
           if (waiting && !isFor(waiting.agents, name)) {
-            throw new Refused("batch-of-another-agent", batch);
+            throw whyUnread(batch);
           }
           const by = name !== undefined && { agent: name };
           await record({ type: "acknowledged", batch, at: timeAfter(state.latest), ...by });
@@ -411,7 +421,7 @@ export async function openSession(
             latest = timeAfter(latest);
             return {
               type: "replied",
-              batch: batchToReplyTo(state, given.comment),
+              batch: batchToReplyTo(state, given.comment, whyUnread),
               reply: newAgentReply(given, latest),
             };
           };
@@ -465,9 +475,10 @@ export async function openSession(
       },
       clear: () =>
         inOrder(async () => {
-          const [waiting] = waitingBatches(state);
-          if (waiting) {
-            throw new Refused("batch-not-acknowledged", waiting.id);
+          const waiting = waitingBatches(state);
+          const first = waiting.find(({ agents }) => isFor(agents, name)) ?? waiting[0];
+          if (first) {
+            throw whyUnread(first.id);
           }
           await clear([]);
         }),
