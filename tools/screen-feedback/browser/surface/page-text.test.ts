@@ -8,6 +8,9 @@ class Text {
 const words = new Text();
 const bodyWith = (attribute: string) => ({
   matches: () => false,
+  parentElement: null,
+  assignedSlot: null,
+  getRootNode: () => ({}),
   closest: (selectors: string) => (selectors.includes(attribute) ? {} : null),
 });
 function readerOnce() {
