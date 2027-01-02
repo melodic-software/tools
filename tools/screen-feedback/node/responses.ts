@@ -31,7 +31,8 @@ export function done(answer: Response["answer"], ...next: readonly string[]): Re
 }
 
 export type Failed = Error & { readonly exitCode?: number };
-export function reasonOf({ message }: Error): string {
-  const [reason = ""] = stripVTControlCharacters(message).split("\n");
-  return withoutSecretsIn(reason);
+export function reasonOf({ message, exitCode }: Failed): string {
+  const lines = stripVTControlCharacters(message).split("\n");
+  const isWrittenForPeople = exitCode === exitCodes.missingHere;
+  return withoutSecretsIn(lines.slice(0, isWrittenForPeople ? undefined : 1).join(" "));
 }

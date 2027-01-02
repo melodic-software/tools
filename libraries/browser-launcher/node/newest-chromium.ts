@@ -2,6 +2,9 @@ import { globSync } from "node:fs";
 
 import { chromium } from "playwright-core";
 
+import { missingHere } from "./command-error.ts";
+import { installer } from "./install-command.ts";
+
 const findNewest = (anyRevision: string): string | undefined =>
   globSync(anyRevision)
     .sort((one, other) => one.localeCompare(other, "en", { numeric: true }))
@@ -19,7 +22,15 @@ export function findNewestChromium({ headed = false } = {}): string | undefined 
   return findNewest(expected.replace(/(.*)chromium-\d+.*/, headlessShell));
 }
 
+export function installedChromium(wishes: { readonly headed?: boolean } = {}): string {
+  const executablePath = findNewestChromium(wishes);
+  if (!executablePath) {
+    throw missingHere(`Chromium is not installed here. Run: ${installer} install chromium`);
+  }
+  return executablePath;
+}
+
 export const whyNoChromium = (wanted?: { readonly headed: boolean }): string | false =>
   process.env.CI !== undefined || findNewestChromium(wanted) !== undefined
     ? false
-    : "Run: npx playwright-core install chromium";
+    : `Run: ${installer} install chromium`;

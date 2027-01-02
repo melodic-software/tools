@@ -181,7 +181,7 @@ export function headedBrowserWindow({ build, openTab, changed }: Given) {
 const attachWindow = async (
   attach: string,
   cleanUp: AsyncDisposableStack,
-): Promise<HeadedBrowser> => ({
+): Promise<Omit<HeadedBrowser, "context">> => ({
   browser: await joinHeadedBrowser(attach, cleanUp),
   name: "The browser that was joined",
   addressOf: (address) => address,
