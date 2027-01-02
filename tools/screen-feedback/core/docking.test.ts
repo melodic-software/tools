@@ -147,3 +147,13 @@ test("only the pulled measure is kept, by its name at that position and in units
   assert.deepEqual(sizeToKeep("sheet", box, higher, 16), { sheetHeight: 10.3 });
   assert.deepEqual(sizeToKeep("floating", box, wider, 16), { width: 20.6, x: 10, y: 20 });
 });
+
+test("A key that sizes the panel kept the height of the whole window for its next corner.", () => {
+  const box = { x: 0, y: 0, width: 330, height: 800 };
+  const [wider, higher] = [{ across: 1, down: 0 } as const, { across: 0, down: 1 } as const];
+  const kept = [
+    ...(["left", "right"] as const).map((form) => sizeToKeep(form, box, higher, 16)),
+    ...(["bottom", "sheet"] as const).map((form) => sizeToKeep(form, box, wider, 16)),
+  ];
+  assert.deepEqual(kept, [{}, {}, {}, {}]);
+});

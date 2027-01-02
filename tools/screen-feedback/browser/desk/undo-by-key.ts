@@ -26,7 +26,7 @@ export function undoByKey(root: ShadowRoot, drafts: Desk["drafts"]) {
     return true;
   }
   root.addEventListener("keydown", (event) => {
-    if (!isTextField(event.target)) {
+    if (!event.defaultPrevented && !isTextField(event.target)) {
       takes(event as KeyboardEvent);
     }
   });

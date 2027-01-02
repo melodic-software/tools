@@ -2,6 +2,7 @@ import { fitting, type Values } from "@melodic-software/tuning-values/value.ts";
 
 import type { PageState } from "../../core/details.ts";
 import { limits } from "../../core/limits.ts";
+import type { Box } from "../../core/shapes.ts";
 import type { DrawnObjects, ListOfPage, StateNow } from "../adapter.ts";
 
 type Drawing = ReturnType<DrawnObjects["hitTest"]>;
@@ -13,14 +14,20 @@ export function checkedDrawing(given: Drawing): Drawing {
   if (!given) {
     return undefined;
   }
-  const { x, y, width, height } = given.box;
-  if (!(areTexts(given.name) && [x, y, width, height].every(Number.isFinite))) {
-    throw new TypeError("An object of screenFeedback.objects needs a name and a box in pixels.");
+  if (!areTexts(given.name)) {
+    throw new TypeError("An object of screenFeedback.objects needs a name.");
   }
-  return { name: given.name, box: { x, y, width, height } };
+  return { name: given.name, box: checkedBox(given.box) };
 }
-export function checkedState({ description, now }: StateNow): PageState {
-  const text = JSON.stringify(now);
+export function checkedBox({ x, y, width, height }: Box): Box {
+  if (![x, y, width, height].every(Number.isFinite)) {
+    throw new TypeError("A box given to screenFeedback is not in pixels.");
+  }
+  return { x, y, width, height };
+}
+export const checkedState = ({ description, now }: StateNow): PageState =>
+  checkedPageState({ description, now: JSON.stringify(now) });
+export function checkedPageState({ description, now: text }: PageState): PageState {
   if (!areTexts(description, text)) {
     throw new TypeError(
       'screenFeedback.state.read gives "description", a text, and "now", as JSON.',

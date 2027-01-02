@@ -138,6 +138,8 @@ const heightNames: Partial<Record<Form, "bottomHeight" | "sheetHeight">> = {
   bottom: "bottomHeight",
   sheet: "sheetHeight",
 };
+export const isAsWideAsWindow = (form: Form): boolean => form === "bottom" || form === "sheet";
+export const isAsHighAsWindow = (form: Form): boolean => form === "left" || form === "right";
 export function sizeToKeep(
   form: Form,
   { x, y, width, height }: Box,
@@ -145,10 +147,11 @@ export function sizeToKeep(
   unit: number,
 ): WindowPlacement {
   const inUnits = (pixels: number): number => Math.round((10 * pixels) / unit) / 10;
-  const isAtSide = form === "left" || form === "right";
+  const hasOwnWidth = across !== 0 && !isAsWideAsWindow(form);
+  const hasOwnHeight = down !== 0 && !isAsHighAsWindow(form);
   return {
-    ...(across !== 0 && { [isAtSide ? "sideWidth" : "width"]: inUnits(width) }),
-    ...(down !== 0 && { [heightNames[form] ?? "height"]: inUnits(height) }),
+    ...(hasOwnWidth && { [isAsHighAsWindow(form) ? "sideWidth" : "width"]: inUnits(width) }),
+    ...(hasOwnHeight && { [heightNames[form] ?? "height"]: inUnits(height) }),
     ...(form === "floating" && { x: Math.round(x), y: Math.round(y) }),
   };
 }
