@@ -48,7 +48,6 @@ function download(content: Uint8Array<ArrayBuffer>, name: string): void {
 
 export const copy: PanelSlice<never> = ({ drafts, files, explain }) => {
   let last: View | undefined;
-  let isRunning = false;
   let gone = Promise.withResolvers<void>();
   const told = make("p", { class: "told", role: "status" });
 
@@ -128,20 +127,23 @@ export const copy: PanelSlice<never> = ({ drafts, files, explain }) => {
       say(told, word("copy.notCopied"));
     }
   }
-  const run = (act: () => Promise<void>) => async (): Promise<void> => {
-    if (isRunning) {
-      return;
-    }
-    isRunning = true;
-    say(told, "");
-    try {
-      await act();
-    } catch (error) {
-      say(told, explain(error));
-    } finally {
-      isRunning = false;
-    }
-  };
+  function run(act: () => Promise<void>): () => Promise<void> {
+    let isRunning = false;
+    return async () => {
+      if (isRunning) {
+        return;
+      }
+      isRunning = true;
+      say(told, "");
+      try {
+        await act();
+      } catch (error) {
+        say(told, explain(error));
+      } finally {
+        isRunning = false;
+      }
+    };
+  }
   const keys = [
     quietButton(
       { words: word("copy.export"), icon: saving, help: word("copy.exportHelp") },

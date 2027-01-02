@@ -77,13 +77,14 @@ export interface Drafts {
   undo(): Promise<void>;
   canRedo(): boolean;
   redo(): Promise<void>;
+  forgetSteps(): void;
   clearMarks(): void;
   deleteDraft(): void;
   write(words: string): void;
   revise(item: Comment | Reply): void;
   attach(id: string, file: UnstoredFile & { readonly type: string }): void;
   detach(id: string): void;
-  awaitPictures(areIn: Promise<boolean>): void;
+  awaitPictures(areIn: Promise<boolean>): Promise<boolean>;
   close(): Promise<boolean>;
   dismiss(): void;
   add(): Promise<boolean>;

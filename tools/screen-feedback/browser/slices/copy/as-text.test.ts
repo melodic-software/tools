@@ -7,6 +7,7 @@ import { strFromU8, unzipSync } from "fflate";
 import { newAgentReply } from "#core/annotation.ts";
 import { newAttachment } from "#core/files.ts";
 import { at, comment, id, numbered, reply, sent, withdrawn } from "#core/fixtures/conversation.ts";
+import type { Comment } from "#core/generated/feedback-log.ts";
 import { emptyState, merge } from "#core/log.ts";
 import { type KnownComment, knownComments } from "#core/query.ts";
 import { textOf } from "#core/text.ts";
@@ -61,17 +62,14 @@ test("A reply that was taken back was copied, and one without words was empty.",
   ]);
 });
 
-async function pressExport(t: TestContext, connection: View["connection"]) {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
+function keysOfCopy(onlyHere: readonly Comment[], connection: View["connection"]): FakeElement[] {
   fakeElements();
-  const zips: Blob[] = [];
-  Object.assign(URL, { createObjectURL: (zip: Blob) => zips.push(zip) });
   const state = merge(emptyState, [sent(2, comment(2, "Sent"))]);
   const [stored, never] = [comment(1, "Old words"), new Promise<never>(() => undefined)];
   const part = copy({
     drafts: {
       areKept: () => (connection === "connected" ? Promise.resolve(false) : never),
-      onlyHere: () => [comment(1, "New words"), comment(3, "Never stored")],
+      onlyHere: () => onlyHere,
     },
     files: { whole: () => never },
     explain: String,
@@ -87,7 +85,15 @@ async function pressExport(t: TestContext, connection: View["connection"]) {
     comments,
     connection,
   } as unknown as View);
-  const [save] = part.node.all("button");
+  return part.node.all("button");
+}
+
+async function pressExport(t: TestContext, connection: View["connection"]) {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const zips: Blob[] = [];
+  Object.assign(URL, { createObjectURL: (zip: Blob) => zips.push(zip) });
+  const items = [comment(1, "New words"), comment(3, "Never stored")];
+  const [save] = keysOfCopy(items, connection);
   save?.click();
   save?.click();
   for (let turn = 0; turn < 3; turn += 1) {
@@ -114,4 +120,17 @@ test("An export had the old words of a comment that could not be stored.", async
 test("Without a connection an export waited, and then came once for each press.", async (t) => {
   const zips = await pressExport(t, "reconnecting");
   assert.deepEqual(zips, [["Sent", "New words", "Never stored"]]);
+});
+
+test("Nothing was copied as text while an export waited for a file.", async (t) => {
+  const copied: string[] = [];
+  const clipboard = { writeText: async (words: string) => void copied.push(words) };
+  t.mock.getter(globalThis, "navigator", () => ({ clipboard }));
+  const picture = newAttachment(id(50), { name: "sketch.png", type: "image/png" });
+  const [save, text] = keysOfCopy([{ ...comment(1, ""), body: [picture] }], "connected");
+  save?.click();
+  await setImmediate();
+  text?.click();
+  await setImmediate();
+  assert.equal(copied.length, 1);
 });

@@ -463,14 +463,13 @@ export function openDrafts(given: Given): OwnDrafts {
     bringBack();
     return !unsaved.has(item.id);
   }
-  function awaitPictures(areIn: Promise<boolean>): void {
-    const all = Promise.all([picturesIn ?? true, areIn]).then((each) => each.every(Boolean));
-    picturesIn = all;
-    void all.finally(() => {
-      if (picturesIn === all) {
-        picturesIn = undefined;
-      }
+  function awaitPictures(areIn: Promise<boolean>): Promise<boolean> {
+    const all = Promise.all([picturesIn ?? true, areIn]).then((each) => {
+      picturesIn = picturesIn === all ? undefined : picturesIn;
+      return each.every(Boolean);
     });
+    picturesIn = all;
+    return all;
   }
   async function hasPictures(): Promise<boolean> {
     const id = draft?.item.id;
@@ -807,6 +806,11 @@ export function openDrafts(given: Given): OwnDrafts {
       const after = step.after && isKnown ? withSameLeftOut(step.after, now) : step.after;
       undone = [...undone, { ...step, after }];
       await turn(step.item.id, step.after, step.before);
+    },
+    forgetSteps() {
+      steps = [];
+      undone = [];
+      changed();
     },
     canRedo: () => lastUndone() !== undefined,
     async redo() {

@@ -78,7 +78,7 @@ test("A comment went without the picture that was still being read.", async () =
       );
       drafts.begin({ item: comment(1, "One") });
       const reading = Promise.withResolvers<boolean>();
-      drafts.awaitPictures(reading.promise);
+      void drafts.awaitPictures(reading.promise);
       const left = leave === "sendAll" ? drafts.sendAll(() => [id(1)]) : drafts[leave]();
       await settled();
       assert.equal(drafts.now()?.item.id, id(1), leave);
@@ -93,6 +93,19 @@ test("A comment went without the picture that was still being read.", async () =
       assert.deepEqual(filesOf(kept.at(-1) ?? comment(1, "One")), areIn ? [id(2)] : []);
     }
   }
+});
+
+test("A comment was still open when its pictures were in and it was sent.", async () => {
+  const drafts = draftsOver({
+    keep: async () => undefined,
+    keepFile: async () => undefined,
+    send: async () => undefined,
+  });
+  drafts.begin({ item: comment(1, "One") });
+  await drafts.awaitPictures(Promise.resolve(true));
+  const sending = drafts.send();
+  assert.equal(drafts.now(), undefined);
+  await sending;
 });
 
 test("A comment that was deleted while its picture was being read came back.", async () => {
@@ -111,7 +124,7 @@ test("A comment that was deleted while its picture was being read came back.", a
     drafts.write("One");
     await settled();
     const reading = Promise.withResolvers<boolean>();
-    drafts.awaitPictures(reading.promise);
+    void drafts.awaitPictures(reading.promise);
     drafts.deleteDraft();
     assert.equal(drafts.now(), undefined);
     drafts.attach(id(2), aFile);

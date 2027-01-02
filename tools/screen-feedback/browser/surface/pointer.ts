@@ -11,7 +11,7 @@ import type { OwnThings } from "../own-things.ts";
 import { stopDefault } from "../passive-events.ts";
 import type { Tool, View } from "../slice.ts";
 import { line } from "./line.ts";
-import { passMark } from "./pass-mark.ts";
+import { type GestureHere, passMark } from "./pass-mark.ts";
 import type { Finder } from "./resolve.ts";
 import { thingAt } from "./things.ts";
 import { thingDrawnAt, withThing } from "./things-drawn.ts";
@@ -147,8 +147,8 @@ export function openPointer({
       thing.pause();
     }
   }
-  function pass(mark: Mark | undefined, isJoining: boolean, known?: Where): void {
-    if (mark && passMark({ host, finder, session }, mark, { isJoining }, known)) {
+  function pass(mark: Mark | undefined, gesture: GestureHere, known?: Where): void {
+    if (mark && passMark({ host, finder, session }, mark, gesture, known)) {
       rest();
     }
   }
@@ -159,7 +159,7 @@ export function openPointer({
     const mark = plain && thing ? withThing(plain, thing) : plain;
     pass(
       said ? { target: said.target } : mark && own.withCovered(mark, done),
-      isJoining,
+      { isJoining },
       said?.where,
     );
     if (used.takesTool) {
@@ -274,7 +274,7 @@ export function openPointer({
       endStroke();
       rest();
       if (isTakenUp) {
-        pass(tool?.begin?.(), false);
+        pass(tool?.begin?.(), { isJoining: false, isOfSelection: true });
       }
     },
     takes: (event: Event): boolean =>

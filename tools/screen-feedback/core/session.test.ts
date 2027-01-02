@@ -64,7 +64,7 @@ test("After the numbers of a log could not be stored, the windows never heard of
 
 test("The pictures of an unsent comment outlived the clearing of the history.", async () => {
   const storage = memoryStorage();
-  const { person } = await openWithOneTab(storage);
+  const { person, agent } = await openWithOneTab(storage);
   const picture = { name: "page.png", type: "image/png" };
   const withPicture = (number: number): Comment =>
     withAttachment(comment(number, "Slow"), newAttachment(id(number + 10), picture));
@@ -83,6 +83,10 @@ test("The pictures of an unsent comment outlived the clearing of the history.", 
       [1, 2, 3, 4].map(async (one) => (await person.readFile(id(one + 10))) !== undefined),
     );
   assert.deepEqual(await isThere(), [true, true, true, true]);
+  const [batch] = agent.waiting();
+  await agent.acknowledge(batch?.id ?? "");
+  await agent.clear();
+  assert.deepEqual(await isThere(), [false, true, true, true], "an undo can bring them back");
   await person.clear();
   assert.deepEqual(await isThere(), [false, false, false, true]);
 });
