@@ -38,6 +38,9 @@ const pointed = [
 const onlyStopped: readonly string[] = [
   ...passiveEvents,
   "textInput",
+  "dragstart",
+  "drag",
+  "dragend",
   "selectionchange",
   "pointerover",
   "pointerout",
