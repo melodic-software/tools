@@ -50,7 +50,7 @@ export interface ListOfPage {
 }
 /**
  * What an application may do with the tool, or with its button as long as the tool is not loaded.
- * "keepClear" chooses the corner at the start, and a place that the person has chosen stays. In a
+ * "keepClear" chooses the corner at the start, and a position that the person has chosen stays. In a
  * narrow window the collapsed panel stands above it.
  * In a page that keeps the comments itself, "close" closes the comment that is open.
  * "startComment" opens a new comment on an object, which may also lie in an element that is no canvas,
