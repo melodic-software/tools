@@ -1,0 +1,67 @@
+name: On Push
+on:
+  push:
+    branches: [measure/late-comments]
+permissions:
+  contents: read
+concurrency:
+  group: measure-late-comments-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  test-before-repair:
+    name: Test Before Repair
+    if: ${{ vars.WORKFLOWS_DISABLED != 'true' }}
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_BUILD || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    steps:
+      - name: Check out the draft
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ff3f353cfd36683469679b43f307f3930024107d
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+          cache: npm
+      - name: Install packages
+        run: npm ci --ignore-scripts
+      - name: Install the browser
+        run: npx playwright-core install --no-shell chromium
+      - name: Load the comments 700 ms later
+        working-directory: tools/design-options/browser/answer
+        run: |
+          sed --in-place 's/const tool: Tool = await import/await new Promise((go) => setTimeout(go, 700));\n&/' spots.ts
+          git diff --exit-code && exit 1 || true
+      - name: Test a round whose program stops
+        working-directory: tools/design-options
+        run: '! node --test --test-name-pattern "Nothing led to resumed" browser/answer/changed-round.browser.test.ts'
+
+  test-after-repair:
+    name: Test After Repair
+    if: ${{ vars.WORKFLOWS_DISABLED != 'true' }}
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_BUILD || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    steps:
+      - name: Check out the draft
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 6ba07fa55fcb06fb18a712bf67bcef5bb929a9b0
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+          cache: npm
+      - name: Install packages
+        run: npm ci --ignore-scripts
+      - name: Install the browser
+        run: npx playwright-core install --no-shell chromium
+      - name: Load the comments 700 ms later
+        working-directory: tools/design-options/browser/answer
+        run: |
+          sed --in-place 's/const tool: Tool = await import/await new Promise((go) => setTimeout(go, 700));\n&/' spots.ts
+          git diff --exit-code && exit 1 || true
+      - name: Test a round whose program stops
+        working-directory: tools/design-options
+        run: node --test --test-name-pattern "Nothing led to resumed" browser/answer/changed-round.browser.test.ts
