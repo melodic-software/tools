@@ -65,7 +65,12 @@ test("words are safe while a file is still on its way", async () => {
 
 test("What was opened again on its way out closed as soon as it had arrived.", async () => {
   const stored = new Map<string, Comment | Reply>();
-  for (const isOpenedAgain of [true, false]) {
+  const cases = [
+    { isOpenedAgain: true, isHeardLater: false },
+    { isOpenedAgain: true, isHeardLater: true },
+    { isOpenedAgain: false, isHeardLater: true },
+  ];
+  for (const { isOpenedAgain, isHeardLater } of cases) {
     const arrives = Promise.withResolvers<void>();
     const drafts = draftsOver(
       {
@@ -85,6 +90,10 @@ test("What was opened again on its way out closed as soon as it had arrived.", a
     const onItsWay = stored.get(id(2));
     if (isOpenedAgain && onItsWay) {
       drafts.begin({ item: onItsWay });
+    }
+    if (isHeardLater) {
+      stored.clear();
+      drafts.follow();
     }
     arrives.resolve();
     await done;
