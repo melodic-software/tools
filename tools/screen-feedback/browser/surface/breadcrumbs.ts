@@ -123,8 +123,8 @@ export function watchBreadcrumbs({ tell, typedNow, frames, signal }: Given): voi
     const element = elementOf(event);
     const thing = element && thingOf(element);
     const isPassedOn = thing instanceof HTMLLabelElement && thing.control !== null;
-    if (thing && !isPassedOn && !wasDragged) {
-      const isByPointer = event.detail > 0;
+    const isByPointer = event.detail > 0;
+    if (thing && !isPassedOn && !(isByPointer && wasDragged)) {
       const on = located(thing, isByPointer ? pointOf(event) : undefined);
       done({ action: "click", on });
     }
