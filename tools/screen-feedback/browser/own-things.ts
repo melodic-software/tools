@@ -38,7 +38,7 @@ export function openOwnThings({ root, callouts, expand }: Given): OwnThings {
   return {
     at({ x, y }, tool) {
       const element = tool?.takesClick ? root.elementFromPoint(x, y) : null;
-      if (!element || element === root.host) {
+      if (!element || element === root.host || element.closest("[role=menu]")) {
         return undefined;
       }
       const callout = callouts?.calloutAt(element);

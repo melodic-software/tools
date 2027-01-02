@@ -678,11 +678,16 @@ suite("marks", { concurrency: 4 }, () => {
     await using cleanUp = new AsyncDisposableStack();
     const { page, person } = await stageWith(cleanUp, cards);
     await comment(page, person, "#south");
-    const isAtMark = async (): Promise<boolean> => {
-      const { x, y } = (await page.locator("#south").boundingBox()) ?? assert.fail();
-      const pin = await person.pinAt("1");
-      return Math.hypot(pin.x - x, pin.y - y) < 4;
-    };
+    const isAtMark = (): Promise<boolean> =>
+      person.look((root) => {
+        const pin = root.querySelector(".pin")?.getBoundingClientRect();
+        const thing = document.querySelector("#south")?.getBoundingClientRect();
+        return (
+          pin !== undefined &&
+          thing !== undefined &&
+          Math.hypot(pin.x + 0.6 * pin.width - thing.x, pin.y + 0.6 * pin.width - thing.y) < 4
+        );
+      });
     const move = (far: number, duration: number): Promise<void> =>
       page.locator("#south").evaluate(
         (south, [to, time]) => {

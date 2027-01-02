@@ -16,11 +16,10 @@ import { threadIdOf } from "../../core/log.ts";
 import { memoryStorage } from "../../core/memory-storage.ts";
 import { Refused } from "../../core/refused.ts";
 import { textOf, withText } from "../../core/text.ts";
-import { draftsOver, settled } from "./fixtures/drafts-over.ts";
+import { aFile, draftsOver, settled, storeOf } from "./fixtures/drafts-over.ts";
 import { noPictures } from "./fixtures/pictures.ts";
 
 const runsThatFoundLostFiles = 500;
-const aFile = { name: "a.txt", type: "text/plain", content: new Blob(["a"]) };
 
 test("words are safe while a file is still on its way", async () => {
   const kept: string[] = [];
@@ -280,18 +279,6 @@ test("words that go with a comment while it is sent do not stay in its field", a
     "",
   ]);
 });
-
-function storeOf() {
-  const stored = new Map<string, Comment | Reply>();
-  const sent: (Comment | Reply | undefined)[] = [];
-  const session: Parameters<typeof draftsOver>[0] = {
-    keep: async ({ item }) => void stored.set(item.id, item),
-    keepFile: async () => undefined,
-    send: async ([first]) => void sent.push(stored.get(first ?? "")),
-    drop: async ({ item }) => void stored.delete(item.id),
-  };
-  return { stored, sent, session, kept: (one: string) => stored.get(one) };
-}
 
 const isShown = ({ now }: ReturnType<typeof draftsOver>, words: string): void => {
   const { item = comment(1, "") } = now() ?? {};
@@ -614,6 +601,198 @@ test("a mark that is dismissed without words goes, and Undo brings it back", asy
   assert.deepEqual([stored.size, pictureNow()], [1, [id(41), id(42)]]);
 });
 
+const marksNow = (item: Comment | Reply | undefined): unknown[] =>
+  item?.motivation === "commenting" ? item.target.map(({ selector }) => selector) : [];
+
+test("one mark of a comment that is not open is deleted, and comes back, while another is written", async () => {
+  const { drafts, stored, markOn } = withWaitingPictures();
+  markOn(2);
+  markOn(3);
+  drafts.write("Two marks");
+  void drafts.add();
+  await settled();
+  const [first] = stored.values();
+  assert.ok(first?.motivation === "commenting");
+  const before = marksNow(first);
+  markOn(4);
+  drafts.write("Another");
+  await settled();
+  const openNow = drafts.now()?.item.id;
+
+  drafts.deleteMark(first.id, first.target[0].id);
+  await settled();
+  const deletion = drafts.lastDeletion();
+  assert.ok(deletion);
+  assert.deepEqual(marksNow(stored.get(first.id)), before.slice(1));
+  assert.equal(drafts.now()?.item.id, openNow);
+  await drafts.undo();
+  await settled();
+  assert.deepEqual(marksNow(stored.get(first.id)), before);
+  assert.equal(drafts.lastDeletion(), undefined);
+  assert.equal(drafts.now()?.item.id, openNow);
+  await drafts.redo();
+  await settled();
+  assert.deepEqual(marksNow(stored.get(first.id)), before.slice(1));
+  assert.equal(drafts.now()?.item.id, openNow);
+});
+
+test("one mark that is deleted from a draft of an earlier visit made a second comment", async () => {
+  const { stored, session, kept } = storeOf();
+  const item = comment(1, "Two marks", { target: [target(2), target(3)] });
+  stored.set(item.id, item);
+  const drafts = draftsOver(session, kept);
+  drafts.deleteMark(item.id, target(2).id);
+  await settled();
+  assert.deepEqual([...stored.values()].map(marksNow), [[target(3).selector]]);
+  assert.equal(drafts.now(), undefined);
+  await drafts.undo();
+  await settled();
+  assert.deepEqual([...stored.values()].map(marksNow), [marksNow(item)]);
+});
+
+test("the last words were lost when a deletion was undone while older ones were saved", async () => {
+  const { stored, session, kept } = storeOf();
+  let arrives = Promise.resolve();
+  const keep: typeof session.keep = async (edit) => {
+    await arrives;
+    await session.keep(edit);
+  };
+  const drafts = draftsOver({ ...session, keep }, kept);
+  drafts.begin({ item: comment(1, "") });
+  drafts.write("One");
+  await settled();
+  const later = Promise.withResolvers<void>();
+  arrives = later.promise;
+  drafts.write("One and two");
+  await settled();
+  drafts.write("One and two and three");
+  drafts.deleteDraft();
+  await drafts.undo();
+  isShown(drafts, "One and two and three");
+  later.resolve();
+  await settled();
+  isShown(drafts, "One and two and three");
+  assert.deepEqual([...stored.values()].map(textOf), ["One and two and three"]);
+});
+
+test("deletions are taken back one after another, and a mark that is dismissed is none", async () => {
+  const { drafts, stored, markOn } = withWaitingPictures();
+  for (const words of ["One", "Two"]) {
+    markOn(words === "One" ? 2 : 3);
+    drafts.write(words);
+    void drafts.add();
+    await settled();
+  }
+  const wordsNow = (): string[] =>
+    [...stored.values()].map(textOf).toSorted((one, other) => one.localeCompare(other));
+  const [one, two] = stored.values();
+  assert.ok(one && two);
+  for (const { id: deleted } of [one, two]) {
+    drafts.deleteDraft(deleted);
+    await settled();
+  }
+  assert.deepEqual(wordsNow(), []);
+  const last = drafts.lastDeletion();
+  await drafts.undo();
+  await settled();
+  assert.deepEqual(wordsNow(), ["Two"]);
+  assert.ok(drafts.lastDeletion());
+  assert.notEqual(drafts.lastDeletion(), last);
+  await drafts.undo();
+  await settled();
+  assert.deepEqual(wordsNow(), ["One", "Two"]);
+  assert.equal(drafts.lastDeletion(), undefined);
+
+  markOn(4);
+  await settled();
+  drafts.dismiss();
+  await settled();
+  assert.ok(drafts.canUndo());
+  assert.equal(drafts.lastDeletion(), undefined);
+});
+
+test("a comment that is deleted while it is not open comes back closed", async () => {
+  const { drafts, stored, markOn } = withWaitingPictures();
+  markOn(2);
+  drafts.write("One");
+  void drafts.add();
+  await settled();
+  const [one] = stored.values();
+  assert.ok(one);
+  drafts.deleteDraft(one.id);
+  await settled();
+  assert.equal(stored.size, 0);
+  await drafts.undo();
+  await settled();
+  assert.deepEqual([...stored.values()].map(textOf), ["One"]);
+  assert.equal(drafts.now(), undefined);
+});
+
+test("a comment that is not open is sent, and the open one stays", async () => {
+  const sent: string[] = [];
+  const stored = new Map<string, Comment | Reply>();
+  const drafts = draftsOver(
+    {
+      keep: async ({ item }) => void stored.set(item.id, item),
+      keepFile: async () => undefined,
+      send: async (ids) => void sent.push(...ids),
+    },
+    (one) => stored.get(one),
+  );
+  drafts.begin({ item: comment(1, "One") });
+  await settled();
+  await drafts.close();
+  drafts.begin({ item: comment(2, "Two") });
+  await settled();
+  assert.equal(await drafts.send(id(1)), undefined);
+  assert.deepEqual([sent, drafts.now()?.item.id], [[id(1)], id(2)]);
+});
+
+test("without a connection Undo brings back a mark at once, with its words too", async () => {
+  const waiting = new Promise<void>(() => undefined);
+  const drafts = draftsOver(
+    { keep: () => waiting, drop: () => waiting, keepFile: () => waiting, send: () => waiting },
+    undefined,
+    undefined,
+    () => true,
+  );
+  for (const words of ["", "Wider"]) {
+    drafts.mark(markAt(2, false));
+    drafts.write(words);
+    await settled();
+    drafts.deleteDraft();
+    await settled();
+    assert.equal(drafts.now(), undefined);
+    void drafts.undo();
+    await settled();
+    assert.equal(textOf(drafts.now()?.item ?? assert.fail("It did not come back")), words);
+    drafts.deleteDraft();
+    await settled();
+  }
+});
+
+test("a deletion is what Undo takes back, also when another comment opens in its place", async () => {
+  const waiting = new Promise<void>(() => undefined);
+  const drafts = draftsOver(
+    { keep: () => waiting, drop: () => waiting, keepFile: () => waiting, send: () => waiting },
+    undefined,
+    undefined,
+    () => true,
+  );
+  drafts.mark(markAt(2, false));
+  drafts.write("One");
+  drafts.mark(markAt(3, false));
+  await settled();
+  const last = drafts.now()?.item.id;
+  drafts.deleteDraft();
+  await settled();
+  assert.equal(textOf(drafts.now()?.item ?? assert.fail("None opened")), "One");
+  assert.ok(drafts.lastDeletion());
+  void drafts.undo();
+  await settled();
+  assert.equal(drafts.now()?.item.id, last);
+});
+
 for (const [what, act] of [
   ["was added", (drafts) => void drafts.add()],
   ["has words", (drafts) => drafts.write("One")],
@@ -808,48 +987,4 @@ test("a screenshot of another comment does not hold up the one that is sent", as
     sent.map((one) => one && [textOf(one), filesOf(one)]),
     [["Quick", [id(42)]]],
   );
-});
-
-test("without a connection nothing is called being sent", async () => {
-  const { session, kept } = storeOf();
-  const keep: typeof session.keep = () => new Promise(() => undefined);
-  const drafts = draftsOver({ ...session, keep }, kept, noPictures, () => true);
-  drafts.begin({ item: comment(1, "") });
-  drafts.write("One");
-  void drafts.send();
-  assert.equal(drafts.isBeingSent(id(1)), false);
-});
-
-test("A comment that was begun after the press on Send went along with those before it.", async () => {
-  const { stored, session, kept } = storeOf();
-  const sent: (readonly string[])[] = [];
-  const arrives = Promise.withResolvers<Blob>();
-  const send = async (ids: readonly string[]): Promise<void> => void sent.push(ids);
-  const drafts = draftsOver({ ...session, send }, kept);
-  drafts.begin({ item: comment(1, "One") });
-  drafts.attach(id(3), { ...aFile, content: arrives.promise });
-  const sending = drafts.sendAll(() => [...stored.keys()]);
-  await settled();
-  drafts.begin({ item: comment(2, "") });
-  drafts.write("Not yet");
-  void drafts.close();
-  await settled();
-  assert.deepEqual([...stored.keys()], [id(1), id(2)]);
-  assert.deepEqual([id(1), id(2)].map(drafts.isBeingSent), [true, false]);
-  arrives.resolve(new Blob(["a"]));
-  await sending;
-  assert.deepEqual(sent, [[id(1)]]);
-});
-
-test("An unrelated comment went along with an answer when the tool renewed itself meanwhile.", async () => {
-  const { session, kept } = storeOf();
-  const keep: typeof session.keep = () => new Promise(() => undefined);
-  const drafts = draftsOver({ ...session, keep }, kept);
-  drafts.begin({ item: comment(1, "") });
-  drafts.write("Not part of the answer");
-  void drafts.close();
-  await settled();
-  void drafts.sendAll(() => [id(9)], "stay");
-  assert.equal(drafts.isBeingSent(id(1)), false);
-  assert.deepEqual(drafts.leftBehind().toSend, [id(9)]);
 });

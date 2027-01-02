@@ -36,6 +36,7 @@ export interface Person {
   showsNumbers(): Promise<void>;
   shows(numbers: readonly string[]): Promise<void>;
   pinAt(number: string): Promise<Point>;
+  rowAt(number: number): Promise<Point>;
   isOff(name: string): Promise<void>;
   sees(words: string): Promise<void>;
   seesNoLonger(words: string, patience?: number): Promise<void>;
@@ -69,6 +70,7 @@ interface Tool {
   hasKey(name: string): boolean;
   key(name: string): Key;
   middleOf(one: Element): Promise<Point>;
+  atRest(place: () => Point): Promise<Point>;
 }
 
 function toolIn(root: ShadowRoot): Tool {
@@ -89,9 +91,20 @@ function toolIn(root: ShadowRoot): Tool {
       keys.find((one) => namesOf(one).some((says) => says?.startsWith(name)))
     );
   };
+  async function atRest(place: () => Point): Promise<Point> {
+    for (let last = place(); ; ) {
+      await new Promise((seen) => requestAnimationFrame(() => requestAnimationFrame(seen)));
+      const now = place();
+      if (now.x === last.x && now.y === last.y) {
+        return now;
+      }
+      last = now;
+    }
+  }
   return {
     root,
     read,
+    atRest,
     hasKey: (name) => find(name) !== undefined,
     words() {
       const unseen = new CSSStyleSheet();
@@ -121,14 +134,7 @@ function toolIn(root: ShadowRoot): Tool {
       if (!one.contains(root.elementFromPoint(across, down))) {
         one.scrollIntoView({ block: "center" });
       }
-      for (let last = middle(); ; ) {
-        await new Promise((seen) => requestAnimationFrame(() => requestAnimationFrame(seen)));
-        const now = middle();
-        if (now.x === last.x && now.y === last.y) {
-          return now;
-        }
-        last = now;
-      }
+      return atRest(middle);
     },
   };
 }
@@ -444,17 +450,36 @@ export async function personAt(page: Page, looksAt: Page | Frame = page): Promis
             .join() === wanted,
         numbers.join(),
       ),
-    pinAt: (number) =>
-      ask(({ root }, wanted) => {
-        const pin = [...root.querySelectorAll<HTMLElement>(".pin")].find(
-          (one) => one.textContent === wanted,
-        );
-        if (!pin) {
-          throw new Error(`There is no mark ${wanted}`);
-        }
-        const { x, y, width } = pin.getBoundingClientRect();
-        return { x: x + 0.6 * width, y: y + 0.6 * width };
-      }, number),
+    pinAt: async (number) =>
+      await ask(
+        ({ root, atRest }, wanted) =>
+          atRest(() => {
+            const pin = [...root.querySelectorAll<HTMLElement>(".pin")].find(
+              (one) => one.textContent === wanted,
+            );
+            if (!pin) {
+              throw new Error(`There is no mark ${wanted}`);
+            }
+            const { x, y, width } = pin.getBoundingClientRect();
+            return { x: x + 0.6 * width, y: y + 0.6 * width };
+          }),
+        number,
+      ),
+    rowAt: async (number) =>
+      await ask(
+        ({ root, atRest }, wanted) =>
+          atRest(() => {
+            const row = [...root.querySelectorAll(".thread")].find((one) =>
+              one.textContent.startsWith(wanted),
+            );
+            if (!row) {
+              throw new Error(`There is no comment ${wanted} in the list`);
+            }
+            const { x, y, width } = row.getBoundingClientRect();
+            return { x: x + width / 2, y: y + 12 };
+          }),
+        String(number),
+      ),
     numbers: () =>
       person.look((root) =>
         [...root.querySelectorAll(".pin")]

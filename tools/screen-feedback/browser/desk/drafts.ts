@@ -1,18 +1,19 @@
 import { asNew, newReply } from "../../core/annotation.ts";
 import {
   hasMark,
+  isUnmarked,
   isWorthKeeping,
   isWorthSending,
   joinedBy,
-  type Mark,
   markIn,
   saysSomething,
+  targetsOf,
   withMark,
   withMarkChanged,
+  withoutMark,
   withoutMarks,
-  withoutStep,
 } from "../../core/compose.ts";
-import type { FrameMark, MovedMark, Where, WriteCalls } from "../../core/contracts.ts";
+import type { FrameMark, Where } from "../../core/contracts.ts";
 import { withDetailsBefore, withSameLeftOut } from "../../core/details.ts";
 import { contentOf, type Edit } from "../../core/edit.ts";
 import {
@@ -25,65 +26,32 @@ import {
   withMissing,
   withoutFiles,
 } from "../../core/files.ts";
-import type { Comment, Reply, Snapshot, Target } from "../../core/generated/feedback-log.ts";
+import type { Comment, Reply, Snapshot } from "../../core/generated/feedback-log.ts";
 import { threadIdOf } from "../../core/log.ts";
 import { Refused } from "../../core/refused.ts";
 import { textOf, withText } from "../../core/text.ts";
-import type { DocumentSession, LeftBehind, UnstoredFile } from "../../core/wire.ts";
-import type { Connection, Draft, Drafts } from "../slice.ts";
+import type { LeftBehind, UnstoredFile } from "../../core/wire.ts";
+import type { Draft } from "../slice.ts";
 import { word } from "../strings.ts";
 import { awaitedPictures } from "./awaited-pictures.ts";
+import type { DraftsGiven, OwnDrafts } from "./own-drafts.ts";
 import type { Pictures } from "./pictures.ts";
+import { storedContents } from "./stored-contents.ts";
+import { asLeftNow, redoOf, type Step, sinceSent, type Turn, turned, undoOf } from "./undo-step.ts";
+import { isRefused, readable, reasonIn } from "./unreadable-file.ts";
 
-interface Given {
-  readonly session: Pick<DocumentSession, keyof WriteCalls>;
-  readonly pictures: Pictures;
-  readonly kept: (id: string) => Comment | Reply | undefined;
-  readonly sent: (item: Comment | Reply) => Comment | Reply | undefined;
-  readonly connection: () => Connection;
-  readonly explain: (error: unknown) => string;
-  readonly changed: () => void;
-}
-interface OwnDrafts extends Drafts {
-  areAtRisk(): boolean;
-  mark(made: FrameMark): void;
-  moved(moved: MovedMark): boolean;
-  isWanted(item: Comment | Reply): boolean;
-  adopt(left: Omit<LeftBehind, "writing">): void;
-  pending(id: string): Promise<Blob> | undefined;
-  resume(writing: Edit): Comment | Reply | undefined;
-  follow(): void;
-  bringBack(): void;
-  leftBehind(): LeftBehind;
-}
-
-const targetsOf = (item: Comment | Reply): readonly Target[] =>
-  item.motivation === "commenting" ? item.target : [];
-
-const isUnmarked = (item: Comment | Reply): boolean =>
-  item.motivation === "commenting" && !hasMark(item);
-const isReply = (item: Comment | Reply | undefined): item is Reply =>
-  item?.motivation === "replying";
-
-type Drawn = Mark["target"] & { readonly state: Snapshot };
 type Wish = () => readonly string[];
 const patienceWhenSent = 4000;
-interface Step {
-  readonly item: Comment | Reply;
-  readonly before: Comment | Reply | undefined;
-  readonly after: Comment | undefined;
-  readonly sentThen: string | undefined;
-}
 
-export function openDrafts(given: Given): OwnDrafts {
+export function openDrafts(given: DraftsGiven): OwnDrafts {
   const { session, pictures, kept, sent, connection, explain, changed } = given;
   const isDisconnected = (): boolean => connection() !== "connected";
   const unsaved = new Map<string, Comment | Reply>();
   const unstored = new Map<string, UnstoredFile>();
   const unnamed = new Set<string>();
   const filesWhenSaved = new WeakMap<Comment | Reply, number>();
-  const storedAs = new Map<string, string>();
-  const unanswered = new Map<string, readonly string[]>();
+  const contents = storedContents();
+  const { isChanged, basedOnStored, learnFrom } = contents;
   const copies = new Set<string>();
   const copied: string[] = [];
   let draft: Draft | undefined;
@@ -104,6 +72,7 @@ export function openDrafts(given: Given): OwnDrafts {
   const begunByMark = new Set<string>();
   const deleted = new Set<string>();
   const deletions = new Map<string, Promise<void>>();
+  const dropsToCome = new Set<string>();
   const wishesToSend = new Set<Wish>();
   const wishOf = new Map<string, Wish>();
   const sentFromHere = new Map<string, string | undefined>();
@@ -112,6 +81,7 @@ export function openDrafts(given: Given): OwnDrafts {
   const filesOfUndone = new Map<string, UnstoredFile>();
   let lastTurned: string | undefined;
   let timesBegun = 0;
+  let openedByItself: string | undefined;
   const awaited = awaitedPictures(() => draft?.item.id);
 
   const isWanted = (item: Comment | Reply): boolean =>
@@ -122,23 +92,9 @@ export function openDrafts(given: Given): OwnDrafts {
   }
   const isBeingSent = (id: string): boolean =>
     !isDisconnected() && [...wishesToSend].some((wish) => wish().includes(id));
-  const isChanged = (item: Comment | Reply): boolean => contentOf(item) !== storedAs.get(item.id);
   const asStoredNow = <One extends Comment | Reply>(item: One): One =>
     withMissing(item, unstored, "unfinished");
   const editOf = (item: Comment | Reply): Edit => basedOnStored(asStoredNow(item));
-  function basedOnStored(item: Comment | Reply): Edit {
-    const basedOn = storedAs.get(item.id);
-    const asked = unanswered.get(item.id);
-    return { item, ...(basedOn !== undefined && { basedOn }), ...(asked && { unanswered: asked }) };
-  }
-  function learnFrom({ item, basedOn, unanswered: asked }: Edit): void {
-    if (basedOn !== undefined) {
-      storedAs.set(item.id, basedOn);
-    }
-    if (asked) {
-      unanswered.set(item.id, asked);
-    }
-  }
   function learnIfAdded(stored: Comment | Reply | undefined): void {
     if (stored && !isWorthKeeping(stored)) {
       added.add(stored.id);
@@ -151,8 +107,9 @@ export function openDrafts(given: Given): OwnDrafts {
       session.setUnsaved(closed.map(editOf));
     }
   }
-  function set(next: Draft | undefined): void {
+  function set(next: Draft | undefined, { isByItself = false } = {}): void {
     if (next?.item.id !== draft?.item.id) {
+      openedByItself = isByItself ? next?.item.id : undefined;
       waitsFor = undefined;
       sentBefore = next && contentOf(sent(next.item));
     }
@@ -188,19 +145,18 @@ export function openDrafts(given: Given): OwnDrafts {
   async function saveWords(item: Comment | Reply): Promise<boolean> {
     const edit = editOf(item);
     onItsWay = edit.item;
-    unanswered.set(item.id, [...(edit.unanswered ?? []), contentOf(edit.item)]);
+    contents.ask(edit);
     try {
       await session.keep(edit);
     } catch (error) {
       if (error instanceof Refused && error.reason === "changed-elsewhere") {
-        unanswered.delete(item.id);
+        contents.noteAnswer(item.id);
         keepBoth(unsaved.get(item.id));
         return true;
       }
       return false;
     }
-    storedAs.set(item.id, contentOf(edit.item));
-    unanswered.delete(item.id);
+    contents.noteStored(edit);
     const named = filesOf(edit.item);
     for (const id of named) {
       unnamed.delete(id);
@@ -364,7 +320,7 @@ export function openDrafts(given: Given): OwnDrafts {
     toShow = undefined;
     if (next) {
       sentFromHere.delete(next.item.id);
-      set(next);
+      set(next, { isByItself: true });
     } else {
       changed();
     }
@@ -419,7 +375,7 @@ export function openDrafts(given: Given): OwnDrafts {
       bringBack();
     } else if (isChanged(stored)) {
       learnIfAdded(own);
-      storedAs.set(item.id, contentOf(stored));
+      contents.set(item.id, contentOf(stored));
       set({ ...draft, item: stored });
     }
   }
@@ -432,11 +388,19 @@ export function openDrafts(given: Given): OwnDrafts {
   async function dropNow(item: Comment | Reply): Promise<void> {
     const known = editOf(item);
     const own = onItsWay?.id === item.id ? contentOf(onItsWay) : undefined;
-    mayReturn.add(item);
     unsaved.delete(item.id);
+    const isOnlyHere = !(kept(item.id) || own || known.basedOn || known.unanswered);
+    if (isOnlyHere) {
+      return;
+    }
+    mayReturn.add(item);
+    dropsToCome.add(item.id);
     try {
       await savingWords;
-      const isOwnStored = own !== undefined && storedAs.get(item.id) === own;
+      if (!dropsToCome.delete(item.id)) {
+        return;
+      }
+      const isOwnStored = own !== undefined && contents.get(item.id) === own;
       await session.drop(isOwnStored ? editOf(item) : known);
     } finally {
       mayReturn.delete(item);
@@ -487,14 +451,14 @@ export function openDrafts(given: Given): OwnDrafts {
     return leave(last);
   }
 
-  function begin(next: Draft): void {
+  function begin(next: Draft, latest?: Comment | Reply): void {
     const stored = kept(next.item.id);
-    const item = unsaved.get(next.item.id) ?? stored ?? next.item;
+    const item = latest ?? unsaved.get(next.item.id) ?? stored ?? next.item;
     if (draft?.item.id !== item.id) {
       void closeNow();
       learnIfAdded(stored);
       if ([stored, sent(item)].some((one) => contentOf(one) === contentOf(item))) {
-        storedAs.set(item.id, contentOf(item));
+        contents.set(item.id, contentOf(item));
       }
       set({ ...next, item });
       if (isWanted(item) && isChanged(item)) {
@@ -503,31 +467,65 @@ export function openDrafts(given: Given): OwnDrafts {
     }
   }
 
-  function noteStep(before: Comment | Reply | undefined, after?: Comment): void {
+  function noteStep(
+    before: Comment | Reply | undefined,
+    after?: Comment,
+    { isDeletion = false } = {},
+  ): void {
     const item = after ?? before;
     if (item) {
-      steps = [...steps, { item, before, after, sentThen: contentOf(sent(item)) }];
+      const wasClosed = before !== undefined && draft?.item.id !== item.id;
+      const sentThen = contentOf(sent(item));
+      steps = [...steps, { item, before, after, sentThen, wasClosed, isDeletion }];
       undone = [];
       filesOfUndone.clear();
     }
   }
   const current = (id: string): Comment | Reply | undefined =>
     draft?.item.id === id ? draft.item : (unsaved.get(id) ?? kept(id));
-  const sinceSent = (all: readonly Step[]): readonly Step[] =>
-    all.filter(({ item, sentThen }) => contentOf(sent(item)) === sentThen);
   const isFreeForOthers = (): boolean => !draft || isUnmarked(draft.item);
   function lastStep(): Step | undefined {
-    steps = sinceSent(steps);
+    steps = sinceSent(steps, sent);
     const open = steps.filter(({ item: { id } }) => deleted.has(id) || current(id) !== undefined);
+    const last = open.at(-1);
     const own = open.findLast(({ item }) => item.id === draft?.item.id);
-    return own ?? (isFreeForOthers() ? open.at(-1) : undefined);
+    const isFirst = last?.wasClosed || openedByItself !== undefined;
+    return isFirst ? last : (own ?? (isFreeForOthers() ? last : undefined));
   }
   function lastUndone(): Step | undefined {
-    undone = sinceSent(undone);
+    undone = sinceSent(undone, sent);
     const last = undone.at(-1);
     const isThere = last && (current(last.item.id) ?? (last.after && deleted.has(last.item.id)));
-    const isMeant = isFreeForOthers() || [last?.item.id, lastTurned].includes(draft?.item.id ?? "");
+    const isMeant =
+      last?.wasClosed ||
+      isFreeForOthers() ||
+      [last?.item.id, lastTurned].includes(draft?.item.id ?? "");
     return isThere && isMeant ? last : undefined;
+  }
+  const isEmpty = (item: Comment): boolean => !hasMark(item) && !isWanted(item);
+  const isOutOfReach = ({ item: { id } }: Step): boolean =>
+    isDisconnected() && kept(id) !== undefined && !deleted.has(id);
+  function leavesNothing({ item }: Step, turn: Turn): boolean {
+    const next = turned(current(item.id), turn);
+    return next !== undefined && isEmpty(next);
+  }
+  function stepToUndo(): Step | undefined {
+    const step = lastStep();
+    return step && isOutOfReach(step) && leavesNothing(step, undoOf(step)) ? undefined : step;
+  }
+  function stepToRedo(): Step | undefined {
+    const step = lastUndone();
+    const isDeletion = step && (step.after === undefined || leavesNothing(step, redoOf(step)));
+    return step && isDeletion && isOutOfReach(step) ? undefined : step;
+  }
+  function bringFilesBack(item: Comment): void {
+    for (const id of filesOf(item)) {
+      const file = filesOfUndone.get(id);
+      if (file) {
+        unstored.set(id, file);
+        filesOfUndone.delete(id);
+      }
+    }
   }
   const markedDraft = (): Comment | undefined =>
     draft?.item.motivation === "commenting" && hasMark(draft.item) ? draft.item : undefined;
@@ -536,7 +534,7 @@ export function openDrafts(given: Given): OwnDrafts {
     return { item, ...(id !== undefined && { target: id }), ...(where && { where }) };
   }
   function setMarks(item: Comment, target?: string): void {
-    if (!hasMark(item) && !isWanted(item)) {
+    if (isEmpty(item)) {
       deleted.add(item.id);
       set(undefined);
       void leave({ item });
@@ -545,7 +543,7 @@ export function openDrafts(given: Given): OwnDrafts {
     change(shownAt(item, target));
   }
   const whereOf = ({ box, arrow }: Where): Where => ({ box, ...(arrow && { arrow }) });
-  function drawnNow(joined: Comment | undefined, made: Omit<FrameMark, "gesture">): Drawn {
+  function drawnNow(joined: Comment | undefined, made: Omit<FrameMark, "gesture">) {
     const { box: _box, arrow: _arrow, ...drawn } = made;
     return { ...made.mark.target, state: beginSnapshot(joined, drawn) };
   }
@@ -584,29 +582,40 @@ export function openDrafts(given: Given): OwnDrafts {
       void leave(last);
     }
   }
-  async function bringBackDeleted(item: Comment | Reply): Promise<void> {
+  async function bringBackDeleted(item: Comment | Reply, isToOpen: boolean): Promise<void> {
     const { id } = item;
-    await deletions.get(id)?.catch(() => undefined);
-    const stored = contentOf(sent(item));
-    if (stored === undefined) {
-      storedAs.delete(id);
-    } else {
-      storedAs.set(id, stored);
+    const isStillStored = dropsToCome.delete(id);
+    if (!isStillStored) {
+      await deletions.get(id)?.catch(() => undefined);
+      contents.set(id, contentOf(sent(item)));
     }
-    begin(shownAt(item));
+    if (isToOpen) {
+      begin(shownAt(item), isStillStored ? item : undefined);
+    } else {
+      deleted.delete(id);
+      keep(item);
+      changed();
+    }
   }
-  async function turn(
-    id: string,
-    from: Comment | Reply | undefined,
-    to: Comment | Reply | undefined,
-  ): Promise<void> {
+  function keepClosed(next: Comment): void {
+    if (!unsaved.has(next.id)) {
+      contents.set(next.id, contentOf(kept(next.id) ?? next));
+    }
+    keep(next);
+    changed();
+  }
+  async function turn({ item: { id }, wasClosed }: Step, [from, to]: Turn): Promise<void> {
     lastTurned = id;
     const now = current(id);
+    const isToOpen = !wasClosed || draft?.item.id === id;
+    const next = turned(now, [from, to]);
     if (deleted.has(id) || !now) {
-      await (to && bringBackDeleted(to));
-    } else if (now.motivation === "commenting" && !isReply(from) && !isReply(to)) {
+      await (to && bringBackDeleted(to, isToOpen));
+    } else if (next && isToOpen) {
       begin({ item: now });
-      setMarks(withSameLeftOut(withoutStep(now, { before: to, after: from }), now));
+      setMarks(next);
+    } else if (next) {
+      keepClosed(next);
     }
   }
   const isAttaching = (): boolean =>
@@ -682,6 +691,16 @@ export function openDrafts(given: Given): OwnDrafts {
     }
     return done;
   }
+  async function sendClosed(id: string): Promise<string | undefined> {
+    try {
+      const done = onceSaved([id], sendSaved);
+      changed();
+      await done;
+    } catch (error) {
+      return explain(error);
+    }
+    return undefined;
+  }
   async function deliver(last: Draft): Promise<string | undefined> {
     const { item } = last;
     try {
@@ -697,16 +716,16 @@ export function openDrafts(given: Given): OwnDrafts {
     return undefined;
   }
 
-  function deleteOpen(): void {
-    if (draft) {
-      const { item } = draft;
-      noteStep(item);
+  function deleteOne(id = draft?.item.id, { isDeletion = true } = {}): void {
+    const item = id === undefined ? undefined : current(id);
+    if (item) {
+      noteStep(item, undefined, { isDeletion });
       deleteDraft(item);
     }
   }
-  function deleteDraft({ id }: Comment | Reply): void {
-    deleted.add(id);
-    void closeNow();
+  function deleteDraft(item: Comment | Reply): void {
+    deleted.add(item.id);
+    void (draft?.item.id === item.id ? closeNow() : leave({ item }));
   }
   function handOver(): LeftBehind {
     const isOpen = (id: string): boolean => draft?.item.id === id;
@@ -786,27 +805,24 @@ export function openDrafts(given: Given): OwnDrafts {
       draft !== undefined &&
       isWorthSending(draft.item) &&
       contentOf(draft.item) !== contentOf(sent(draft.item)),
-    canUndo: () => lastStep() !== undefined,
+    canUndo: () => stepToUndo() !== undefined,
     async undo() {
-      const step = lastStep();
+      const step = stepToUndo();
       if (!step) {
         return;
       }
       steps = steps.filter((one) => one !== step);
-      const now = current(step.item.id);
-      const isKnown = now?.motivation === "commenting";
-      const after = step.after && isKnown ? withSameLeftOut(step.after, now) : step.after;
-      undone = [...undone, { ...step, after }];
-      await turn(step.item.id, step.after, step.before);
+      undone = [...undone, asLeftNow(step, current(step.item.id))];
+      await turn(step, undoOf(step));
     },
     forgetSteps() {
       steps = [];
       undone = [];
       changed();
     },
-    canRedo: () => lastUndone() !== undefined,
+    canRedo: () => stepToRedo() !== undefined,
     async redo() {
-      const step = lastUndone();
+      const step = stepToRedo();
       if (!step) {
         return;
       }
@@ -816,19 +832,15 @@ export function openDrafts(given: Given): OwnDrafts {
       const now = current(id);
       if (after) {
         steps = [...steps, step];
-        for (const file of filesOf(after)) {
-          const content = filesOfUndone.get(file);
-          if (content) {
-            unstored.set(file, content);
-            filesOfUndone.delete(file);
-          }
-        }
-        await turn(id, step.before, after);
+        bringFilesBack(after);
+        await turn(step, redoOf(step));
         save();
       } else if (now) {
         lastTurned = id;
         steps = [...steps, { ...step, before: now }];
-        begin({ item: now });
+        if (!step.wasClosed) {
+          begin({ item: now });
+        }
         deleteDraft(now);
       }
     },
@@ -840,7 +852,23 @@ export function openDrafts(given: Given): OwnDrafts {
         setMarks(after);
       }
     },
-    deleteDraft: deleteOpen,
+    deleteMark(id, target) {
+      const now = current(id);
+      if (now?.motivation === "commenting" && now.target.some((one) => one.id === target)) {
+        const after = withoutMark(now, target);
+        noteStep(now, after, { isDeletion: true });
+        if (draft?.item.id === id) {
+          setMarks(after);
+        } else {
+          keepClosed(after);
+        }
+      }
+    },
+    deleteDraft: (id) => deleteOne(id),
+    lastDeletion() {
+      const step = stepToUndo();
+      return step?.isDeletion ? step : undefined;
+    },
     mark(made) {
       const editing = draft?.item.motivation === "commenting" ? draft.item : undefined;
       if (!("isChange" in made.gesture)) {
@@ -860,7 +888,7 @@ export function openDrafts(given: Given): OwnDrafts {
     close,
     dismiss() {
       if (draft && !awaited.ofOpen() && isOnlyMarked(draft.item)) {
-        deleteOpen();
+        deleteOne(undefined, { isDeletion: false });
       } else {
         void close();
       }
@@ -886,7 +914,8 @@ export function openDrafts(given: Given): OwnDrafts {
       await (item && drop(item));
       bringBack();
     },
-    send,
+    send: (id = draft?.item.id) =>
+      id === undefined || id === draft?.item.id ? send() : sendClosed(id),
     awaitPictures: awaited.add,
     picturesIn: awaited.ofOpen,
     async sendAll(sendable, others) {
@@ -960,26 +989,4 @@ export function openDrafts(given: Given): OwnDrafts {
     bringBack,
     leftBehind: handOver,
   };
-}
-
-async function readable(content: UnstoredFile["content"]): Promise<Blob> {
-  const file = await content;
-  await file.slice(0, 1).arrayBuffer();
-  return file;
-}
-const reasonsOfCamera: readonly NoScreenshot[] = [
-  "private",
-  "late-waiting",
-  "late-finding",
-  "late-hiding",
-  "late-capturing",
-  "late-showing",
-];
-const reasonIn = (why: unknown): NoScreenshot =>
-  reasonsOfCamera.find((one) => why instanceof Refused && why.about === one) ?? "failed";
-function isRefused(error: unknown): false {
-  if (error instanceof Refused) {
-    return false;
-  }
-  throw error;
 }

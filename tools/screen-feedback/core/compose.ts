@@ -157,6 +157,12 @@ export function withoutStep(now: Comment, { before, after }: MarkStep): Comment 
   };
 }
 
+export function withoutMark(now: Comment, id: string): Comment {
+  const [first, ...others] = now.target.filter((one) => one.id !== id);
+  const before = first && { ...now, target: [first, ...others] satisfies Comment["target"] };
+  return withoutStep(now, { before, after: now });
+}
+
 function withSnapshotsOnce(targets: readonly [Target, ...Target[]], ...known: Comment[]) {
   const snapshots = new Map(
     [...known.flatMap(({ target }) => target), ...targets].flatMap(({ state }) =>
@@ -188,3 +194,9 @@ const hasPartWorthSending = (item: Comment | Reply): boolean =>
       one.purpose === "editing" ||
       ((one.purpose === "commenting" || one.purpose === "replying") && one.value.trim() !== ""),
   );
+
+export const targetsOf = (item: Comment | Reply): readonly Target[] =>
+  item.motivation === "commenting" ? item.target : [];
+
+export const isUnmarked = (item: Comment | Reply): boolean =>
+  item.motivation === "commenting" && !hasMark(item);

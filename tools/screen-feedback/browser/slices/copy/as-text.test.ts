@@ -12,7 +12,7 @@ import { emptyState, merge } from "#core/log.ts";
 import { type KnownComment, knownComments } from "#core/query.ts";
 import { textOf } from "#core/text.ts";
 
-import type { Contribution, Desk, View } from "../../slice.ts";
+import type { Desk, PanelPart, View } from "../../slice.ts";
 import { type FakeElement, fakeElements } from "../../surface/fixtures/fake-elements.ts";
 import { commentsAsText } from "./as-text.ts";
 import { copy } from "./copy.ts";
@@ -66,14 +66,14 @@ function keysOfCopy(onlyHere: readonly Comment[], connection: View["connection"]
   fakeElements();
   const state = merge(emptyState, [sent(2, comment(2, "Sent"))]);
   const [stored, never] = [comment(1, "Old words"), new Promise<never>(() => undefined)];
-  const part = copy({
+  const [part = assert.fail("There is no part.")] = copy({
     drafts: {
       areKept: () => (connection === "connected" ? Promise.resolve(false) : never),
       onlyHere: () => onlyHere,
     },
     files: { whole: () => never },
     explain: String,
-  } as unknown as Desk) as Contribution & { readonly node: FakeElement };
+  } as unknown as Desk) as readonly (PanelPart & { readonly node: FakeElement })[];
   const numberedComments = numbered(1, 2);
   const comments = knownComments({ state, drafts: [stored], numberedComments });
   part.show({

@@ -14,8 +14,20 @@ class Field {
   }
 }
 
+class Press {
+  readonly key = "z";
+  readonly ctrlKey = true;
+  readonly target: Field;
+  constructor(target: Field) {
+    this.target = target;
+  }
+  preventDefault(): void {
+    assert.ok(this.ctrlKey);
+  }
+}
+
 test("Ctrl+Z in the field of the search took back the last mark.", () => {
-  Object.assign(globalThis, { Element: Field });
+  Object.assign(globalThis, { Element: Field, KeyboardEvent: Press });
   let press: (event: object) => void = () => undefined;
   const root = {
     addEventListener(_: string, hear: typeof press): void {
@@ -23,10 +35,14 @@ test("Ctrl+Z in the field of the search took back the last mark.", () => {
     },
   };
   let undone = 0;
-  const drafts = { canUndo: () => true, canRedo: () => true, undo: async () => void undone++ };
+  const drafts = {
+    canUndo: () => true,
+    canRedo: () => true,
+    lastDeletion: () => undefined,
+    undo: async () => void undone++,
+  };
   undoByKey(root as unknown as ShadowRoot, drafts as unknown as Desk["drafts"]);
-  const undoIn = (target: Field): void =>
-    press({ target, key: "z", ctrlKey: true, preventDefault: () => undefined });
+  const undoIn = (target: Field): void => press(new Press(target));
   undoIn(new Field(true));
   assert.equal(undone, 0);
   undoIn(new Field(false));

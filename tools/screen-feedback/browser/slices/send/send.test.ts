@@ -35,7 +35,7 @@ test("Two quick presses made two comments of one reply that had lost its thread.
       isBeingSent: () => false,
     },
   } as unknown as Desk;
-  const [wayOut] = send(desk) as readonly [Contribution];
+  const [, wayOut] = send(desk) as readonly [unknown, Contribution];
   const view = { state: { threads: new Map(), batches: new Map() }, drafts: [reply] };
   wayOut.show(view as unknown as View);
   const [keep] = (wayOut.node as unknown as FakeElement).all("button");
@@ -58,7 +58,7 @@ test("The key of the drafts did nothing at a question about a request.", () => {
       isBeingSent: () => false,
     },
   } as unknown as Desk;
-  const parts = send(desk) as readonly Contribution[];
+  const parts = (send(desk) as readonly Contribution[]).filter((one) => "node" in one);
   const threads = new Map([[id(2), { request: {}, isWithdrawn: false, messages: [] }]]);
   const view = { state: { threads, batches: new Map() }, drafts: [reply] };
   for (const part of parts) {

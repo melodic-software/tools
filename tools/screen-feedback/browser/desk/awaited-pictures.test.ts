@@ -5,9 +5,7 @@ import { filesOf } from "../../core/files.ts";
 import { comment, id } from "../../core/fixtures/conversation.ts";
 import type { Comment, Reply } from "../../core/generated/feedback-log.ts";
 import { Refused } from "../../core/refused.ts";
-import { draftsOver, settled } from "./fixtures/drafts-over.ts";
-
-const aFile = { name: "a.txt", type: "text/plain", content: new Blob(["a"]) };
+import { aFile, draftsOver, settled } from "./fixtures/drafts-over.ts";
 
 test("A comment went without the picture that was still being read.", async () => {
   for (const leave of ["send", "close", "add", "sendAll"] as const) {
