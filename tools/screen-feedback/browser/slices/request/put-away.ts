@@ -22,8 +22,22 @@ export function requestsPutAway(
   );
   const node = make("div", { hidden: true }, key);
   const part: PanelPart = { node, place: "body", show: () => undefined };
+  function isPutAway(
+    { isFinished, request: { id } }: RequestNow,
+    { state, lastRead }: Pick<View, "state" | "lastRead">,
+  ): boolean {
+    const thread = state.threads.get(id);
+    return (
+      isFinished &&
+      id !== opened &&
+      thread !== undefined &&
+      isAboutRequest(thread) &&
+      timeOfLastMessage(thread) <= (lastRead[id] ?? "")
+    );
+  }
   return {
     part,
+    isPutAway,
     keepOpen(request: string): void {
       opened = request;
     },
@@ -32,17 +46,9 @@ export function requestsPutAway(
       opened = undefined;
       redraw();
     },
-    isAway(
-      now: RequestNow | undefined,
-      { state, lastRead }: Pick<View, "state" | "lastRead">,
-    ): boolean {
-      const id = now?.isFinished && now.request.id !== opened ? now.request.id : "";
-      const thread = state.threads.get(id);
-      const isAway =
-        thread !== undefined &&
-        isAboutRequest(thread) &&
-        timeOfLastMessage(thread) <= (lastRead[id] ?? "");
-      away = isAway ? id : undefined;
+    isAway(now: RequestNow | undefined, next: Pick<View, "state" | "lastRead">): boolean {
+      const isAway = now !== undefined && isPutAway(now, next);
+      away = isAway ? now.request.id : undefined;
       node.hidden = !isAway;
       return isAway;
     },

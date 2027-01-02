@@ -66,7 +66,16 @@ const pagesOf = ({ request, page }: RequestNow): string[] => [
 const requestsOn = (state: Pick<State, "threads">, page: string): RequestNow[] =>
   requestsNow(state).filter((one) => pagesOf(one).includes(pageAt(page)));
 const isOver = ({ isReplaced, isWithdrawn }: RequestNow): boolean => isReplaced || isWithdrawn;
-export const requestOn = (state: Pick<State, "threads">, page: string): RequestNow | undefined =>
-  requestsOn(state, page).findLast((one) => !isOver(one));
+export function requestOn(
+  state: Pick<State, "threads">,
+  page: string,
+  isPutAway: (one: RequestNow) => boolean = () => false,
+): RequestNow | undefined {
+  const open = requestsOn(state, page).filter((one) => !isOver(one));
+  const newest = open.at(-1);
+  return newest && isPutAway(newest)
+    ? (open.findLast(({ isFinished }) => !isFinished) ?? newest)
+    : newest;
+}
 export const requestsOverOn = (state: Pick<State, "threads">, page: string): RequestNow[] =>
   requestsOn(state, page).filter(isOver);

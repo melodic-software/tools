@@ -150,6 +150,90 @@ test("A failure to keep an answer stood over the request that came after.", asyn
   assert.ok(!words().includes(word("request.changedElsewhere")));
 });
 
+test("What was answered while the answers went out took their place.", async () => {
+  const { key } = fakeNodes(page);
+  const { request } = await import("./request.ts");
+  const stored: Response[] = [];
+  const gone = Promise.withResolvers<void>();
+  const show = showing(request, {
+    session: {
+      keep: async ({ item }: { readonly item: Response }) => void stored.push(item),
+      drop: async () => undefined,
+    },
+    drafts: {
+      now: () => undefined,
+      sendAll: (ready: () => readonly string[]) => gone.promise.then(ready),
+    },
+  });
+  const view = viewAfter(requestedAs(1, "first", [{ id: "why", questions: [questions.text] }]));
+  const withComments = (...numbers: number[]): View =>
+    ({
+      ...view,
+      comments: new Map(
+        numbers.map((number) => [
+          id(number),
+          { comment: comment(number, "Too dark"), page, number },
+        ]),
+      ),
+    }) as unknown as View;
+  show(view);
+  show(withComments(5));
+  key("Send").dispatchEvent(new Event("click"));
+  await setImmediate();
+  await setImmediate();
+  show(withComments(5, 6));
+  await setImmediate();
+  const [name = ""] = [stored.at(-1)?.id];
+  assert.equal(stored.at(-1)?.["sf:response"].isFinished, true);
+  gone.resolve();
+  await setImmediate();
+  await setImmediate();
+  const last = stored.at(-1);
+  assert.notEqual(last?.id, name);
+  assert.deepEqual(last?.["sf:response"].answers, [{ question: "a", comments: [id(5), id(6)] }]);
+});
+
+test("A comment that was open when a step was left joined the answer of another one.", async () => {
+  const { key } = fakeNodes(page);
+  const { request } = await import("./request.ts");
+  const stored: Response[] = [];
+  let isOpen = false;
+  const show = showing(request, {
+    session: {
+      keep: async ({ item }: { readonly item: Response }) => void stored.push(item),
+      drop: async () => undefined,
+    },
+    drafts: {
+      now: () => (isOpen ? {} : undefined),
+      async add() {
+        isOpen = false;
+        show(withComment);
+      },
+    },
+  });
+  const steps = ["why", "where"].map((name) => ({
+    id: name,
+    questions: [{ ...questions.text, id: name }],
+  }));
+  const view = viewAfter(requestedAs(1, "first", steps));
+  const made = comment(5, "Too dark");
+  const withComment = {
+    ...view,
+    comments: new Map([[made.id, { comment: made, page, number: 1 }]]),
+  } as unknown as View;
+  show(view);
+  key("Skip").dispatchEvent(new Event("click"));
+  await setImmediate();
+  isOpen = true;
+  key("Back").dispatchEvent(new Event("click"));
+  await setImmediate();
+  show(withComment);
+  await setImmediate();
+  await setImmediate();
+  const named = stored.at(-1)?.["sf:response"].answers.filter((one) => "comments" in one);
+  assert.deepEqual(named, [{ question: "where", comments: [made.id] }]);
+});
+
 test("A number that was pressed in the second list changed the answer of the first.", () => {
   const [inFirst, inSecond, inDetails, outside] = [{}, {}, {}, {}] as unknown as Element[];
   const around = (focused: Element | undefined) => ({

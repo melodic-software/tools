@@ -90,11 +90,11 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
   const badge = countBadge();
   const back = quietButton(
     { words: word("request.back"), icon: "undo", help: word("request.backHelp") },
-    () => moveTo(phaseNow() === "check" ? lastStep() : stepNow() - 1),
+    () => void leaveStep(() => moveTo(phaseNow() === "check" ? lastStep() : stepNow() - 1)),
   );
   const skip = quietButton(
     { words: word("request.skip"), help: word("request.skipHelp") },
-    () => void pass(({ step, answers }) => skipped(step, answers)),
+    () => void leaveStep(() => pass(({ step, answers }) => skipped(step, answers))),
   );
   const askBack = quietButton(
     {
@@ -281,6 +281,11 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
     }
     return asked === answering && drawn === before ? "same-step" : "other-step";
   };
+  async function leaveStep(go: () => void | Promise<void>): Promise<void> {
+    if ((await keepOpenComment()) === "same-step") {
+      await go();
+    }
+  }
   async function goOn(): Promise<void> {
     if ((await keepOpenComment()) === "other-step") {
       return;
@@ -315,22 +320,19 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
     if (!asked || !(isFinished || asked.kept.hasDraft())) {
       return true;
     }
-    const response = await asked.kept.finish(isFinished);
-    if (response === undefined) {
-      return false;
-    }
+    const { kept } = asked;
     try {
-      const answers = asked.kept.now();
-      const isGoingOut = ({ id }: View["drafts"][number]): boolean =>
-        isFinished || commentsIn(answers).includes(id);
-      const ready = (): readonly string[] => [
-        response,
-        ...sendable()
-          .filter(isGoingOut)
-          .map(({ id }) => id),
-      ];
-      await drafts.sendAll(ready, isFinished ? undefined : "stay");
-      return true;
+      return await kept.deliver(isFinished, async ({ id: response }) => {
+        const named = commentsIn(kept.now());
+        const ready = (): readonly string[] => [
+          response,
+          ...sendable()
+            .filter(({ id }) => isFinished || named.includes(id))
+            .map(({ id }) => id),
+        ];
+        const gone = await drafts.sendAll(ready, isFinished ? undefined : "stay");
+        return gone.includes(response);
+      });
     } catch (error) {
       acts.tell(explain(error));
       return false;
@@ -419,7 +421,7 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
     const words = JSON.stringify(next);
     if (words !== listed) {
       listed = words;
-      list.replaceChildren(lineList(next, changeStep));
+      list.replaceChildren(lineList(next, (step) => void leaveStep(() => changeStep(step))));
     }
   }
   function changeStep(step: number): void {
@@ -687,7 +689,7 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
 
   function show(next: View): void {
     view = next;
-    const now = requestOn(next.state, urlHere());
+    const now = requestOn(next.state, urlHere(), (one) => past.isPutAway(one, next));
     if (past.isAway(now, next) || !now) {
       ended.show(next, false);
       leave();

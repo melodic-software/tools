@@ -12,6 +12,7 @@ import {
   settingsOnPage,
   skipped,
   stepToGoOn,
+  withComments,
   withRestSkipped,
   withSaid,
   withTuned,
@@ -168,4 +169,22 @@ test("a comment belongs to the only question, or to the one that wants a mark", 
   assert.equal(questionForComment(stepOf(choose, 1), true), undefined);
   assert.equal(questionForComment(stepOf(guide, 2), true), "where");
   assert.equal(questionForComment(stepOf(guide, 2), false), undefined);
+});
+
+test("A mark that was asked for never counted beside another question.", () => {
+  const options = [
+    { id: "x", label: "X", needs: "mark" },
+    { id: "y", label: "Y" },
+  ];
+  const which = { id: "a", kind: "single-select", question: "Which?", options };
+  const why = { id: "b", kind: "text", question: "Why?" };
+  const step = { id: "s", questions: [which, why] } as unknown as Step;
+  const marks = ["c1", "c2"].map((id) => ({ id, isOnPage: true }));
+  const chosen = withSaid([], "a", { answer: "x" });
+  assert.equal(missingIn(step, withComments(step, chosen, marks.slice(0, 1)), words), undefined);
+  const where = ["a", "b"].map((id) => ({ id, kind: "mark", question: "Where?" }));
+  assert.deepEqual(withComments({ id: "s", questions: where } as unknown as Step, [], marks), [
+    { question: "a", comments: ["c1"] },
+    { question: "b", comments: ["c2"] },
+  ]);
 });
