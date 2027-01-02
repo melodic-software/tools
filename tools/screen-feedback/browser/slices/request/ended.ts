@@ -74,7 +74,7 @@ export function endedRequests({
       say(failed, explain(error));
     }
   }
-  function sendAnswers({ id, "sf:response": response }: Response): Promise<void> {
+  async function sendAnswers({ id, "sf:response": response }: Response): Promise<void> {
     const named = new Set(
       response.answers.flatMap((one) => ("comments" in one && one.comments) || []),
     );
@@ -86,7 +86,7 @@ export function endedRequests({
         .filter((one) => named.has(one.id) && isReady(one))
         .map((one) => one.id),
     ];
-    return drafts.sendAll(ready, "stay");
+    await drafts.sendAll(ready, "stay");
   }
 
   function wordsAbout({ now }: Ended): string {

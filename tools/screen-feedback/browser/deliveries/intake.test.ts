@@ -58,3 +58,24 @@ test("The end of a long comment arrived before its pictures were refused, and di
   });
   assert.match([...received.values()].join(""), /Pictures that are missing here: 1/);
 });
+
+test("Words and pictures that had been withdrawn still left the page.", async () => {
+  const bodies: string[] = [];
+  globalThis.fetch = async (_, init) => {
+    bodies.push(String(init?.body));
+    return Response.json({});
+  };
+  const picture = { filename: "picture-1.png", mimeType: "image/png", bytesBase64: "AA==" };
+  const { send } = intake(
+    { endpoint: "http://service/v1/intake", repository: "example/app", kind: "new-issue" },
+    { attach: async () => ({ attachments: [picture], leftOut: 0 }), parted: new Set([id(1)]) },
+  );
+  const file = newAttachment(id(2), { name: "a.png", type: "image/png" });
+  const item = withAttachment(comment(1, "My address", { "sf:status": "withdrawn" }), file);
+  for (const name of [id(1), id(5)]) {
+    await send({ id: name, item }, false);
+  }
+  assert.equal(bodies.length, 2);
+  assert.ok(bodies.every((one) => one.includes("The person has withdrawn this.")));
+  assert.ok(!/My address|bytesBase64|target/.test(bodies.join("")));
+});

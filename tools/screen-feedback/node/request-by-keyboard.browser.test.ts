@@ -53,6 +53,40 @@ suite("a request with the keyboard alone", { concurrency: 3 }, () => {
     assert.equal((await responsesTo(stage)).length, 1);
   });
 
+  test("The lowest number could not be chosen without a detour.", inBrowser, async () => {
+    for (const way of ["key", "press"]) {
+      await using cleanUp = new AsyncDisposableStack();
+      const number = {
+        id: "much",
+        question: "How much?",
+        kind: "number",
+        min: 0,
+        max: 10,
+        step: 1,
+      };
+      const stage = await asked(cleanUp, "choose", {
+        steps: [{ id: "much", questions: [number] }],
+      });
+      const { person, page } = stage;
+      const slider = page.getByRole("slider", { name: "How much?" });
+      if (way === "key") {
+        await slider.focus();
+        await page.keyboard.press("Home");
+      } else {
+        const box = await slider.boundingBox();
+        assert.ok(box);
+        await page.mouse.click(box.x + 1, box.y + box.height / 2);
+      }
+      await person.press("Send");
+      await person.sees("Sent. Thank you.");
+      const [response] = (await responsesTo(stage)) as { readonly "sf:response": unknown }[];
+      assert.deepEqual(response?.["sf:response"], {
+        isFinished: true,
+        answers: [{ question: "much", answer: 0 }],
+      });
+    }
+  });
+
   test("no help stands over the choices of a request that comes later", inBrowser, async () => {
     await using cleanUp = new AsyncDisposableStack();
     const { person, page, ask } = await asked(cleanUp, "approve", atRow);

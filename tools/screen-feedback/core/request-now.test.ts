@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { type Item, newRequest, type Some } from "./annotation.ts";
+import { type Item, newRequest, newResponse, type Some } from "./annotation.ts";
 import {
   acknowledged,
   at,
@@ -182,4 +182,29 @@ test("a receipt covers what its batch brought about a request", () => {
   assert.deepEqual(waitingBatches(read), []);
   assert.equal(batchToReplyTo(read, id(1)), id(10));
   assert.throws(() => batchToReplyTo(after(asked), id(1)), { reason: "nothing-said" });
+});
+
+test("An open request could not be reached behind a later one that was put away.", () => {
+  const answeredTo = (request: number) =>
+    newResponse(id(request), { isFinished: true, answers: [chosen("cards")] });
+  const state = after(requested(1, "cards-1"));
+  const steps = [{ id: "look", text: "Look.", page: "/parcels" }];
+  const later = {
+    type: "requested",
+    request: {
+      ...newRequest(
+        "https://example.org/other",
+        { ...cards, id: "both", steps } as unknown as FeedbackRequest,
+        at(4),
+      ),
+      id: id(4),
+    },
+  } as const;
+  const both = merge(state, [later, sent(5, answeredTo(4))]);
+  const isAway = (one: { readonly request: { readonly id: string } }): boolean =>
+    one.request.id === id(4);
+  assert.equal(requestOn(both, page)?.request.id, id(4));
+  assert.equal(requestOn(both, page, isAway)?.request.id, id(1));
+  const answered = merge(both, [sent(6, answeredTo(1))]);
+  assert.equal(requestOn(answered, page, isAway)?.request.id, id(4));
 });

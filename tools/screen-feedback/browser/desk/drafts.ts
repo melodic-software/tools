@@ -918,7 +918,9 @@ export function openDrafts(given: Given): OwnDrafts {
             }
             throw error;
           });
+          return closed;
         }
+        return [];
       } finally {
         wishesToSend.delete(all);
         changed();

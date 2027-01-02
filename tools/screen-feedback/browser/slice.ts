@@ -90,7 +90,7 @@ export interface Drafts {
   areKept(id?: string): Promise<boolean>;
   discard(id: string): Promise<void>;
   send(): Promise<string | undefined>;
-  sendAll(sendable: () => readonly string[], others?: "stay"): Promise<void>;
+  sendAll(sendable: () => readonly string[], others?: "stay"): Promise<readonly string[]>;
   latest<One extends Comment | Reply>(item: One): One;
   onlyHere(): readonly (Comment | Reply)[];
 }
