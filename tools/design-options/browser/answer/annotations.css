@@ -21,9 +21,6 @@
 .pin:is([data-means="keep"], [data-means="change"]) {
   color: var(--on-mark);
 }
-.pin:is([data-means="keep"], [data-means="change"]) {
-  color: var(--on-mark);
-}
 .pin[data-means="keep"] {
   background: var(--best);
 }
