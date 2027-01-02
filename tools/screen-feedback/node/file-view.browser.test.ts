@@ -142,6 +142,17 @@ test("arrow keys scroll a long line of text and leave the file open", inBrowser,
   assert.equal((await seen(person)).name, "one.txt");
 });
 
+test("the arrow keys still turn the files after the text had the focus", inBrowser, async () => {
+  await using cleanUp = new AsyncDisposableStack();
+  const { page, person } = await openTwoFiles(cleanUp, "short");
+  await person.look((root) => root.querySelector<HTMLElement>(".file-view pre")?.focus());
+  await page.keyboard.press("ArrowRight");
+  await person.sees("2 of 2");
+  await page.keyboard.press("ArrowRight");
+  await person.sees("1 of 2");
+  assert.equal((await seen(person)).name, "one.txt");
+});
+
 test("turning to and fro quickly leaves no file in memory", inBrowser, async () => {
   await using cleanUp = new AsyncDisposableStack();
   const { page, person } = await openTwoFiles(cleanUp);
