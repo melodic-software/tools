@@ -3,10 +3,6 @@ import type { PageStyle, Scheme } from "./page-colors.ts";
 import { colorsOn, type PageSeen } from "./theme-colors.ts";
 
 export type Lines = Readonly<Record<string, string>>;
-export const declarationsOf = (lines: Lines): string =>
-  Object.entries(lines)
-    .map(([name, value]) => `${name}: ${value};`)
-    .join(" ");
 
 const percent = 100;
 const ownLetters = '"Screen Words", sans-serif';
