@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import test, { type TestContext } from "node:test";
 
-import { addressOnLinux, addressOnWindows } from "./launcher.ts";
+import { addressOnWindows } from "./launcher.ts";
 
 const folder = import.meta.dirname;
 const chromium = readFileSync(join(folder, "run-chromium.ps1"), "utf8");
@@ -30,13 +30,13 @@ test("Chromium uses its run's profile for launch and registry cleanup", () => {
   assert.match(chromium, /PreferenceMACs\\\$profileName/);
 });
 
-test("only the relay writes to a pipe that its reader can close before the browser is cleaned up", () => {
+test("only scripts that leave nothing behind write to a pipe that its reader can close", () => {
   const writers = globSync("**/*.ps1", { cwd: folder }).filter((file) =>
     /OpenStandardOutput|\[Console\]::(?:Out|Write)|Write-(?:Host|Output)/i.test(
       readFileSync(join(folder, file), "utf8"),
     ),
   );
-  assert.deepEqual(writers, ["relay.ps1"]);
+  assert.deepEqual(writers.toSorted(), ["reach-browser.ps1", "relay.ps1"]);
   const relay = readFileSync(join(folder, "relay.ps1"), "utf8");
   assert.doesNotMatch(relay, /Start-Process|restore-shortcuts|end-of-run/i);
 });
@@ -82,10 +82,10 @@ function loadChromium(): string {
   return ". ./run-chromium.ps1";
 }
 
-test("PowerShell parses both Windows host scripts", requiresPowerShell, () => {
+test("PowerShell parses the Windows host scripts", requiresPowerShell, () => {
   output(
     run(`
-      foreach ($script in 'run-chromium.ps1', 'restore-shortcuts.ps1') {
+      foreach ($script in 'run-chromium.ps1', 'restore-shortcuts.ps1', 'reach-browser.ps1') {
         $errors = $null
         [void][Management.Automation.Language.Parser]::ParseFile(
           (Resolve-Path $script).Path, [ref]$null, [ref]$errors)
@@ -316,9 +316,5 @@ test("Windows finds a file of WSL, and a page stays where it is", {
     addressOnWindows(file),
     /^file:\/\/wsl[^/]*\/[^/]+\/srv\/a%20page%20%231\.html\?tab=2#top$/,
   );
-  assert.equal(addressOnLinux(addressOnWindows(file)), file);
-  assert.equal(addressOnLinux(file), file);
-  for (const convert of [addressOnWindows, addressOnLinux]) {
-    assert.equal(convert("http://localhost:5173/a#b"), "http://localhost:5173/a#b");
-  }
+  assert.equal(addressOnWindows("http://localhost:5173/a#b"), "http://localhost:5173/a#b");
 });
