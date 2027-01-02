@@ -4,7 +4,7 @@ import type { Step } from "./generated/feedback-request.ts";
 import { isAboutRequest, newestOf, type RequestThread, type State } from "./log.ts";
 import { type AnswerToRequest, newestAnswers } from "./response.ts";
 import { isStep } from "./unread-reply.ts";
-import { pageAt } from "./url.ts";
+import { isOnSameSite, pageAt } from "./url.ts";
 
 export interface RequestNow {
   readonly request: Request;
@@ -57,7 +57,9 @@ export function requestsNow(state: Pick<State, "threads">): RequestNow[] {
   });
 }
 export const pageOfStep = ({ page: own }: Pick<Step, "page">, page: string): string | undefined =>
-  own !== undefined && URL.canParse(own, page) ? new URL(own, page).href : undefined;
+  own !== undefined && isOnSameSite(own) && URL.canParse(own, page)
+    ? new URL(own, page).href
+    : undefined;
 const pagesOf = ({ request, page }: RequestNow): string[] => [
   page,
   ...request["sf:request"].steps.flatMap((step) => {

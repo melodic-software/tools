@@ -48,6 +48,12 @@ test("a URL keeps what names the page, and loses what opens it", () => {
       "http://localhost/a?oobCode=hidden&postSid=hidden&barcode=2",
     "http://localhost/a?next=%2Fcb%3Ftoken%3Dabc%26name%3DJos%E9":
       "http://localhost/a?next=%2Fcb%3Ftoken%3Dhidden%26name%3DJos%25E9",
+    "http://localhost/a?next=https%3A%2F%2Fanna%3Ap%252Fw%40h%2F":
+      "http://localhost/a?next=https%3A%2F%2Fh%2F",
+    "http://localhost/a?next=/cb?token=a%26quince": "http://localhost/a?next=/cb?token=hidden",
+    "http://localhost/a?next=%2Fcb%3Fto%256Ben%3Da%2526quince":
+      "http://localhost/a?next=%2Fcb%3Fto%256Ben%3Dhidden",
+    "http://localhost/app;token=a%26quince/list": "http://localhost/app;token=hidden/list",
     "http://localhost/app;sid=abc/list": "http://localhost/app;sid=hidden/list",
     "http://localhost/a?a=1;code=abc": "http://localhost/a?a=1;code=hidden",
     "http://localhost/a?a=1;token=ab;cd&tab=2": "http://localhost/a?a=1;token=hidden&tab=2",

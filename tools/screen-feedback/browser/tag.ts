@@ -12,9 +12,11 @@ export interface Tag {
 }
 const isNumberOfIssue = /^[1-9]\d*$/;
 
-export function readTag(written: Readonly<Record<string, string | undefined>>): Tag {
+export function readTag(written: Readonly<Record<string, string | undefined>>, page: string): Tag {
   const { repository, issueNumber, version, notice, request, callouts, replies, ...rest } = written;
   const { endpoint = "/v1/intake", ...others } = rest;
+  const onPage = (address: string): string =>
+    URL.canParse(address, page) ? new URL(address, page).href : address;
   const given = Object.entries(others).map(([name, text = ""]) => readWritten(name, text));
   const mistakes = [
     ...(repository ? [] : ['"repository" is missing. It is the owner and the name: example/app.']),
@@ -28,13 +30,13 @@ export function readTag(written: Readonly<Record<string, string | undefined>>): 
   }
   return {
     intake: {
-      endpoint,
+      endpoint: onPage(endpoint),
       repository,
       ...(issueNumber === undefined
         ? { kind: "new-issue" }
         : { kind: "issue", issueNumber: Number(issueNumber) }),
     },
-    ...(replies !== undefined && { replies }),
+    ...(replies !== undefined && { replies: onPage(replies) }),
     ...(version !== undefined && { version }),
     ...(notice !== undefined && { notice }),
     files: {
