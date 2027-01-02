@@ -16,36 +16,11 @@ import { threadIdOf } from "../../core/log.ts";
 import { memoryStorage } from "../../core/memory-storage.ts";
 import { Refused } from "../../core/refused.ts";
 import { textOf, withText } from "../../core/text.ts";
-import type { DocumentSession } from "../../core/wire.ts";
-import { openDrafts } from "./drafts.ts";
+import { draftsOver, settled } from "./fixtures/drafts-over.ts";
 import { noPictures } from "./fixtures/pictures.ts";
 
 const runsThatFoundLostFiles = 500;
 const aFile = { name: "a.txt", type: "text/plain", content: new Blob(["a"]) };
-
-interface SessionOfDrafts extends Omit<Partial<DocumentSession>, "keep" | "drop"> {
-  keep(edit: Edit): Promise<void>;
-  drop?(edit: Edit): Promise<void>;
-}
-const draftsOver = (
-  session: SessionOfDrafts & Pick<DocumentSession, "keepFile" | "send">,
-  kept: (id: string) => Comment | Reply | undefined = () => undefined,
-  pictures = noPictures,
-  isDisconnected = () => false,
-) =>
-  openDrafts({
-    session: {
-      setWriting: () => undefined,
-      setUnsaved: () => undefined,
-      ...session,
-    } as Partial<DocumentSession> as DocumentSession,
-    pictures,
-    kept,
-    sent: () => undefined,
-    connection: () => (isDisconnected() ? "disconnected" : "connected"),
-    explain: String,
-    changed: () => undefined,
-  });
 
 test("words are safe while a file is still on its way", async () => {
   const kept: string[] = [];
@@ -62,94 +37,6 @@ test("words are safe while a file is still on its way", async () => {
   await setImmediate();
   await setImmediate();
   assert.equal(kept.at(-1), "One and two");
-});
-
-test("A comment went without the picture that was still being read.", async () => {
-  for (const leave of ["send", "close", "add", "sendAll"] as const) {
-    for (const areIn of [true, false]) {
-      const kept: (Comment | Reply)[] = [];
-      const drafts = draftsOver(
-        {
-          keep: async ({ item }) => void kept.push(item),
-          keepFile: async () => undefined,
-          send: async () => undefined,
-        },
-        (one) => kept.findLast((item) => item.id === one),
-      );
-      drafts.begin({ item: comment(1, "One") });
-      const reading = Promise.withResolvers<boolean>();
-      void drafts.awaitPictures(reading.promise);
-      const left = leave === "sendAll" ? drafts.sendAll(() => [id(1)]) : drafts[leave]();
-      await settled();
-      assert.equal(drafts.now()?.item.id, id(1), leave);
-      if (areIn) {
-        drafts.attach(id(2), aFile);
-      }
-      reading.resolve(areIn);
-      await left;
-      await settled();
-      const isOpen = drafts.now() !== undefined;
-      assert.equal(isOpen, !areIn && leave !== "sendAll", "a refused picture is told beside it");
-      assert.deepEqual(filesOf(kept.at(-1) ?? comment(1, "One")), areIn ? [id(2)] : []);
-    }
-  }
-});
-
-test("A comment was still open when its pictures were in and it was sent.", async () => {
-  const drafts = draftsOver({
-    keep: async () => undefined,
-    keepFile: async () => undefined,
-    send: async () => undefined,
-  });
-  drafts.begin({ item: comment(1, "One") });
-  await drafts.awaitPictures(Promise.resolve(true));
-  const sending = drafts.send();
-  assert.equal(drafts.now(), undefined);
-  await sending;
-});
-
-test("A picture that was refused for one comment kept the next one from being sent.", async () => {
-  const sent: string[] = [];
-  const drafts = draftsOver({
-    keep: async () => undefined,
-    keepFile: async () => undefined,
-    send: async (ids) => void sent.push(...ids),
-  });
-  drafts.begin({ item: comment(1, "One") });
-  const reading = Promise.withResolvers<boolean>();
-  void drafts.awaitPictures(reading.promise);
-  drafts.begin({ item: comment(2, "Two") });
-  const sending = drafts.send();
-  reading.resolve(false);
-  await sending;
-  await settled();
-  assert.deepEqual(sent, [id(2)]);
-});
-
-test("A comment that was deleted while its picture was being read came back.", async () => {
-  for (const areIn of [true, false]) {
-    const kept = new Map<string, Comment | Reply>();
-    const drafts = draftsOver(
-      {
-        keep: async ({ item }) => void kept.set(item.id, item),
-        drop: async ({ item }) => void kept.delete(item.id),
-        keepFile: async () => undefined,
-        send: async () => undefined,
-      },
-      (one) => kept.get(one),
-    );
-    drafts.begin({ item: comment(1, "") });
-    drafts.write("One");
-    await settled();
-    const reading = Promise.withResolvers<boolean>();
-    void drafts.awaitPictures(reading.promise);
-    drafts.deleteDraft();
-    assert.equal(drafts.now(), undefined);
-    drafts.attach(id(2), aFile);
-    reading.resolve(areIn);
-    await settled();
-    assert.deepEqual([drafts.now(), [...kept.keys()]], [undefined, []]);
-  }
 });
 
 test("A comment that another window had changed kept a different one from being sent.", async () => {
@@ -394,11 +281,6 @@ test("words that go with a comment while it is sent do not stay in its field", a
   ]);
 });
 
-const settled = async (): Promise<void> => {
-  for (let turn = 0; turn < 9; turn += 1) {
-    await setImmediate();
-  }
-};
 function storeOf() {
   const stored = new Map<string, Comment | Reply>();
   const sent: (Comment | Reply | undefined)[] = [];

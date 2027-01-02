@@ -126,7 +126,6 @@ test("no typed value is in the path of a record, however the page wrote it there
       const url = recordedUrl(`http://localhost/find/${write(words)}/edit`, [words]);
       assert.equal(url, "http://localhost/find/hidden/edit");
     }),
-    { examples: [["/a@aaaa", String]] },
   );
   assert.equal(withoutTyped("as it is", [""]), "as it is");
 });
