@@ -4,6 +4,7 @@ import { onScreen } from "@melodic-software/browser-fixtures";
 import type { Page } from "playwright-core";
 
 import type { DesignRound } from "../../core/generated/design-round.ts";
+import { spotsAddress } from "../../core/plan.ts";
 import { openPracticeRound, type PracticeRound } from "./temporary-round.ts";
 
 const screen = await onScreen(`${import.meta.dirname}/../..`);
@@ -15,6 +16,12 @@ export async function openPage(t: TestContext, address: string, scale?: number):
   await page.locator(".round[data-view], .ending").first().waitFor();
   return page;
 }
+
+const waitForComments = (page: Page) =>
+  page.waitForFunction(
+    (address) => performance.getEntriesByName(new URL(address, location.href).href).length > 0,
+    spotsAddress,
+  );
 
 interface RoundPage {
   readonly scale?: number;
@@ -31,6 +38,7 @@ export async function openRoundPage(
   const round = openPracticeRound(content);
   prepare?.(round);
   page = await openPage(t, await round.start(), scale);
+  await waitForComments(page);
   return { round, page };
 }
 
