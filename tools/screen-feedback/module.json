@@ -7,7 +7,7 @@
     "People should comment on a hosted page, or on one of a dev server, in their own browser"
   ],
   "start": ["node", "commands/screen-feedback.ts"],
-  "pieces": {
+  "targets": {
     "command": {
       "test": ["node", "--test"]
     },

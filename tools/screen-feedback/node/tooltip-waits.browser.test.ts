@@ -51,6 +51,7 @@ const recordTooltips = (person: Person): Promise<void> =>
   });
 const recorded = (page: Page): Promise<Seen[]> =>
   page.evaluate(() => Reflect.get(globalThis, "seenTooltips"));
+const seenInAll = async (page: Page): Promise<number> => (await recorded(page)).length;
 
 for (const kind of kinds) {
   suite(`the tooltips in ${kind}`, { skip: whyNot(kind), timeout: 90_000 }, () => {
@@ -97,9 +98,9 @@ for (const kind of kinds) {
       await recordTooltips(person);
       await moveTo("Sort");
       await page.waitForTimeout(longerThanAnyWait);
-      const [name, whole, ...others] = await recorded(page);
+      assert.equal(await valueAtLast(() => seenInAll(page), 2), 2);
+      const [name, whole] = await recorded(page);
       assert.ok(name && whole);
-      assert.deepEqual(others, []);
       assert.equal(name.says, "Sort");
       assert.match(whole.says, /^Sort: Number: /);
       assert.ok(name.after >= nameMilliseconds, `${name.after}`);
@@ -112,9 +113,9 @@ for (const kind of kinds) {
       await recordTooltips(person);
       await moveTo("Resolved");
       await page.waitForTimeout(longerThanAnyWait);
-      const [only, ...others] = await recorded(page);
+      assert.equal(await valueAtLast(() => seenInAll(page), 1), 1);
+      const [only] = await recorded(page);
       assert.ok(only);
-      assert.deepEqual(others, []);
       assert.equal(only.says, "Done, declined and withdrawn");
       assert.ok(only.after >= explanationMilliseconds, `${only.after}`);
     });

@@ -7,6 +7,7 @@ import { type ExecPort, formatDiagnosticError } from "@melodic-software/github-c
 import type { ResolvedCloudAgentConfig } from "./config.ts";
 import { CloudAgentError } from "./errors.ts";
 import { createPlacementGate } from "./placement-gate.ts";
+import { REFUSAL_CODE } from "./placement-policy.ts";
 import { TEST_CONFIG, TEST_REPOSITORY, TEST_WORKFLOW } from "./test-support/config.ts";
 import { createFactsExec, PUBLIC_FACTS } from "./test-support/facts-command.ts";
 import { createFakeGitHub, TEST_RATE_LIMITS } from "./test-support/github-port.ts";
@@ -211,6 +212,21 @@ describe("reading only what a decision needs", () => {
       .authorizeBoundedRun("draftPrRun", TARGET)
       .then(() => assert.fail("expected a refusal"), formatDiagnosticError);
     assert.deepEqual(example, refusal);
+  });
+
+  it("lists every refusal code in the README table", () => {
+    const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+    const start = readme.indexOf("### Refusals");
+    assert.ok(start >= 0, "the README has a Refusals section");
+    const nextHeading = readme.indexOf("\n## ", start + 1);
+    const section = readme.slice(start, nextHeading >= 0 ? nextHeading : readme.length);
+    const documentedCodes = Array.from(
+      section.matchAll(/^\| `([A-Z0-9_]+)`\s*\|/gm),
+      ([, code]) => code,
+    );
+    const expectedCodes = Object.values(REFUSAL_CODE);
+    assert.equal(documentedCodes.length, expectedCodes.length);
+    assert.deepEqual(new Set(documentedCodes), new Set(expectedCodes));
   });
 
   it("checks only the API reserve for an enabled plain issue", async () => {
