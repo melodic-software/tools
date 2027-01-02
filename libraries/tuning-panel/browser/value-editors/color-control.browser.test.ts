@@ -88,7 +88,7 @@ test("After a word that is no color, nobody was told why.", inBrowser, async (t)
   const written = page.getByLabel("Sail as a written color");
   await written.fill("sky");
   await page.keyboard.press("Enter");
-  const told = page.getByRole("alert").getByText("This is no color. Write it like #e0452a.");
+  const told = page.getByRole("alert").getByText("This is not a color. Write it like #e0452a.");
   await told.waitFor();
   assert.equal(await written.getAttribute("aria-invalid"), "true");
   assert.equal(await written.inputValue(), "#e0452a");
