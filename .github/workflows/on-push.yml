@@ -17,9 +17,14 @@ jobs:
       fail-fast: false
       max-parallel: 10
       matrix:
-        target: [d75e84212472236297c8d1865239721a0330c0e4]
+        target: [8d4a39db9220559b47d16909d78af18611757c5e]
         part:
-          - states
+          - keys
+          - request
+          - answers
+          - second-press
+          - choices
+          - journeys
     steps:
       - name: Check out the version that is tested
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
