@@ -91,7 +91,9 @@ function readPieces({ leavesOut, isSeenOnly }: Wanted): {
   let page = "";
   let before: Text | undefined;
   let lastLetter = " ";
-  const all = document.body.closest(leavesOut) ? [] : textsIn(document.body, leavesOut);
+  const isAllTyped = leavesOut === alsoTyped && document.designMode === "on";
+  const isLeftOut = isAllTyped || document.body.closest(leavesOut) !== null;
+  const all = isLeftOut ? [] : textsIn(document.body, leavesOut);
   for (const { node, holders, isAfterBreak } of all) {
     if (isSeenOnly && !isSeen(node.parentElement)) {
       continue;

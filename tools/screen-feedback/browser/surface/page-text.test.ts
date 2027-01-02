@@ -37,3 +37,9 @@ test("The words written in a page whose body is the editor were read for the bre
   assert.equal(readPage({ leavesOut: alsoTyped }).page, "");
   assert.equal(readPage().page, words.data);
 });
+
+test("The words written in a page in design mode were read for the breadcrumbs.", () => {
+  Object.assign(page, { body: bodyWith("nothing"), designMode: "on" });
+  assert.equal(readPage({ leavesOut: alsoTyped }).page, "");
+  assert.equal(readPage().page, words.data);
+});
