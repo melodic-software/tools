@@ -5,18 +5,18 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: measure-themes-408
+  group: measure-press-after
   cancel-in-progress: true
 jobs:
   test:
-    name: Test ${{ matrix.turn }}
+    name: Test Again (${{ matrix.turn }})
     if: ${{ vars.WORKFLOWS_DISABLED != 'true' }}
     runs-on: ${{ vars.RUNNER_ROLE_HOSTED_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        turn: [repaired, before]
+        turn: [1, 2, 3, 4, 5, 6]
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,13 +32,13 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Install the browser
         run: npx playwright-core install --with-deps --no-shell chromium firefox webkit
-      - name: Take the source from before the repair
-        if: matrix.turn == 'before'
-        run: |
-          git fetch --depth 1 origin 952e3d49df545a1fba1e2c5421dd5cfdfa339a36
-          git checkout 952e3d49df545a1fba1e2c5421dd5cfdfa339a36 -- tools/screen-feedback/browser/slices/themes/themes.ts
-      - name: Test
+      - name: Repeat
         working-directory: tools/screen-feedback
+        timeout-minutes: 15
         env:
           NEEDS_ALL_BROWSERS: "true"
-        run: node --test node/refused-settings.browser.test.ts
+        run: |
+          failed=0
+          for n in 1 2 3 4 5 6 7 8 9 10; do node --test --test-name-pattern="at 200 % no key of the conversation" node/near-edges.browser.test.ts > out.txt 2>&1 || { failed=$((failed+1)); grep -E "✖|PRESSLOG|Error" out.txt | head -40; }; done
+          grep -E "^ℹ (tests|skipped|pass)" out.txt
+          echo "failed $failed of 10"; test "$failed" = 0
