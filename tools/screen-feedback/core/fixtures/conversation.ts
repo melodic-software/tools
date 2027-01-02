@@ -22,6 +22,7 @@ import type {
   Snapshot,
   Target,
 } from "../generated/feedback-log.ts";
+import { keyOfPage } from "../names.ts";
 import type { AnswerToRequest } from "../response.ts";
 import type { Selectors } from "../selectors.ts";
 import type { NumberedComment } from "../stored.ts";
@@ -33,7 +34,7 @@ export const at = (minute: number): string =>
   `2026-12-30T12:${String(minute).padStart(2, "0")}:00.000Z`;
 
 export const numbered = (...numbers: readonly number[]): NumberedComment[] =>
-  numbers.map((number) => ({ comment: id(number), page }));
+  numbers.map((number) => ({ comment: id(number), pageKey: keyOfPage(page) }));
 
 const wholePage: Target = { type: "SpecificResource", id: id(1000), source: page };
 export const target = (number: number): Mark["target"] => ({

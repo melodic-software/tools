@@ -15,6 +15,7 @@ test("several pages of one site are one source", () => {
   const [one, other] = ["https://one.example/a", "https://two.example"];
   assert.equal(sourcesIn([one, other, "https://one.example/b"].map(link)), 2);
   assert.equal(sourcesIn([]), 0);
+  assert.equal(sourcesIn(["https://["].map(link)), 0);
 });
 
 test("a callout says the same after it was stored, each part under its label", () => {
