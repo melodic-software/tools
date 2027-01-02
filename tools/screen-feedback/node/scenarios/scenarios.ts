@@ -23,6 +23,7 @@ interface Size {
 export const pageIn = (folder: string): string =>
   readFileSync(join(folder, "fixtures", "page.html"), "utf8");
 
+/** Opens a page with a tool and an agent of its own. The page may come from any local server. */
 export async function openScenario(
   cleanUp: AsyncDisposableStack,
   url: string,
