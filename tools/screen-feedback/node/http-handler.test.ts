@@ -14,6 +14,7 @@ import { changedRequest } from "../core/fixtures/changed-request.ts";
 import { comment, id } from "../core/fixtures/conversation.ts";
 import type { Asked, Outcome, ToDocument } from "../core/wire.ts";
 import { serveWithTool } from "./fixtures/served-site.ts";
+import { screenFeedback } from "./http-handler.ts";
 
 const limit = { timeout: 20_000 };
 
@@ -244,4 +245,15 @@ test("a session that has ended begins again where it was", limit, async () => {
     drafts.map((item) => item.id),
     [id(1)],
   );
+});
+
+test("A script that could not be built once was missing until the server started again.", async (t) => {
+  const { "GET /screen-feedback/screenshot.js": answer } = screenFeedback(tmpdir());
+  const ask = async () => answer?.({ rest: "", query: new URLSearchParams(), sent: undefined });
+  const broken = t.mock.method(process, "cwd", () => {
+    throw new Error("The folder is away.");
+  });
+  await assert.rejects(ask, /The folder is away/);
+  broken.mock.restore();
+  assert.ok((await ask()) instanceof Response);
 });

@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { existsSync, openSync, readFileSync, rmSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync, rmSync } from "node:fs";
 import { request as send } from "node:http";
 import { join } from "node:path";
 import { json } from "node:stream/consumers";
@@ -37,6 +37,7 @@ export async function startProcess({ folder, notes }: Store): Promise<Started> {
     detached: true,
     stdio: ["ignore", errors, errors, "ipc"],
   });
+  closeSync(errors);
   const started = Promise.withResolvers<Started>();
   child.once("message", (told) => started.resolve(told as Started));
   child.once("error", started.reject);
