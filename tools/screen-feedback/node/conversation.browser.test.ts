@@ -135,6 +135,42 @@ test("without a drag, keys take it out, to a corner and back", inBrowser, async 
   assert.deepEqual(await seen(again), inPanel);
 });
 
+test("A window at its mark went back and forth while its edge was pulled.", inBrowser, async () => {
+  for (const steps of [[60], [30, 60], [20, 40, 60], "by key"] as const) {
+    await using cleanUp = new AsyncDisposableStack();
+    const { loop, page, person } = await openAt(cleanUp);
+    await mark(page, person, "#north");
+    await person.write("One");
+    await person.press("Detach Conversation");
+    const position = async (): Promise<unknown> => (await seen(person)).position;
+    assert.equal(await valueAtLast(position, "mark"), "mark");
+    const edgeNow = () =>
+      person.look((root) => {
+        const { width = 0 } = root.querySelector(".editor")?.getBoundingClientRect() ?? {};
+        const edge = root.querySelector('.editor > [data-across="1"][data-down="0"]');
+        const { x = 0, y = 0, height = 0 } = edge?.getBoundingClientRect() ?? {};
+        return { width, x: x + 2, y: y + height / 2 };
+      });
+    const { width, x, y } = await edgeNow();
+    if (steps === "by key") {
+      await person.look((root) => root.querySelector<HTMLElement>(".editor")?.focus());
+      await page.keyboard.press("Alt+Shift+ArrowRight");
+    } else {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      for (const by of steps) {
+        await page.mouse.move(x + by, y);
+        assert.equal(await position(), "floating", String(by));
+      }
+      await page.mouse.up();
+    }
+    assert.equal(await valueAtLast(position, "floating"), "floating", String(steps));
+    const wider = (await edgeNow()).width - width;
+    assert.ok(Math.abs(wider - (steps === "by key" ? 48 : 60)) < 2, String(wider));
+    assert.equal(keptIn(loop).position, "floating");
+  }
+});
+
 test("a narrow window has one sheet for everything", inBrowser, async () => {
   await using cleanUp = new AsyncDisposableStack();
   const { loop, page, person } = await openAt(cleanUp, 390);
