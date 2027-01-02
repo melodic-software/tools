@@ -291,10 +291,11 @@ function withRow(element: Element, text: PageText): string {
   return part ? `${kind}${between}${text.page.slice(part.start, part.end)}"` : kind;
 }
 export function isCalled(name: string, element: Element, text: PageText, fit: Fit = "same") {
-  const called = (): string => (hasRow(name) ? withRow : kindOf)(element, text);
-  return fit === "alike"
-    ? isAlike(name, called())
-    : name.startsWith(kindOf(element, text)) && name === called();
+  const kind = kindOf(element, text);
+  const isRowTold = hasRow(name) && (fit === "alike" || name.startsWith(kind));
+  const isIt = (called: string): boolean =>
+    fit === "alike" ? isAlike(name, called) : name === called;
+  return isIt(kind) || (isRowTold && isIt(withRow(element, text)));
 }
 const isCalledAlone = (name: string, element: Element, text: PageText, fit?: Fit): boolean =>
   [...document.querySelectorAll(element.localName)].every(

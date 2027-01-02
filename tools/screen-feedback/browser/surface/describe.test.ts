@@ -5,7 +5,7 @@ import { Element, fakePage } from "./fixtures/fake-page.ts";
 import type { PageText } from "./page-text.ts";
 
 fakePage();
-const { partOfRow } = await import("./describe.ts");
+const { isCalled, partOfRow } = await import("./describe.ts");
 
 function beginningOfRow(page: string): string {
   const [row, button] = [new Element("li"), new Element("button")];
@@ -27,4 +27,16 @@ test("the beginning of a long text does not end in half of an emoji", () => {
 
 test("the beginning of a long text with spaces ends between two words", () => {
   assert.equal(beginningOfRow("sunny ".repeat(60)), "sunny ".repeat(13).trimEnd());
+});
+
+test("a name that holds the words for a row is still the name of its element", () => {
+  const [row, button] = [new Element("li"), new Element("button")];
+  button.parentElement = row;
+  button.getAttribute = (() => 'Search in "Bays"') as unknown as Element["getAttribute"];
+  const partOf = (one: unknown) => (one === row ? { start: 0, end: 5 } : undefined);
+  const text = { page: "South", partOf } as unknown as PageText;
+  const element = button as unknown as globalThis.Element;
+  assert.equal(isCalled('button "Search in "Bays""', element, text), true);
+  assert.equal(isCalled('button "Search in "Bays"" in "South"', element, text), true);
+  assert.equal(isCalled('button "Search in "Bays"" in "North"', element, text), false);
 });
