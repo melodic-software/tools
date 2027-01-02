@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
 
 import type { Attachment } from "../../core/files.ts";
-import { openFiles } from "./files.ts";
+import { openFiles, takeFilesOn } from "./files.ts";
 
 const picture: Attachment = { type: "Image", id: "picture", format: "image/png", label: "a.png" };
 const content = new Blob(["picture"]);
@@ -52,4 +52,27 @@ test("a picture that was opened is also shown small", async () => {
   await nextTurn();
   await files.whole(picture);
   assert.equal(files.get(picture, () => undefined).size, content.size);
+});
+
+function pasteOf(types: readonly string[]) {
+  const root = new EventTarget();
+  const taken: string[] = [];
+  takeFilesOn(root as ShadowRoot, (files) => taken.push(...files.map(({ name }) => name)));
+  const event = new Event("paste", { cancelable: true });
+  const files = [new File(["picture"], "image.png", { type: "image/png" })];
+  Object.assign(event, { clipboardData: { types, files } });
+  root.dispatchEvent(event);
+  return { taken, isStopped: event.defaultPrevented };
+}
+
+test("words that an office program copies with a picture of them are pasted as words", () => {
+  const { taken, isStopped } = pasteOf(["text/plain", "text/html", "text/rtf", "Files"]);
+  assert.deepEqual({ taken, isStopped }, { taken: [], isStopped: false });
+});
+
+test("a copied picture or file is pasted as a file", () => {
+  for (const types of [["Files"], ["text/html", "Files"], ["text/plain", "Files"]]) {
+    const { taken, isStopped } = pasteOf(types);
+    assert.deepEqual({ taken, isStopped }, { taken: ["image.png"], isStopped: true });
+  }
 });
