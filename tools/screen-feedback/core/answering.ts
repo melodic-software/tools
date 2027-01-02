@@ -218,14 +218,30 @@ export function onlyNew(sent: Answers, now: Answers): AnswerToRequest[] {
   ]);
 }
 
-export function questionForComment(step: Step, isOnPage: boolean): string | undefined {
+export function questionForComment(
+  step: Step,
+  isOnPage: boolean,
+  answers: Answers = [],
+): string | undefined {
   const questions = questionsIn(step);
   const [only, ...others] = questions;
   if (only && others.length === 0) {
     return only.id;
   }
-  const [forMark, ...more] = questions.filter(({ kind }) => kind === "mark");
-  return isOnPage && more.length === 0 ? forMark?.id : undefined;
+  if (!isOnPage) {
+    return undefined;
+  }
+  const lacksMark = ({ id }: Question): boolean => saidTo(answers, id).comments === undefined;
+  const wanting = questions.filter(lacksMark).find((question) => {
+    const chosen = [saidTo(answers, question.id).answer ?? []].flat();
+    return (
+      "options" in question &&
+      question.options.some(({ id, needs }) => needs === "mark" && chosen.includes(id))
+    );
+  });
+  const forMarks = questions.filter(({ kind }) => kind === "mark");
+  const [forMark, ...more] = forMarks;
+  return (wanting ?? forMarks.find(lacksMark) ?? (more.length === 0 ? forMark : undefined))?.id;
 }
 
 export const questionsByComment = (answers: Answers): (readonly [string, string])[] =>
@@ -243,7 +259,7 @@ export const withComments = (
   fresh: readonly { readonly id: string; readonly isOnPage: boolean }[],
 ): Answers =>
   fresh.reduce<Answers>((now, { id, isOnPage }) => {
-    const question = questionForComment(step, isOnPage);
+    const question = questionForComment(step, isOnPage, now);
     if (question === undefined) {
       return now;
     }

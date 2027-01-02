@@ -26,7 +26,7 @@ export function unstoredResponses({ session, left, changed }: Given) {
     try {
       await (isEmptyResponse(item) ? session.drop(edit) : session.keep(edit));
     } catch (error) {
-      if (!(error instanceof Refused)) {
+      if (!(error instanceof Refused) || error.reason === "changed-elsewhere") {
         return;
       }
     }

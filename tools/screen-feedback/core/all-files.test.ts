@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { allFilesOf, type KindOfFiles } from "./all-files.ts";
 import { newAttachment, withAttachment } from "./files.ts";
-import { at, comment, id, numbered, reply, sent } from "./fixtures/conversation.ts";
+import { at, comment, id, numbered, reply, sent, withdrawn } from "./fixtures/conversation.ts";
 import type { Comment, Reply } from "./generated/feedback-log.ts";
 import { emptyState, merge } from "./log.ts";
 import { knownComments } from "./query.ts";
@@ -16,6 +16,22 @@ test("A file stood twice in the list while a sent comment had an unsent edit.", 
   const known = knownComments({
     state: merge(emptyState, [sent(1, once)]),
     drafts: [{ ...once, body: [...once.body, ...comment(1, "Wider").body] }],
+    numberedComments: numbered(1),
+  });
+  assert.deepEqual(
+    allFilesOf(known.values()).map(({ attachment }) => attachment.label),
+    ["sketch.png"],
+  );
+});
+
+test("The file of a reply that was taken back stayed in the list.", () => {
+  const once = withFile(reply(20, 1), "secret.png", "image/png");
+  const known = knownComments({
+    state: merge(emptyState, [
+      sent(1, withFile(comment(1, "Like this"), "sketch.png", "image/png"), once),
+      sent(2, { ...once, ...withdrawn }),
+    ]),
+    drafts: [],
     numberedComments: numbered(1),
   });
   assert.deepEqual(

@@ -2,7 +2,7 @@ import { make, say } from "@melodic-software/design-system";
 
 import { contentOf } from "#core/edit.ts";
 import type { Response } from "#core/generated/feedback-log.ts";
-import { type RequestNow, requestsOpenOn, requestsOverOn } from "#core/request-now.ts";
+import { type RequestNow, requestsOverOn } from "#core/request-now.ts";
 import { whyNotSent } from "#core/sendable.ts";
 
 import { decision } from "../../decision.ts";
@@ -29,6 +29,7 @@ export function endedRequests({
   let view: View | undefined;
   let ended: Ended | undefined;
   const wasOpen = new Set<string>();
+  let asking: ReadonlySet<string | undefined> = new Set();
   let isAside = false;
   const news = make("p", { class: "unseen", role: "status" });
   const answers = make("div", {});
@@ -73,7 +74,7 @@ export function endedRequests({
       say(failed, explain(error));
     }
   }
-  function sendAnswers({ id, "sf:response": response }: Response): Promise<void> {
+  async function sendAnswers({ id, "sf:response": response }: Response): Promise<void> {
     const named = new Set(
       response.answers.flatMap((one) => ("comments" in one && one.comments) || []),
     );
@@ -85,7 +86,7 @@ export function endedRequests({
         .filter((one) => named.has(one.id) && isReady(one))
         .map((one) => one.id),
     ];
-    return drafts.sendAll(ready, "stay");
+    await drafts.sendAll(ready, "stay");
   }
 
   function wordsAbout({ now }: Ended): string {
@@ -103,12 +104,11 @@ export function endedRequests({
       );
       return { now, lines, draft: lines.length > 0 ? response : undefined };
     });
-    const asking = requestsOpenOn(state, urlHere()).map(({ agent }) => agent);
     return (
       all.findLast(({ draft }) => draft !== undefined) ??
       all.findLast(
         ({ now: { isWithdrawn, request, agent } }) =>
-          isWithdrawn && wasOpen.has(request.id) && !asking.includes(agent),
+          isWithdrawn && wasOpen.has(request.id) && !asking.has(agent),
       )
     );
   }
@@ -146,9 +146,10 @@ export function endedRequests({
       const now = endedIn(next);
       return now?.draft ? word("request.keptInDetails", { what: wordsAbout(now) }) : "";
     },
-    show(next: View, isOtherAsked: boolean): void {
+    show(next: View, isOtherAsked: boolean, open: readonly RequestNow[]): void {
       view = next;
-      for (const { request } of requestsOpenOn(next.state, urlHere())) {
+      asking = new Set(open.map(({ agent }) => agent));
+      for (const { request } of open) {
         wasOpen.add(request.id);
       }
       if (isAside !== isOtherAsked) {

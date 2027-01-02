@@ -55,6 +55,38 @@ test(
   },
 );
 
+test(
+  "The words marked on the page became a comment when the session was back.",
+  inBrowser,
+  async () => {
+    await using cleanUp = new AsyncDisposableStack();
+    const { open, signal } = await openWholeLoop(cleanUp);
+    const page = await open("/page");
+    const person = await personAt(page);
+    await person.sees("Offline");
+    await person.press("Point");
+    await person.mayMark();
+    signal("SIGSTOP");
+    cleanUp.defer(() => signal("SIGCONT"));
+    const { x, y } = await person.look((root) => {
+      const box = root.querySelector(".presence")?.getBoundingClientRect() ?? new DOMRect();
+      return { x: box.x + 5, y: box.y + 5 };
+    });
+    await page.mouse.move(x, y);
+    await person.sees("Disconnected");
+    const marked = await page.evaluate(() => {
+      getSelection()?.selectAllChildren(document.querySelector("h1") ?? document.body);
+      return String(getSelection());
+    });
+    assert.notEqual(marked, "");
+    signal("SIGCONT");
+    await person.sees("Offline");
+    await person.mayMark();
+    assert.equal(await page.evaluate(() => String(getSelection())), marked);
+    await person.seesNoKey("Send now");
+  },
+);
+
 test("answers given while the session is gone outlive the next open", inBrowser, async () => {
   await using cleanUp = new AsyncDisposableStack();
   const { open, run, kill } = await openWholeLoop(cleanUp);

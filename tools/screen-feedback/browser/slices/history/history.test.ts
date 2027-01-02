@@ -26,14 +26,16 @@ test("A draft that came while the history was cleared was deleted without being 
       draftResponses: [],
     }) as unknown as View;
   const discarded: string[] = [];
+  const acts: string[] = [];
   const desk = {
-    session: { clear: async () => undefined },
+    session: { clear: async () => void acts.push("cleared") },
     drafts: {
       async close() {
         part.show(viewWith(replyTo(1), replyTo(2)));
         return true;
       },
       discard: async (draft: string) => void discarded.push(draft),
+      forgetSteps: () => void acts.push("steps forgotten"),
     },
     openWindow: () => undefined,
     focusPanel: () => undefined,
@@ -44,4 +46,6 @@ test("A draft that came while the history was cleared was deleted without being 
   remove?.click();
   await setImmediate();
   assert.deepEqual(discarded, [id(11)]);
+  const why = "an undo would bring a comment back without its files";
+  assert.deepEqual(acts, ["cleared", "steps forgotten"], why);
 });

@@ -17,6 +17,7 @@ export const number: ViewOfKind<"number"> = (
     help: word("request.slideHelp"),
     read,
     change: (next) => say({ answer: next }),
+    isStartAnAnswer: true,
   });
   const about =
     suggestion &&

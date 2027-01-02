@@ -113,6 +113,20 @@ test("another tab changes the theme under an open editor", inBrowser, async () =
   await other.person.sees("modified by you: 1");
 });
 
+test("A second theme that was saved took the place of the first.", inBrowser, async () => {
+  await using cleanUp = new AsyncDisposableStack();
+  const { page, person } = await openThemes(cleanUp);
+  await person.pressByKeyboard("Save as");
+  await page.keyboard.press("Enter");
+  await person.sees("My neutral: yours");
+  await person.pressByKeyboard("Use the theme Neutral");
+  await person.sees("Neutral: built-in");
+  await person.pressByKeyboard("Save as");
+  assert.equal(await person.words("Name of the theme"), "My neutral 2");
+  await page.keyboard.press("Enter");
+  await person.sees("My neutral 2: yours");
+});
+
 test("a theme is deleted while another tab wears, edits and renames it", inBrowser, async () => {
   await using cleanUp = new AsyncDisposableStack();
   const { person, page, themeFile, keeps, openAnother } = await openThemes(cleanUp);

@@ -463,14 +463,13 @@ export function openDrafts(given: Given): OwnDrafts {
     bringBack();
     return !unsaved.has(item.id);
   }
-  function awaitPictures(areIn: Promise<boolean>): void {
-    const all = Promise.all([picturesIn ?? true, areIn]).then((each) => each.every(Boolean));
-    picturesIn = all;
-    void all.finally(() => {
-      if (picturesIn === all) {
-        picturesIn = undefined;
-      }
+  function awaitPictures(areIn: Promise<boolean>): Promise<boolean> {
+    const all = Promise.all([picturesIn ?? true, areIn]).then((each) => {
+      picturesIn = picturesIn === all ? undefined : picturesIn;
+      return each.every(Boolean);
     });
+    picturesIn = all;
+    return all;
   }
   async function hasPictures(): Promise<boolean> {
     const id = draft?.item.id;
@@ -715,7 +714,7 @@ export function openDrafts(given: Given): OwnDrafts {
   }
   function deleteDraft({ id }: Comment | Reply): void {
     deleted.add(id);
-    void close();
+    void closeNow();
   }
   function handOver(): LeftBehind {
     const isOpen = (id: string): boolean => draft?.item.id === id;
@@ -807,6 +806,11 @@ export function openDrafts(given: Given): OwnDrafts {
       const after = step.after && isKnown ? withSameLeftOut(step.after, now) : step.after;
       undone = [...undone, { ...step, after }];
       await turn(step.item.id, step.after, step.before);
+    },
+    forgetSteps() {
+      steps = [];
+      undone = [];
+      changed();
     },
     canRedo: () => lastUndone() !== undefined,
     async redo() {
@@ -918,13 +922,19 @@ export function openDrafts(given: Given): OwnDrafts {
             }
             throw error;
           });
+          return closed;
         }
+        return [];
       } finally {
         wishesToSend.delete(all);
         changed();
       }
     },
     latest: <One extends Comment | Reply>(item: One) => (unsaved.get(item.id) as One) ?? item,
+    onlyHere: () => [
+      ...unsaved.values(),
+      ...(draft && isWanted(draft.item) && isChanged(draft.item) ? [draft.item] : []),
+    ],
     adopt(left) {
       for (const [id, file] of left.unstored) {
         unstored.set(id, file);

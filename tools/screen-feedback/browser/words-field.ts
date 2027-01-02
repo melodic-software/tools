@@ -40,11 +40,11 @@ export function wordsField(desk: Desk<"useTool">, name: string): WordsField {
     changed: takeFiles,
     about: () => drafts.now()?.item.id,
     reading(areIn) {
-      picturesIn = areIn;
-      void areIn.finally(() => {
-        picturesIn = picturesIn === areIn ? undefined : picturesIn;
+      const all = drafts.awaitPictures(areIn);
+      picturesIn = all;
+      void all.finally(() => {
+        picturesIn = picturesIn === all ? undefined : picturesIn;
       });
-      drafts.awaitPictures(areIn);
     },
     draft: {
       read: () => "",
@@ -72,18 +72,18 @@ export function wordsField(desk: Desk<"useTool">, name: string): WordsField {
       drafts.attach(id, { name: file.name, type: file.type, content: file });
     }
   }
-  async function send(): Promise<void> {
+  async function sendThen(closed: () => void): Promise<void> {
     if (picturesIn && !(await picturesIn)) {
       return;
     }
-    box.tell((await drafts.send()) ?? "");
-  }
-  async function sendAtOnce(): Promise<void> {
-    await send();
+    const sending = drafts.send();
     if (!drafts.now()) {
-      session.useTool(undefined);
+      closed();
     }
+    box.tell((await sending) ?? "");
   }
+  const send = (): Promise<void> => sendThen(() => undefined);
+  const sendAtOnce = (): Promise<void> => sendThen(() => session.useTool(undefined));
   function enter(isToSend: boolean): void {
     const { item } = drafts.now() ?? {};
     const isSaid = !box.isEmpty || (item !== undefined && saysSomething(item));

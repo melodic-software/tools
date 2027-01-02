@@ -11,7 +11,7 @@ import type { OwnThings } from "../own-things.ts";
 import { stopDefault } from "../passive-events.ts";
 import type { Tool, View } from "../slice.ts";
 import { line } from "./line.ts";
-import { passMark } from "./pass-mark.ts";
+import { type GestureHere, passMark } from "./pass-mark.ts";
 import type { Finder } from "./resolve.ts";
 import { thingAt } from "./things.ts";
 import { thingDrawnAt, withThingAt, withThings } from "./things-drawn.ts";
@@ -147,8 +147,8 @@ export function openPointer({
       thing.pause();
     }
   }
-  function pass(mark: Mark | undefined, isJoining: boolean, known?: Where): void {
-    if (mark && passMark({ host, finder, session }, mark, { isJoining }, known)) {
+  function pass(mark: Mark | undefined, gesture: GestureHere, known?: Where): void {
+    if (mark && passMark({ host, finder, session }, mark, gesture, known)) {
       rest();
     }
   }
@@ -162,7 +162,7 @@ export function openPointer({
     const mark = plain && onObjects(plain, done, first);
     pass(
       said ? { target: said.target } : mark && own.withCovered(mark, done),
-      isJoining,
+      { isJoining },
       said?.where,
     );
     if (used.takesTool) {
@@ -266,7 +266,7 @@ export function openPointer({
 
   return {
     nodes: [aim.node, drawing.node, cross],
-    show({ tool: active }: Pick<View, "tool">): void {
+    show({ tool: active }: Pick<View, "tool">, isTakenUp = false): void {
       const next = tools.find(({ name }) => name === active);
       if (next === tool) {
         return;
@@ -276,7 +276,9 @@ export function openPointer({
       document.adoptedStyleSheets = tool ? [...others, sheet] : others;
       endStroke();
       rest();
-      pass(tool?.begin?.(), false);
+      if (isTakenUp) {
+        pass(tool?.begin?.(), { isJoining: false, isOfSelection: true });
+      }
     },
     takes: (event: Event): boolean =>
       tool !== undefined &&

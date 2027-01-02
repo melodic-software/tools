@@ -78,6 +78,7 @@ export const history: PanelSlice<"clear" | "drop"> = ({
           : session.drop({ item, basedOn: contentOf(item) }));
       }
       await session.clear();
+      drafts.forgetSteps();
       openWindow();
       focusPanel();
     } catch (error) {
