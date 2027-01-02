@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 
 import type { Page } from "playwright-core";
@@ -120,7 +120,7 @@ test("A theme was lost when its deletion could not be undone.", inBrowser, async
   await person.pressByKeyboard("Delete");
   await person.seesNoKey(more);
 
-  const folder = dirname(personFile);
+  const folder = join(dirname(personFile), "themes");
   cleanUp.defer(() => chmodSync(folder, 0o755));
   chmodSync(folder, 0o555);
   await person.press("Undo");

@@ -23,7 +23,8 @@ export const DEFAULT_ENTRY_PATH = fileURLToPath(new URL("../dist/index.js", impo
 const SERVER_INSTRUCTIONS =
   "Read-only, pull-on-demand host inspection across local, SSH, and WSL targets: " +
   "configured targets, OS/CPU/RAM/disk/battery health, redacted active processes (never argv/env), " +
-  "read-only Git workspace status (zero network fetches), and host hygiene summaries with zero idle overhead.";
+  "read-only Git workspace status (zero network fetches), host hygiene summaries, and the CLI tools " +
+  "that each host declares for agents, with zero idle overhead.";
 
 export interface CreateHostInspectServerOptions {
   readonly config?: ResolvedHostInspectConfig | undefined;
@@ -85,7 +86,7 @@ export function createHostInspectDescriptor(
     args: options.args ?? [DEFAULT_ENTRY_PATH],
     ...(options.env === undefined ? {} : { env: options.env }),
     description:
-      "Read-only, pull-on-demand host health, redacted process, Git workspace, and host hygiene inspection across local, SSH, and WSL targets.",
+      "Read-only, pull-on-demand host health, redacted process, Git workspace, host hygiene, and host tool inspection across local, SSH, and WSL targets.",
     capabilities: {
       ...(requiresInteractiveApproval === undefined ? {} : { requiresInteractiveApproval }),
       ...(emitsUserInteractionMeta === undefined ? {} : { emitsUserInteractionMeta }),

@@ -4,7 +4,7 @@ import { isValidRepoSlug } from "./repo-slug.ts";
 
 export const CLI_VERSION = "0.1.0";
 
-export const HELP_TEXT = `host-inspect-cli ${CLI_VERSION} — Harness-agnostic read-only JSON CLI for host workspace inspection
+export const HELP_TEXT = `host-inspect-cli ${CLI_VERSION} — Harness-agnostic read-only JSON CLI for host workspace and tool inspection
 
 Usage:
   host-inspect-cli <command> [options]
@@ -18,6 +18,7 @@ Commands:
   targets
   workspaces     [--format preflight-v1|json] [--target <name>] [--repo-slug <owner/repo>]
                  [--include-clean] [--max-repos <n>] [--timeout-ms <ms>]
+  host-tools     [--target <name>] [--timeout-ms <ms>]
 
   --max-repos    Inspect up to this many repositories per target (default: ${DEFAULT_MAX_REPOS}).
                  If more exist, JSON reports truncated=true and preflight-v1 lists a failure.
@@ -42,6 +43,7 @@ const ALLOWED_FLAGS_BY_COMMAND: Readonly<Record<string, ReadonlySet<string>>> = 
     "max-repos",
     "timeout-ms",
   ]),
+  "host-tools": new Set(["config", "help", "version", "target", "timeout-ms"]),
 });
 
 export class CliUsageError extends Error {}

@@ -14,7 +14,7 @@ function parseText<T>(result: Awaited<ReturnType<Client["callTool"]>>): T {
 }
 
 describe("host-inspect-mcp stdio entrypoint without config file", () => {
-  it("starts cleanly with implicit local fallback, lists 5 tools, and inspects local health and hygiene", async () => {
+  it("starts cleanly with implicit local fallback, lists 6 tools, and inspects local health and hygiene", async () => {
     const transport = new StdioClientTransport({
       command: process.execPath,
       args: [ENTRYPOINT],
@@ -24,7 +24,7 @@ describe("host-inspect-mcp stdio entrypoint without config file", () => {
     await client.connect(transport);
     try {
       const tools = await client.listTools();
-      assert.equal(tools.tools.length, 5);
+      assert.equal(tools.tools.length, 6);
 
       const resources = await client.listResources();
       assert.equal(
