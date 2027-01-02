@@ -46,6 +46,7 @@ export function openWithDelivery(given: Destination, around: Around): void {
   const { storageName, loadCamera, wasPassword, isPointing, isAsked, shown, opening } = around;
   const { isExpanded = false } = around;
   const { destination, notice = word("delivery.ready"), version } = given;
+  const page = urlHere();
   const settings = openSettings(localSettings({ screenshots: "on-request", ...given.settings }));
   onSettingsElsewhere(settings.readAgain);
 
@@ -98,7 +99,7 @@ export function openWithDelivery(given: Destination, around: Around): void {
   );
   void Promise.all([storing, opened, around.fromPage({ tools: toolNamesIn(slices) })])
     .then(([{ sharing }, { agent }, given]) =>
-      inOneTab("page", sharing, () => showFromPage(agent, urlHere(), given)),
+      inOneTab("page", sharing, () => showFromPage(agent, page, given)),
     )
     .catch(reportError);
   const takePicture = pictureFrom(loadCamera, { wasPassword });

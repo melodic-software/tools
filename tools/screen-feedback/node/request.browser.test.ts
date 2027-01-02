@@ -53,6 +53,27 @@ test("Older comments of the next page were sent as an answer.", inBrowser, async
   assert.equal((await ask({ word: "comments" })).draftCount, 0);
 });
 
+test(
+  "The key to the page of a step led from another page to one without the request.",
+  inBrowser,
+  async () => {
+    await using cleanUp = new AsyncDisposableStack();
+    const { ask, person, page, site } = await stageAt(cleanUp, "/bays");
+    const pages = { "steps[0].page": "?view=list", "steps[1].page": "/next" };
+    const wanted = request("choose", pages);
+    await ask({ word: "request", request: wanted });
+    await person.sees(firstQuestion(wanted));
+    const address = (): Promise<string | undefined> =>
+      person.look((root) => root.querySelector<HTMLAnchorElement>(".request a.button")?.href);
+    assert.equal(await address(), `${site}/bays?view=list`);
+    await page.goto(`${site}/next`);
+    await person.sees(firstQuestion(wanted));
+    assert.equal(await address(), `${site}/bays?view=list`);
+    await page.evaluate(() => history.pushState(null, "", "/bays?view=list"));
+    await person.seesNoLonger("Open the page");
+  },
+);
+
 test("what stands on a page to come is not looked for on this one", inBrowser, async () => {
   await using cleanUp = new AsyncDisposableStack();
   const { ask, site } = await stageAt(cleanUp, "/bays");

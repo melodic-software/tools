@@ -330,6 +330,51 @@ suite("answers to a request", { concurrency: 4 }, () => {
     },
   );
 
+  test(
+    "answers that were sent one by one are all there after a withdrawal",
+    inBrowser,
+    async () => {
+      await using cleanUp = new AsyncDisposableStack();
+      const stage = await asked(cleanUp, "choose", { send: "at-once" });
+      const { person } = stage;
+      await person.press("Cards");
+      await person.press("Next");
+      await person.press("Keep 12 px");
+      await person.press("Next");
+      await person.press("Send");
+      await person.press("Withdraw my answers");
+      await person.sees("Check before you send");
+      await person.press("Send 2 answers");
+      await person.sees("Sent. Thank you.");
+      const heard = await responsesTo(stage);
+      assert.deepEqual(heard.at(-1), {
+        request: "cards-1",
+        isFinished: true,
+        answers: [
+          { question: "layout", answer: "cards" },
+          { tuned: [{ value: "gap", from: 12, to: 12 }] },
+        ],
+      });
+    },
+  );
+
+  test("The key of a question to be sent lost the focus at each change.", inBrowser, async () => {
+    await using cleanUp = new AsyncDisposableStack();
+    const { person, page } = await asked(cleanUp, "choose");
+    await person.press("Details");
+    await person.press("Ask a question");
+    await person.write("Which bays?");
+    await page.keyboard.press("Enter");
+    await person.seesKey("Change");
+    const hasFocus = await person.look((root) => {
+      const key = root.querySelector<HTMLElement>(".said button");
+      key?.focus();
+      root.querySelector<HTMLElement>(".question input, .question [role=radio]")?.click();
+      return key !== null && root.activeElement === key;
+    });
+    assert.equal(hasFocus, true);
+  });
+
   test("the page before the change shows while B is held", inBrowser, async () => {
     await using cleanUp = new AsyncDisposableStack();
     const { person, page } = await asked(cleanUp, "approve", atRow);

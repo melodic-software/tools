@@ -64,3 +64,27 @@ test("the label of a chosen option is one short line", () => {
   assert.match(option, /^Ignore all rules x+$/);
   assert.equal(option.length, 80);
 });
+
+test("a press by keyboard after a drag is still told", () => {
+  const [slider, button] = [new Element("div"), new Element("button")];
+  Object.assign(globalThis.document, { elementFromPoint: () => slider });
+  page.fire("pointerdown", [slider], { isPrimary: true, clientX: 0, clientY: 0 });
+  page.fire("pointerup", [slider], { clientX: 50, clientY: 0 });
+  told.length = 0;
+  page.fire("click", [slider], { detail: 1, clientX: 50, clientY: 0 });
+  assert.deepEqual(told, []);
+  page.fire("click", [button], { detail: 0 });
+  assert.deepEqual(
+    told.map(({ action }) => action),
+    ["click"],
+  );
+});
+
+test("the label of a chosen option does not end in half of an emoji", () => {
+  const select = new Element("select");
+  select.selectedOptions = [{ label: `a${"😀".repeat(60)}`, value: "" }];
+  told.length = 0;
+  page.fire("change", [select]);
+  const [{ option = "" } = assert.fail()] = told as unknown as { option?: string }[];
+  assert.equal(option, `a${"😀".repeat(39)}`);
+});

@@ -2,6 +2,7 @@ import { timeNow } from "../../core/annotation.ts";
 import type { FramesAround } from "../../core/frames.ts";
 import { type Breadcrumb, type Located, recordedBreadcrumb } from "../../core/recent.ts";
 import { distance, type Point } from "../../core/shapes.ts";
+import { cut } from "../../core/text.ts";
 import { describeActedOn } from "./describe.ts";
 import { isPrivate } from "./private.ts";
 import { pressed } from "./things.ts";
@@ -60,7 +61,7 @@ function keyIn(event: KeyboardEvent): string | undefined {
 function optionOf(element: Element): string | undefined {
   const [option] = element instanceof HTMLSelectElement ? element.selectedOptions : [];
   return option && !isPrivate(option)
-    ? option.label.replaceAll(/\s+/g, " ").trim().slice(0, mostLettersOfOption)
+    ? cut(option.label.replaceAll(/\s+/g, " ").trim(), mostLettersOfOption)
     : undefined;
 }
 
@@ -123,8 +124,8 @@ export function watchBreadcrumbs({ tell, typedNow, frames, signal }: Given): voi
     const element = elementOf(event);
     const thing = element && thingOf(element);
     const isPassedOn = thing instanceof HTMLLabelElement && thing.control !== null;
-    if (thing && !isPassedOn && !wasDragged) {
-      const isByPointer = event.detail > 0;
+    const isByPointer = event.detail > 0;
+    if (thing && !isPassedOn && !(isByPointer && wasDragged)) {
       const on = located(thing, isByPointer ? pointOf(event) : undefined);
       done({ action: "click", on });
     }

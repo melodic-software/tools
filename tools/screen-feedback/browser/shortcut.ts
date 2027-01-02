@@ -1,6 +1,6 @@
 import type { Values } from "../core/settings.ts";
 
 export const isShortcut = (
-  { altKey, shiftKey, code }: KeyboardEvent,
+  { altKey, shiftKey, ctrlKey, metaKey, code }: KeyboardEvent,
   { shortcut }: Pick<Values, "shortcut">,
-): boolean => altKey && shiftKey && code === `Key${shortcut.at(-1)}`;
+): boolean => altKey && shiftKey && !ctrlKey && !metaKey && code === `Key${shortcut.at(-1)}`;

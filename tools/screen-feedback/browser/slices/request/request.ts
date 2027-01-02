@@ -8,10 +8,12 @@ import {
   type Missing,
   missingIn,
   progressIn,
+  questionsByComment,
   type Settings,
   settingsOnPage,
   skipped,
   stepToGoOn,
+  withComment,
   withComments,
   withoutComments,
   withRestSkipped,
@@ -52,6 +54,7 @@ interface Asked {
   isBefore: boolean;
   isOpen: boolean;
   known: ReadonlySet<string>;
+  gone: ReadonlyMap<string, string>;
 }
 
 const threadOf = ({ state }: View, id: string): RequestThread | undefined => {
@@ -271,13 +274,17 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
     }
   };
 
-  const keepOpenComment = async (): Promise<void> => {
+  const keepOpenComment = async (): Promise<"same-step" | "other-step"> => {
+    const [answering, before] = [asked, drawn];
     if (drafts.now()) {
       await drafts.add();
     }
+    return asked === answering && drawn === before ? "same-step" : "other-step";
   };
   async function goOn(): Promise<void> {
-    await keepOpenComment();
+    if ((await keepOpenComment()) === "other-step") {
+      return;
+    }
     const missing = missingNow();
     if (missing) {
       demand(missing);
@@ -329,7 +336,9 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
     }
   }
   async function send(): Promise<void> {
-    await keepOpenComment();
+    if ((await keepOpenComment()) === "other-step") {
+      return;
+    }
     if (phaseNow() === "check" && goToGap()) {
       return;
     }
@@ -352,18 +361,16 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
       return;
     }
     const { kept } = asked;
-    const answers = kept.now();
     past.keepOpen(thread.request.id);
     try {
-      for (const { id } of responsesThatCount(thread)) {
-        await session.withdraw(id);
-      }
+      await kept.withdraw(responsesThatCount(thread));
     } catch (error) {
       acts.tell(explain(error));
       return;
     }
-    kept.change(answers);
-    moveTo(isShort() ? 0 : lastStep() + 1);
+    if (asked?.kept === kept) {
+      moveTo(isShort() ? 0 : lastStep() + 1);
+    }
   }
 
   async function close(): Promise<void> {
@@ -386,9 +393,16 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
     const fresh = [...comments.values()].filter(
       ({ comment, page }) => !now.known.has(comment.id) && isHere(page),
     );
-    now.known = new Set(comments.keys());
     const before = now.kept.now();
-    const kept = withoutComments(before, (id) => !comments.has(id));
+    now.known = new Set([...now.known, ...comments.keys()]);
+    const back = [...now.gone].filter(([id]) => comments.has(id));
+    const kept = back.reduce<Answers>(
+      (answers, [id, question]) => withComment(answers, question, id),
+      withoutComments(before, (id) => !comments.has(id)),
+    );
+    now.gone = new Map(
+      [...now.gone, ...questionsByComment(before)].filter(([id]) => !comments.has(id)),
+    );
     const step = phaseNow() === "step" ? now.request.steps[stepNow()] : undefined;
     const marks = fresh.map(({ comment }) => ({ id: comment.id, isOnPage: hasMark(comment) }));
     const answers = step ? withComments(step, kept, marks) : kept;
@@ -419,7 +433,8 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
     if (!step) {
       return;
     }
-    shownStep = stepView({ screen, request: now.request, step, isFirst: at === 0, acts });
+    const { page } = now.now;
+    shownStep = stepView({ screen, request: now.request, page, step, isFirst: at === 0, acts });
     say(title, shownStep.title);
     say(about, shownStep.about);
     core.replaceChildren(...shownStep.small);
@@ -618,6 +633,7 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
       isBefore: false,
       isOpen: false,
       known: new Set(comments),
+      gone: new Map(),
     };
   }
   function follow(now: RequestNow, next: View): void {
@@ -634,7 +650,11 @@ export const request: PanelSlice<Calls> = (desk: Desk<Calls>) => {
       session,
       responses: desk.responses,
       request: id,
-      failed: (error) => acts.tell(word(error ? "request.changedElsewhere" : "request.notSaved")),
+      failed(error) {
+        if (asked?.kept === kept) {
+          acts.tell(word(error ? "request.changedElsewhere" : "request.notSaved"));
+        }
+      },
     });
     kept.follow(now.answers, stored);
     asked = begin(now, kept);

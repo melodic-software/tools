@@ -218,6 +218,15 @@ export function questionForComment(step: Step, isOnPage: boolean): string | unde
   return isOnPage && more.length === 0 ? forMark?.id : undefined;
 }
 
+export const questionsByComment = (answers: Answers): (readonly [string, string])[] =>
+  answers.flatMap((one) =>
+    "comments" in one ? (one.comments ?? []).map((id) => [id, one.question] as const) : [],
+  );
+export function withComment(answers: Answers, question: string, id: string): AnswerToRequest[] {
+  const comments: readonly string[] = saidTo(answers, question).comments ?? [];
+  const [first = id, ...rest] = comments.includes(id) ? comments : [...comments, id];
+  return withSaid(answers, question, { comments: [first, ...rest] });
+}
 export const withComments = (
   step: Step,
   answers: Answers,
@@ -228,9 +237,7 @@ export const withComments = (
     if (question === undefined) {
       return now;
     }
-    const comments: readonly string[] = saidTo(now, question).comments ?? [];
-    const [first = id, ...rest] = comments.includes(id) ? comments : [...comments, id];
-    return withSaid(now, question, { comments: [first, ...rest] });
+    return withComment(now, question, id);
   }, answers);
 
 function chosenIn(step: Step, answers: Answers): (Settings | undefined)[] {
